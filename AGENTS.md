@@ -10,4 +10,5 @@ Keytray is a Mac app for the Creator Micro, written in Blood with a native half 
 - Change `doc` only through `src/edit.blood`.
 - Don't edit `src/icons.blood` by hand. `scripts/icons/make.py` makes it.
 - Match the screens in `design/screens` and the sizes in `design/ink`.
+- Keep plans in `.agents/plans` and progress notes in `.agents/progress`. Git ignores both. Keep transcripts and research out of the repo too.
 - Get explicit permission before you push or publish.

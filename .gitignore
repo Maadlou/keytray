@@ -4,5 +4,8 @@ build/
 /keytray
 .DS_Store
 *.lock.tmp
+/.agents/plans/
+/.agents/progress/
+/.claude/
 /design/ink/
 /design/*.ink
