@@ -1,0 +1,339 @@
+/// The agent side: `keytray --mcp` speaks MCP on stdin and stdout and passes each call to the running app, which
+/// answers here. What each tool takes and the words for the agent are in `agent_tools.blood`.
+namespace keytray
+
+/// One thing an agent asked for. It can be applied to any document, so edits made while it waits are kept.
+@derive(Eq) pub enum Ask {
+    Key { profile: u32, layer: u64, slot: u64, action: Action }
+    LayerName { profile: u32, layer: u64, name: str }
+    AddProfile { profile: Profile }
+    EditProfile { id: u32, name: str, apps: Vec<str> }
+    DropProfile { id: u32 }
+    Lights { lights: Lights }
+    /// Shows the look with this id, and adds it first when it's new.
+    Caps { look: Look }
+    AddSet { set: Keyset }
+}
+/// Changes an agent asked for that wait for a yes. `by` is the conversation they came from: two of them can have the
+/// same name. `at` is when it last changed, `out` what the user took out.
+pub struct Proposal { pub name: str = "", pub by: str = "", pub note: str = "", pub asks: Vec<Ask> = [], pub at: i64 = 0, pub out: Vec<str> = [] }
+
+/// Makes the change. Does nothing when what it's about is gone.
+pub fn Ask.apply(a: Ask, mut d: Doc) {
+    match a {
+        .Key { profile, layer, slot, action } => if d.find_profile(profile) is .Some(i) { d.put_action(i, layer, slot, action.clone()) }
+        .LayerName { profile, layer, name } => if d.find_profile(profile) is .Some(i) { d.profiles[i].layers[layer].name = name.clone() }
+        .AddProfile { profile } => if d.find_profile(profile.id) is .None { d.next_id = std.num.max(d.next_id, profile.id + 1u32); d.profiles.push(profile.clone()) }
+        .EditProfile { id, name, apps } => if d.find_profile(id) is .Some(i) { d.profiles[i].name = name.clone(); d.profiles[i].apps = apps.clone() }
+        .DropProfile { id } => if d.find_profile(id) is .Some(i) { if i > 0 { let _ = d.profiles.try_remove(i) } }
+        .Lights { lights } => d.lights = lights
+        .Caps { look } => {
+            d.keep_look_keys(0)
+            d.look = look.id
+            d.next_id = std.num.max(d.next_id, look.id + 1u32)
+            if !d.looks.any({ l => l.id == look.id }) { d.looks.push(look.clone()) }
+        }
+        .AddSet { set } => if d.sets.find_index({ x => x.id == set.id }) is .None { d.next_id = std.num.max(d.next_id, set.id + 1u32); d.sets.push(set.clone()) }
+    }
+}
+
+/// Whether a key, name or light is already the way an ask wants it.
+priv fn Doc.has(d: Doc, a: Ask) -> bool {
+    match a {
+        .Key { profile, layer, slot, action } => if d.find_profile(profile) is .Some(i) { d.profiles[i].layers[layer].slots[slot] == action } else { false }
+        .LayerName { profile, layer, name } => if d.find_profile(profile) is .Some(i) { d.profiles[i].layers[layer].name == name } else { false }
+        .EditProfile { id, name, apps } => if d.find_profile(id) is .Some(i) { d.profiles[i].name == name && d.profiles[i].apps == apps } else { false }
+        .Lights { lights } => d.lights == lights
+        .Caps { look } => d.look == look.id
+        _ => false
+    }
+}
+
+/// Whether two asks are about the same thing, so the newer one replaces the older.
+priv fn same_place(a: Ask, b: Ask) -> bool {
+    match (a, b) {
+        (.Key { profile: p, layer: l, slot: s, .. }, .Key { profile: q, layer: m, slot: t, .. }) => p == q && l == m && s == t
+        (.LayerName { profile: p, layer: l, .. }, .LayerName { profile: q, layer: m, .. }) => p == q && l == m
+        (.EditProfile { id: p, .. }, .EditProfile { id: q, .. }) => p == q
+        (.Lights { .. }, .Lights { .. }) | (.Caps { .. }, .Caps { .. }) => true
+        _ => false
+    }
+}
+
+/// The profile an ask is about, or 0.
+pub fn Ask.profile_id(a: Ask) -> u32 {
+    match a { .Key { profile, .. } | .LayerName { profile, .. } => profile, .AddProfile { profile } => profile.id, .EditProfile { id, .. } | .DropProfile { id } => id, _ => 0u32 }
+}
+
+/// The document as it would be with the waiting changes, or as it is. Draw this one in the Agent tab.
+pub fn State.preview(s: State) -> Doc {
+    let d = s.doc.clone()
+    let .Some(p) = s.proposal else { return d }
+    for a in p.asks { a.apply(mut d) }
+    d.normalized()
+}
+
+/// The slots on the layer being shown that a waiting proposal changes. They get a yellow ring.
+pub fn State.proposed_slots(s: State) -> Vec<u64> {
+    let out: Vec<u64> = []
+    let .Some(p) = s.proposal else { return out }
+    let at = s.preview_profile()
+    for a in p.asks { if a is .Key { profile, layer, slot, .. } { if profile == at && layer == s.layer { out.push(slot) } } }
+    out
+}
+
+/// The id of the profile on show in the Agent tab, also when it only exists in the proposal.
+pub fn State.preview_profile(s: State) -> u32 {
+    let d = s.preview()
+    for id in [s.agent_ui.new_profile, s.doc.profiles[s.profile].id] { if d.find_profile(id) is .Some(_) { return id } }
+    d.profiles[0].id
+}
+
+/// Shows the first change on the pad, when none is in sight.
+pub fn State.show_suggestion(mut s: State) {
+    let .Some(p) = s.proposal else { return }
+    if s.proposed_slots().is_empty() { s.show_ask(p.asks.find_index({ a => a is .Key { .. } }) ?? 0) }
+}
+/// Shows the layer an ask is about.
+pub fn State.show_ask(mut s: State, i: u64) {
+    let at: Option<(u32, u64, u64)> = .None
+    if s.proposal is .Some(p) {
+        if i < p.asks.len() { match p.asks[i] { .Key { profile, layer, slot, .. } => at = .Some((profile, layer, slot)), .LayerName { profile, layer, .. } => at = .Some((profile, layer, s.slot)), _ => {} } }
+    }
+    let .Some((id, layer, slot)) = at else { return }
+    if s.preview().find_profile(id).is_none() { return }
+    // `profile` only counts what's there already.
+    if s.doc.find_profile(id) is .Some(k) { s.profile = k; s.agent_ui.new_profile = 0u32 } else { s.agent_ui.new_profile = id }
+    s.layer = layer
+    s.slot = slot
+    s.stage.dirty = true
+}
+
+/// "1 key", "4 keys".
+pub fn count_of(n: u64, one: str, many: str) -> str { if n == 1 { "1 $one" } else { "$n $many" } }
+
+/// The first word of an agent's name: "Claude Code" and "Claude Desktop" are both Claude to a person.
+/// Nobody gets to sign History as the user or as Keytray.
+pub fn short_name(name: str) -> str { let n = name.split(" ")[0].clone(); if n.is_empty() || same(n, "You") || same(n, "Keytray") { "The agent" } else { n } }
+
+/// Characters that take no room or turn text around, so what's on screen isn't what it says.
+pub fn unseen(c: u32) -> bool {
+    (c < 0x20u32 && c != 9u32 && c != 10u32) || (c >= 0x7Fu32 && c < 0xA0u32) || c == 0xADu32 || c == 0x200Bu32 || (c >= 0x2028u32 && c <= 0x202Eu32) || (c >= 0x2060u32 && c <= 0x206Fu32) || c == 0xFEFFu32 || (c >= 0xFFF9u32 && c <= 0xFFFBu32) || (c >= 0xE0000u32 && c < 0xE0080u32)
+}
+/// Text from outside as one line of at most `most` letters.
+pub fn plain(text: str, most: u64) -> str {
+    let out = ""
+    let n: u64 = 0
+    for w in std.text.split_whitespace(text) {
+        let word = ""
+        for c in std.text.chars(w) { if n < most && !unseen(c) { std.text.push_char(mut word, c); n += 1 } }
+        if !word.is_empty() { if !out.is_empty() { out.push(" ") }; out.push(word) }
+    }
+    if n >= most { out.push("…") }
+    out
+}
+
+/// "4 keys", "2 changes": what the asks add up to.
+pub fn asks_count(asks: [Ask]) -> str {
+    let keys: u64 = 0
+    for a in asks { if a is .Key { .. } { keys += 1 } }
+    if keys == asks.len() { count_of(keys, "key", "keys") } else { count_of(asks.len(), "thing", "things") }
+}
+
+/// The line in History, such as "Made the Arrange layer, 12 keys".
+pub fn asks_line(d: Doc, asks: [Ask]) -> str {
+    let keys: u64 = 0
+    let place: Option<(u32, u64)> = .None
+    let one_layer = true
+    let rest: Vec<str> = []
+    let last = ""
+    for a in asks {
+        match a {
+            .Key { profile, layer, action, .. } => {
+                keys += 1
+                last = action.title()
+                if place is .Some((p, l)) { if p != profile || l != layer { one_layer = false } } else { place = .Some((profile, layer)) }
+            }
+            .LayerName { name, .. } => rest.push("made the $name layer")
+            .AddProfile { profile } => rest.push("made the ${profile.name} profile")
+            .EditProfile { name, .. } => rest.push("changed the $name profile")
+            .DropProfile { id } => rest.push("deleted the ${if d.find_profile(id) is .Some(i) { d.profiles[i].name } else { "" }} profile")
+            .Lights { .. } => rest.push("changed the lights")
+            .Caps { look } => rest.push("arranged the caps as ${look.name}")
+            .AddSet { set } => rest.push("added the ${set.name} keyset")
+        }
+    }
+    upper_first(if keys == asks.len() {
+        let on = if one_layer { if place is .Some((p, l)) { if d.find_profile(p) is .Some(i) { " on ${d.profiles[i].layers[l].name}" } else { "" } } else { "" } } else { "" }
+        if keys == 1 { "Set $last$on" } else { "Changed $keys keys$on" }
+    } else if rest.len() == 1 && keys > 0 { "${rest[0]}, ${count_of(keys, "key", "keys")}" }
+    else if rest.len() == 1 { rest[0].clone() }
+    else { "Changed ${asks.len()} things" })
+}
+
+/// Yes: applies what waits as one edit, and puts it on the pad.
+pub fn State.accept(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let .Some(p) = std.mem.take(mut s.proposal) else { return }
+    let after = s.apply_asks(p.asks, p.name, p.by)
+    s.tell(p, "The user said yes to ${asks_count(p.asks)}.${took_out(p)} $after")
+}
+/// Keeps what the user decided for the agent that asked.
+priv fn State.tell(mut s: State, p: Proposal, what: str) { s.agent_ui.outcome = what.clone(); s.agent_ui.told = p.by.clone() }
+priv fn took_out(p: Proposal) -> str { if p.out.is_empty() { "" } else { " They took out ${std.text.join(p.out, "; ")}." } }
+
+/// Makes the changes, puts them on the pad, and says how that went.
+priv fn State.apply_asks(mut s: State, asks: [Ask], name: str, by: str) -> str needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let what = asks_line(s.doc, asks)
+    // Its own key, so two quick changes stay two steps to undo.
+    s.edit_as(.Agent, short_name(name), "agent ${s.rev}", what) { mut d => for a in asks { a.apply(mut d) } }
+    if s.doc.find_profile(s.agent_ui.new_profile) is .Some(k) { s.profile = k; s.agent_ui.new_profile = 0u32 }
+    s.agent_ui.did = by.clone()
+    s.stage.dirty = true
+    let caps = if asks.any({ a => a is .Caps { .. } }) { " The user moves the caps by hand, with the help of the Caps tab." } else { "" }
+    if s.put_on_pad() { "It's on the pad.$caps" }
+    else if s.link == .Ready { "It's set in Keytray, but the pad didn't take it. The user can press Put on pad in Keytray to try again.$caps" }
+    else { "It's set in Keytray. The pad isn't plugged in, so it's not on it yet.$caps" }
+}
+
+/// No to all of it.
+pub fn State.discard(mut s: State) {
+    if s.proposal.clone() is .Some(p) { s.tell(p, "The user said no to ${asks_count(p.asks)}. Ask what they'd like instead.") }
+    s.drop_proposal()
+}
+
+/// No to one of them, and to what only makes sense with it.
+pub fn State.drop_ask(mut s: State, i: u64) {
+    let .Some(p) = std.mem.take(mut s.proposal) else { return }
+    let gone = if i < p.asks.len() { if p.asks[i] is .AddProfile { profile } { profile.id } else { 0u32 } } else { 0u32 }
+    let left: Vec<Ask> = []
+    let out = p.out.clone()
+    for k in 0..p.asks.len() { if k != i && (gone == 0u32 || p.asks[k].profile_id() != gone) { left.push(p.asks[k].clone()) } else { out.push(ask_words(s.doc, p.asks[k])) } }
+    if left.is_empty() { s.tell(p, "The user said no to all of it. Ask what they'd like instead."); s.drop_proposal() }
+    else { s.proposal = .Some(Proposal { asks: left, out, name: p.name.clone(), by: p.by.clone(), note: p.note.clone(), at: p.at }) }
+    s.stage.dirty = true
+}
+
+/// Puts away what waits without a word about it.
+pub fn State.drop_proposal(mut s: State) { s.proposal = .None; s.stage.dirty = true }
+
+/// Takes what an agent asked for: into the proposal, or straight to the pad when nobody needs to be asked.
+pub fn State.take_asks(mut s: State, client: str, by: str, note: str, move asks: Vec<Ask>) -> str needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let now = s.preview()
+    let new: Vec<Ask> = []
+    for a in move asks {
+        let d = now.clone()
+        a.apply(mut d)
+        if d != now { new.push(move a) }
+    }
+    if new.is_empty() { return if s.proposal is .Some(_) && now != s.doc { "Nothing new: with what already waits for the user's yes, it would be like that." } else { "Nothing to change: it's already like that." } }
+    if !s.prefs.ask_first && s.proposal.is_none() { return "Done. ${s.apply_asks(new, client, by)}" }
+    let p = std.mem.take(mut s.proposal) ?? Proposal { name: client.clone(), by: by.clone() }
+    for a in move new {
+        p.asks.retain { old => !same_place(old, a) }
+        // Deleting a profile that only exists here takes back everything about it.
+        if a is .DropProfile { id } { if s.doc.find_profile(id).is_none() { p.asks.retain { old => old.profile_id() != id }; continue } }
+        if !s.doc.has(a) { p.asks.push(move a) }
+    }
+    if !note.is_empty() { p.note = note.clone() }
+    p.at = s.now
+    let n = p.asks.len()
+    if n == 0 { s.drop_proposal(); return "That leaves everything as it is on the pad, so nothing waits for the user any more." }
+    s.proposal = .Some(p)
+    if s.agent_ui.told == by { s.agent_ui.outcome = "" }
+    if s.tab == .Agent { s.show_suggestion() }
+    s.stage.dirty = true
+    "${count_of(n, "change waits", "changes wait")} for the user's yes in Keytray's Agent tab. Nothing is on the pad yet. Tell the user to look there, then call check_changes with wait_seconds to hear what they decided."
+}
+
+/// What this Mac says about Keytray itself. Call once, after `State.start`.
+pub fn State.know_self(mut s: State) needs { Mac, std.sys.Clock } {
+    let path = std.Vec.zeroed_u8(4096)
+    let n = Mac.self_path(mut path)
+    s.agent_ui.path = std.bytes.to_str(path.view_of()[0..n]) ?? ""
+    s.agent_ui.zone = std.sys.Clock.zone_offset(std.sys.Clock.wall()) ?? 0
+    s.first_ui.at_login = Mac.at_login(0u32)
+}
+
+/// How long an agent's name can be.
+priv const NAME_MOST: u64 = 40
+
+/// Call when a `gone` event says an agent left.
+pub fn State.agent_gone(mut s: State, name: str) {
+    let n = plain(name, NAME_MOST)
+    if s.agents.find_index({ a => a == n }) is .Some(i) { let _ = s.agents.try_remove(i) }
+}
+
+/// One line between `keytray --mcp` and the app. `by` tells conversations with the same name apart.
+@derive(std.Json) pub struct AgentCall { pub client: str = "", pub by: str = "", pub tool: str = "", @std.Json(raw) pub args: str = "{}" }
+@derive(std.Json) pub struct AgentReply { pub ok: bool = true, pub text: str = "" }
+
+/// Answers one request from `serve_mcp`, in the running app. `json` in, `json` out.
+pub fn State.answer(mut s: State, json: str) -> str needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let reply = match try std.json.decode<AgentCall>(json) {
+        .Ok(got) => {
+            let client = plain(got.client, NAME_MOST)
+            let call = AgentCall { by: if got.by.is_empty() { client.clone() } else { got.by.clone() }, client, ..got }
+            if !call.client.is_empty() && !s.agents.contains(call.client) { s.agents.push(call.client.clone()) }
+            s.agent_ui.caller = call.client.clone()
+            s.prefs.agent_before = true
+            match try s.serve(call) { .Ok(text) => AgentReply { text }, .Err(no) => AgentReply { ok: false, text: no.why.clone() } }
+        }
+        .Err(bad) => AgentReply { ok: false, text: "Keytray couldn't read that: ${bad.format()}" }
+    }
+    std.json.encode(reply)
+}
+
+/// What clients call themselves, made readable.
+priv fn client_name(name: str, title: Option<str>) -> str {
+    match name { "claude-code" => "Claude Code", "claude-ai" | "claude-desktop" => "Claude Desktop", _ => { let t = title ?? ""; plain(if t.trim().is_empty() { name } else { t }, NAME_MOST) } }
+}
+
+/// Sends one call to the app. `start` opens it when it isn't running.
+priv fn pass_on(call: AgentCall, start: bool, mut out: Vec<u8>) -> Option<AgentReply> needs { Mac } {
+    let n = Mac.call(std.bytes.of_str(std.json.encode(call)), start, mut out)
+    if n == 0 { return .None }
+    (try std.json.decode_bytes<AgentReply>(out.view_of()[0..n])).ok()
+}
+
+/// Runs the MCP server until its client goes away. The exit code.
+pub fn serve_mcp() -> u8 needs { std.sys.Stdio, std.sys.Clock, Mac } {
+    try {
+        let config = mcp.Session.Config { instructions: .Some(AGENT_GUIDE), ..mcp.Session.Config.new("keytray", "0.1.0") }
+        let session = mcp.Session.new(move config, mcp.Catalog.new(tools: agent_tools()?)?)?
+        let runner = mcp.stdio.Runner.new()
+        let out = Vec.filled<u8>(1048576, 0u8)
+        let me = ""
+        let by = "${std.sys.Clock.wall().ns}"
+        while runner.next(mut session)? is .Some(event) {
+            match move event {
+                .Initialized { client, .. } => {
+                    me = client_name(client.name, client.title)
+                    let _ = pass_on(AgentCall { client: me.clone(), by: by.clone(), tool: "hello" }, false, mut out)
+                }
+                .CallTool(call) => {
+                    if call.meta.client_info is .Some(c) { me = client_name(c.name, c.title) }
+                    let ask = AgentCall { client: me.clone(), by: by.clone(), tool: call.name.clone(), args: call.arguments_raw.clone() }
+                    let waits = if call.name == "check_changes" { ((try std.json.decode<CheckArgs>(ask.args)).ok() ?? CheckArgs {}).wait_seconds } else { 0u32 }
+                    // The line to the app is as long as this.
+                    let reply = if ask.args.len() > 1000000 { Option.Some(AgentReply { ok: false, text: "That's too much for one call. Send less at a time." }) } else { pass_on(ask, true, mut out) }
+                    let tries = std.num.min(waits, 50u32) * 2u32
+                    // Stops waiting as soon as the client says anything else, or goes away.
+                    while tries > 0u32 && reply is .Some(r) && r.ok && r.text.starts_with(STILL_WAITING) {
+                        if !Mac.no_input(500u32) { break }
+                        tries -= 1u32
+                        reply = pass_on(ask, false, mut out)
+                    }
+                    let _ = session.reply_tool(call.id, match reply {
+                        .Some(r) => if r.ok { mcp.Tool.Result.text(r.text.clone()) } else { mcp.Tool.Result.error(r.text.clone()) }
+                        .None => mcp.Tool.Result.error("Keytray didn't answer. Ask the user to open the Keytray app, then try again.")
+                    })
+                }
+                _ => {}
+            }
+        }
+        0u8
+    } catch {
+        mcp.Error { message, .. } => { std.sys.Stdio.eprintln("keytray: $message"); 1u8 }
+        mcp.stdio.Error { message, .. } => { std.sys.Stdio.eprintln("keytray: $message"); 1u8 }
+    }
+}

@@ -1,0 +1,17 @@
+screen('keys', 'Keys', 0, 0, 1440, 900, {},
+  titlebar(0, [text('1 change not on the pad yet', { color: '$muted' }), button('Undo', { small: true }), button('Put on pad', { kind: 'main', small: true, id: 'keys-put' })]),
+  row({ name: 'Body', w: 'fill', h: 'fill', align: 'start' },
+    layerList(0, { changed: 0 }),
+    box({ name: 'Stage', w: 'fill', h: 'fill', clip: true },
+      model('day', { id: 'keys-pad', x: 0, y: 0, w: 'fill', h: 'fill', faces: toolFaces(), pose: { 'lift-4': .1 }, camera: BIRD }),
+      L('ellipse', { id: 'keys-knob-hit', name: 'Click the knob', x: 498, y: 208, width: 112, height: 124, fill: '#FFFFFF01' }), viewBar({ x: 20, y: 788 }), text('Drag to turn the pad. Click a key to change it.', { color: '$muted', x: 540, y: 798 })),
+    panel({},
+      col({ gap: 6, w: 'fill' }, text('Auto layout', { size: 22, weight: 600, lh: 1.2 }), text('Row 2, key 2 on Tools. It was Rectangle, R.', { color: '$muted' })),
+      row({ name: 'Shortcut', gap: 8, w: 'fill' }, keycapGlyph('⇧'), keycapGlyph('A'), gap(), button('Record keys', { ic: 'record', id: 'keys-record' })),
+      tabs(['Action', 'Text', 'Media', 'Layer'], 0, { w: 'fill', each: 'fill' }),
+      col({ name: 'Figma actions', w: 'fill', h: 'fill', clip: true, gap: 2 }, search('Search 58 Figma actions'),
+        groupHead('Layout'), actionRow('Auto layout', '⇧A', 'rows', true), actionRow('Group', '⌘G', 'selection-all'), actionRow('Frame selection', '⌥⌘G', 'frame-corners'), actionRow('Tidy up', '⌃⌥T', 'dots-nine'),
+        groupHead('Components'), actionRow('Create component', '⌥⌘K', 'component'), actionRow('Detach instance', '⌥⌘B', 'link-break'), actionRow('Quick insert', '⇧I', 'plus-square'),
+        groupHead('View'), actionRow('Zoom to fit', '⇧1', 'corners-out')),
+      rule(), layoutNote())));
+return Check('keys').map(i => [i.kind, i.name, i.by]).slice(0, 12);

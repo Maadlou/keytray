@@ -1,0 +1,111 @@
+// Shared helpers for every screen. "$name" stands for a colour variable.
+const FONT = 'Geist';
+const TOK = { ground: ['#E4E5EF', '#101014'], surface: ['#F6F6FA', '#1B1B21'], raised: ['#FFFFFF', '#26262E'], ink: ['#17171A', '#F1F1F6'], muted: ['#565869', '#A3A4B4'], line: ['#C6C8D8', '#363641'], action: ['#FFC800', '#FFC800'], 'on-action': ['#17171A', '#17171A'], good: ['#14784B', '#5BD79A'], bad: ['#B3261E', '#FF8A80'], foam: ['#1B1B1F', '#08080A'] };
+const CAPS = { red: '#D92A2A', pink: '#E05773', purple: '#844AC6', blue: '#29B8DC', green: '#36CF8B', black: '#292928' };
+const ON = { red: '#FFFFFF', purple: '#FFFFFF', black: '#E6E6EA', pink: '#17171A', blue: '#17171A', green: '#17171A' };
+const paint = (l, k, v) => { if (v == null) return; if (typeof v === 'string' && v[0] === '$') { l.design = { ...(l.design ?? {}), bindings: { ...(l.design?.bindings ?? {}), [k]: 'color/' + v.slice(1) } }; v = TOK[v.slice(1)][0]; } if (k === 'fill') l.fill = v; else l.stroke = { width: l.stroke?.width ?? 1, color: v }; };
+const L = (kind, o = {}) => { const { fill, line, lineWidth, w, h, pad, dir, gap, align, justify, wrap, kids, ...rest } = o, l = { kind, ...rest };
+  if (w === 'fill' || w === 'fit') l.width_mode = w; else if (w != null) l.width = w; if (h === 'fill' || h === 'fit') l.height_mode = h; else if (h != null) l.height = h;
+  if (dir) { l.layout = { direction: dir, gap: gap ?? 0, padding: pad == null ? [0, 0, 0, 0] : Array.isArray(pad) ? (pad.length === 2 ? [pad[0], pad[1], pad[0], pad[1]] : pad) : [pad, pad, pad, pad] }; if (align) l.layout.align = align; if (justify) l.layout.justify = justify; if (wrap) l.layout.wrap = true; if (w == null) l.width_mode = 'fit'; if (h == null) l.height_mode = 'fit'; }
+  if (line) { l.stroke = { width: lineWidth ?? 1, color: '#000' }; paint(l, 'stroke.color', line); } paint(l, 'fill', fill); if (kids) l.children = kids.filter(Boolean); return l; };
+const row = (o, ...kids) => L('frame', { name: 'Row', dir: 'row', align: 'center', ...o, kids });
+const col = (o, ...kids) => L('frame', { name: 'Column', dir: 'column', ...o, kids });
+const box = (o, ...kids) => L('frame', { name: 'Box', ...o, kids });
+const text = (t, o = {}) => { const { size = 13, weight = 400, color = '$ink', lh, ls, mono, center, ...r } = o, l = L('text', { name: r.name ?? t.slice(0, 28), text: t, font_family: mono ? 'Geist Mono' : FONT, font_size: size, font_weight: weight, fill: color, ...(r.w ? { h: 'fit' } : {}), ...r }); const ty = {}; ty.line_height = lh ?? (size >= 24 ? 1.12 : 1.42); if (ls != null) ty.letter_spacing = ls; if (center) ty.align = 'center'; l.typography = ty; return l; };
+const icon = (n, size = 18, color = '$ink', lib = 'phosphor', o = {}) => { const l = { ...Icon(lib, n), name: 'Icon ' + n, width: size, height: size, ...o }; delete l.fill; paint(l, 'fill', color); return l; };
+const gap = () => box({ name: 'Space', w: 'fill', h: 1 });
+const rule = (o = {}) => L('rectangle', { name: 'Rule', w: 'fill', h: 1, fill: '$line', ...o });
+
+// Buttons and fields
+const button = (t, o = {}) => { const { kind = 'plain', ic, w, id, small, ...r } = o, main = kind === 'main', quiet = kind === 'quiet', c = main ? '$on-action' : r.color ?? '$ink'; delete r.color; return row({ id, name: 'Button ' + t, gap: 8, pad: [0, small ? 12 : 16], h: small ? 32 : 36, w, radius: 8, justify: 'center', fill: main ? '$action' : quiet ? undefined : '$raised', line: main || quiet ? undefined : '$line', ...r }, ic && icon(ic, 16, c), text(t, { weight: 550, color: c, name: 'Label' })); };
+const toggle = on => box({ name: on ? 'Switch, on' : 'Switch, off', w: 40, h: 24, radius: 12, fill: on ? '$ink' : '$line' }, L('ellipse', { name: 'Knob', x: on ? 19 : 3, y: 3, width: 18, height: 18, fill: '$raised' }));
+const slider = (v, o = {}) => box({ name: 'Slider', w: 'fill', h: 24, ...o }, L('rectangle', { name: 'Track', x: 0, y: 10, w: 'fill', h: 4, radius: 2, fill: '$line' }), L('rectangle', { name: 'Filled', x: 0, y: 10, width: v, height: 4, radius: 2, fill: '$ink' }), L('ellipse', { name: 'Handle', x: v - 9, y: 3, width: 18, height: 18, fill: '$raised', line: '$ink', lineWidth: 1.5 }));
+// Geist has no Mac modifier signs, so they are drawn.
+const SIGN = { '⌘': 'command', '⌥': 'option', '⌃': 'control', '⇧': 'arrow-fat-up' };
+const sign = (t, size, color, weight) => SIGN[t] ? icon(SIGN[t], Math.round(size * 1.1), color) : text(t, { size, weight: weight ?? 500, color, name: 'Glyph' });
+const keycapGlyph = t => row({ name: 'Key ' + t, h: 40, w: t.length > 1 ? undefined : 40, pad: t.length > 1 ? [0, 13] : 0, radius: 8, fill: '$raised', line: '$line', justify: 'center' }, sign(t, 17, '$ink'));
+const keys = (s, color = '$muted', size = 13) => row({ name: 'Shortcut ' + s, gap: 3 }, ...(s.replace(/ /g, '').match(/[⌘⌥⌃⇧]|[^⌘⌥⌃⇧]+/g) ?? []).map(t => sign(t, size, color, 400)));
+const tabs = (names, on, { ids, each, ...o } = {}) => row({ name: 'Tabs', gap: 2, pad: 3, radius: 10, fill: '$line', ...o }, ...names.map((n, i) => row({ name: 'Tab ' + n, id: ids?.[i], h: 30, w: each, pad: [0, 14], radius: 7, justify: 'center', fill: i === on ? '$raised' : undefined }, text(n, { weight: i === on ? 600 : 500, color: i === on ? '$ink' : '$muted', name: 'Label' }))));
+
+// The line drawing from the box lid, used as a map of the pad. slots: 16 entries, {fill, on} or null.
+const SLOT = [['roller', 0, 0], ['cap', 0, 1], ['cap', 0, 2], ['knob', 0, 3], ['cap', 1, 0], ['cap', 1, 1], ['cap', 1, 2], ['cap', 1, 3], ['cap', 2, 0], ['cap', 2, 1], ['cap', 2, 2], ['cap', 2, 3], ['touch', 3, 0], ['cap', 3, 1], ['cap', 3, 2], ['touch', 3, 3]];
+function lid(size, fills = {}, o = {}) { const { ink = '$ink', lw = Math.max(1, size / 110), detail = size > 200, ...r } = o, u = size / 108, k = [], s = (kind, x, y, w, h, rad, f, l = ink) => k.push(L(kind, { name: 'Line', x: x * u, y: y * u, width: w * u, height: h * u, radius: rad * u, fill: f, line: l, lineWidth: lw }));
+  s('rectangle', .6, .6, 106.8, 106.8, 14); s('rectangle', 8, 8, 92, 92, 6);
+  SLOT.forEach(([t, a, b], i) => { const x = 54 + (b - 1.5) * 18, y = 54 + (a - 1.5) * 18, f = fills[i]; if (t === 'cap') { s('rectangle', x - 8, y - 8, 16, 16, 4, f); if (detail) s('ellipse', x - 6, y - 6, 12, 12, 0); } else if (t === 'roller') s('rectangle', x - 6.5, y - 6.5, 13, 13, 1.5, f); else if (t === 'knob') s('ellipse', x - 8.5, y - 8.5, 17, 17, 0, f); else s('ellipse', x - 5.5, y - 5.5, 11, 11, 0, f); });
+  if (size > 70) [[13, 13], [95, 13], [13, 95], [95, 95]].forEach(([x, y]) => s('ellipse', x - 2, y - 2, 4, 4, 0));
+  return box({ name: 'Lid drawing', w: size, h: size, ...r }, ...k); }
+
+// The 3D pad. faces: material -> layer id. pose: { 'lift-3': .4 }
+const ASSET = { day: 'pad-day-2', lit: 'pad-lit-2', off: 'pad-off-2', cap: 'cap-model-2', tray: 'tray-model-2' };
+const model = (kind, o = {}) => { const { faces = {}, pose = {}, camera = {}, light = {}, ...r } = o; return L('rectangle', { name: '3D pad', ...r, appearance: { fills: [{ source: { type: 'model', model: { asset: ASSET[kind], camera: { yaw: 0, pitch: 58, lens: 85, ...camera }, light: { yaw: -38, pitch: 58, strength: 1, fill: 1, shadow: .55, ...light }, artwork: Object.entries(faces).map(([material, layer]) => ({ material, layer })), poses: Object.entries(pose).map(([clip, at]) => ({ clip, at })) } } }] } }); };
+// Which keyset cap sits where, by key 1 to 12.
+const OUT_OF_BOX = ['red', 'pink', 'red', 'pink', 'purple', 'blue', 'pink', 'purple', 'blue', 'green', 'blue', 'green'];
+const capFaces = list => Object.assign({ plate: 'art-plate' }, ...list.map((c, i) => ({ ['cap-' + (i + 1)]: 'face-' + c })));
+// Factory shortcuts of the Figma edition, layer 1.
+const TOOLS = [['Move', 'V', 'move'], ['Pen', 'P', 'pen'], ['Arrow', '⇧ L', 'arrow'], ['Rectangle', 'R', 'rect'], ['Ellipse', 'O', 'ellipse'], ['Line', 'L', 'line'], ['Align left', '⌥ A', 'left'], ['Space down', '⌃⌥ V', 'space-v'], ['Space across', '⌃⌥ H', 'space-h'], ['Align right', '⌥ D', 'right'], ['Frame', 'F', 'frame'], ['Comment', 'C', 'comment']];
+
+// Window
+const lights = () => row({ name: 'Window buttons', gap: 8 }, ...['#FF5F57', '#FEBC2E', '#28C840'].map(c => L('ellipse', { name: 'Dot', width: 12, height: 12, fill: c, line: '#00000033', lineWidth: 1 })));
+const device = (t = 'Creator Micro', s = 'Connected', c = '$good') => row({ name: 'Device', gap: 8 }, L('ellipse', { name: 'State', width: 8, height: 8, fill: c }), text(t, { weight: 600 }), text(s, { color: '$muted' }));
+function titlebar(tab, right, o = {}) { const w = o.w ?? 1440, p = o.prefix ?? ''; return box({ name: 'Title bar', w: 'fill', h: 56, fill: '$surface' }, row({ name: 'Left', x: 20, y: 0, h: 56, gap: 20 }, lights(), o.noDevice ? null : device(...(o.device ?? []))), tab == null ? null : tabs(['Keys', 'Caps', 'Lights', 'Agent'], tab, { x: w / 2 - 146, y: 10, ids: ['keys', 'caps', 'lights', 'agent'].map(n => p + 'tab-' + n) }), row({ name: 'Right', x: w - 20 - (o.rightW ?? 420), y: 0, w: o.rightW ?? 420, h: 56, gap: 12, justify: 'end' }, ...right), L('rectangle', { name: 'Edge', x: 0, y: 55, w: 'fill', h: 1, fill: '$line' })); }
+const screen = (id, name, x, y, w, h, o, ...kids) => { if (Has(id)) Delete(id); const { theme, ...r } = o; const f = Insert(ink.page, col({ id, name, x, y, w, h, radius: 12, clip: true, fill: '$ground', line: '$line', ...r }, ...kids)); if (theme) Design({ action: 'choose_theme', id, axis: 'room', value: theme }); return f; };
+function Has(id) { try { return !!Get(id); } catch { return false; } }
+// The 30 printed icon caps, in the order of the official photo.
+const PRINTED = [['move', 'Move', 'cursor'], ['frame', 'Frame', 'hash'], ['rect', 'Rectangle', 'square'], ['pen', 'Pen', 'pen-nib'], ['text', 'Text', 'text-t'], ['actions', 'Actions', 'shapes'], ['comment', 'Comment', 'chat-circle'], ['zoom', 'Zoom', 'magnifying-glass'], ['line', 'Line', 'line-segment'], ['pencil', 'Pencil', 'pencil-simple'], ['space-v', 'Space down', 'arrows-out-line-vertical'], ['space-h', 'Space across', 'arrows-out-line-horizontal'], ['lock', 'Lock', 'lock-simple'], ['mask', 'Mask', 'circle-half'], ['arrow', 'Arrow', 'arrow-up-right'], ['left', 'Align left', 'align-left'], ['right', 'Align right', 'align-right'], ['center-h', 'Centre across', 'align-center-horizontal'], ['play', 'Present', 'play'], ['scale', 'Scale', 'arrow-square-out'], ['ellipse', 'Ellipse', 'circle'], ['top', 'Align top', 'align-top'], ['bottom', 'Align bottom', 'align-bottom'], ['center-v', 'Centre down', 'align-center-vertical'], ['mark', 'Figma mark', null], ['component', 'Component', 'diamonds-four'], ['audio', 'Audio', 'speaker-high'], ['link', 'Link', 'link'], ['image', 'Image', 'image'], ['folder', 'Folder', 'folder']];
+// The outlined mark printed on the plate and on one cap.
+const mark = (x, y, s, color, w) => { const k = []; const seg = (X, Y, r) => k.push(L('rectangle', { name: 'Line', x: X * s, y: Y * s, width: s, height: s, line: color, lineWidth: w, shape: { corners: r.map(v => v * s / 2) } })); seg(0, 0, [1, 0, 0, 1]); seg(1, 0, [0, 1, 1, 0]); seg(0, 1, [1, 0, 0, 1]); seg(1, 1, [1, 1, 1, 1]); seg(0, 2, [1, 0, 1, 1]); return box({ name: 'Printed mark', x, y, w: 2 * s, h: 3 * s }, ...k); };
+// The 30 icons on the caps in the "Together" bag, traced from the maker's picture (../model/keyset-reference.png).
+// Units: the drawn icon is about 88 across, centred on 0,0. Each entry is [outlines, solid shapes].
+const FIG = {
+  move: ['M-37 -42 L33 -1 L-3 7 L-19 38 Z'], frame: ['M-27 -44 V44 M24 -44 V44 M-44 -26 H44 M-44 23 H44'], rect: ['M-43 -43 H43 V43 H-43 Z'],
+  pen: ['M-42 -42 L-3 -29 C18 -22 33 -8 29 12 L41 22 L23 40 L12 29 C-8 33 -22 18 -29 -3 Z M-42 -42 L-2 -1', 'M-10 -1 A8 8 0 1 1 6 -1 A8 8 0 1 1 -10 -1 Z'], text: ['M-35 -23 V-41 H33 V-23 M-1 -41 V42 M-20 42 H18'],
+  actions: ['M-38 -42 H-9 V-13 H-38 Z M12 8 H41 V37 H12 Z M-23 4 L-4 23 L-23 42 L-42 23 Z M27 -44 V-10 M10 -27 H44'], comment: ['M-51 42 L-39 16 A42 42 0 1 1 -17 38.4 Z'],
+  zoom: ['M-44 -10 A32 32 0 1 1 20 -10 A32 32 0 1 1 -44 -10 Z M11 13 L34 36'], line: ['M-44 44 L44 -44'], pencil: ['M-48 41 L-41 14 L15 -42 Q23 -50 31 -42 L38 -35 Q46 -27 38 -19 L-19 38 Z M4 -31 L27 -8'],
+  'space-v': ['M-36 -31 H36 M-36 31 H36', 'M-20 -6 H20 V6 H-20 Z'], 'space-h': ['M-31 -36 V36 M31 -36 V36', 'M-6 -20 H6 V20 H-6 Z'], lock: ['M-38 -8 H38 V43 H-38 Z M-26 -8 V-20 A26 26 0 0 1 26 -20 V-8'],
+  mask: ['M-43 0 A43 43 0 1 1 43 0 A43 43 0 1 1 -43 0 Z', 'M-14 -41 A43 43 0 0 0 -14 41 C12 24 12 -24 -14 -41 Z'], arrow: ['M-44 44 L26 -26', 'M43 -44 L35 -13 L12 -36 Z'],
+  left: ['M-36 -36 V36', 'M-22 -20 H34 V-8 H-22 Z M-22 7 H12 V19 H-22 Z'], right: ['M36 -36 V36', 'M-34 -20 H22 V-8 H-34 Z M-12 7 H22 V19 H-12 Z'], 'center-h': ['M0 -36 V36', 'M-31 -20 H31 V-8 H-31 Z M-20 7 H20 V19 H-20 Z'],
+  play: ['M-18 -29 L30 0 L-18 29 Z'], scale: ['M-15 -43 H-43 V43 H43 V16 M43 -43 L-12 12 M15 -43 H43 V-15 M-12 -17 V12 H17'], ellipse: ['M-43 0 A43 43 0 1 1 43 0 A43 43 0 1 1 -43 0 Z'],
+  top: ['M-36 -36 H36', 'M-20 -22 H-8 V34 H-20 Z M7 -22 H19 V12 H7 Z'], bottom: ['M-36 36 H36', 'M-20 -34 H-8 V22 H-20 Z M7 -12 H19 V22 H7 Z'], 'center-v': ['M-36 0 H36', 'M-20 -31 H-8 V31 H-20 Z M7 -20 H19 V20 H7 Z'],
+  component: ['M0 -47 L18 -29 L0 -11 L-18 -29 Z M0 11 L18 29 L0 47 L-18 29 Z M-29 -18 L-11 0 L-29 18 L-47 0 Z M29 -18 L47 0 L29 18 L11 0 Z'],
+  audio: ['M-41 -14 H-26 L1 -31 V31 L-26 14 H-41 Z M12 -10 A10 10 0 0 1 12 10 M14 -22 A22 22 0 0 1 14 22'], link: ['M-13 13 L13 -13 M-5 -19 L10 -34 A17 17 0 0 1 34 -10 L19 5 M-19 -5 L-34 10 A17 17 0 0 0 -10 34 L5 19'],
+  image: ['M-43 -43 H43 V43 H-43 Z M7 -9 A11 11 0 1 1 29 -9 A11 11 0 1 1 7 -9 Z M-43 17 L-18 -7 L32 43'], folder: ['M-43 -20 H43 V37 H-43 Z M-43 -20 V-37 H3 V-20'],
+};
+const shift = (d, k, o) => { let c = '', i = 0; return d.match(/[A-Z]|-?[\d.]+/g).map(t => { if (/[A-Z]/.test(t)) { c = t; i = 0; return t; } const n = +t, r = v => Math.round(v * 100) / 100, j = i++; if (c === 'A') { const q = j % 7; return q < 2 ? r(n * k) : q < 5 ? n : r(n * k + o); } return r(n * k + o); }).join(' '); };
+const fig = (key, size, color, w) => { const k = size / 100, c = size / 2, lw = w ?? 6 * k; if (key === 'mark') { const m = mark(c - 34 * k, c - 51 * k, 34 * k, color, lw); return box({ name: 'Icon mark', w: size, h: size }, m); } const [a, b] = FIG[key]; return box({ name: 'Icon ' + key, w: size, h: size }, b && L('path', { name: 'Solid', path: shift(b, k, c), fill: color }), L('path', { name: 'Outline', path: shift(a, k, c), line: color, lineWidth: lw })); };
+const glyph = (n, size, color) => FIG[n] || n === 'mark' ? fig(n, size, color, Math.max(1.3, size * .067)) : icon(n, size, color);
+// Labels the app projects on the caps in Keys, so you see what each key does and not only its print.
+const labelFace = (id, c, [name, , ic], o = {}) => box({ id, name: 'Label ' + name, w: 256, h: 256, fill: o.ring ? '#FFC800' : CAPS[c], clip: true }, o.ring || o.selected ? L('ellipse', { name: 'Dish', x: 29, y: 29, width: 198, height: 198, fill: CAPS[c], line: o.selected ? '#17171A' : undefined, lineWidth: 11 }) : null, { ...(FIG[ic] ? fig(ic, 88, ON[c]) : icon(ic, 78, ON[c])), x: FIG[ic] ? 84 : 89, y: FIG[ic] ? 48 : 53 }, text(name, { size: name.length > 10 ? 25 : 28, weight: 600, color: ON[c], x: 0, y: 143, w: 256, center: true, lh: 1.2 }));
+const LAYERS = [['Tools', 'All off', 12], ['Arrange', 'First light', 12], ['Components', 'Second light', 9], ['Layer 4', 'Third light', 0]];
+const dots = n => row({ name: 'Layer lights', gap: 4 }, ...[1, 2, 3].map(i => L('ellipse', { name: i === n ? 'On' : 'Off', width: 7, height: 7, fill: i === n ? '$action' : undefined, line: '$ink', lineWidth: 1 })));
+const used = (n, sel) => SLOT.map(([t], i) => { const caps = SLOT.slice(0, i).filter(s => s[0] === 'cap').length; return sel === i ? '#FFC800' : i === 15 ? '$ink' : t === 'cap' ? (caps < n ? '$ink' : undefined) : n ? '$ink' : undefined; });
+const layerList = (on, o = {}) => col({ name: 'Layers', w: o.w ?? 216, h: 'fill', pad: [20, 12, 16, 12], gap: 4, fill: '$surface' }, box({ name: 'Head', w: 'fill', h: 28 }, text('Layers', { size: 15, weight: 600, x: 8, y: 0 })), ...LAYERS.map(([n, l, k], i) => row({ id: (o.prefix ?? '') + 'layer-' + (i + 1), name: 'Layer ' + n, w: 'fill', gap: 14, pad: 10, radius: 10, fill: i === on ? '$raised' : undefined, line: i === on ? '$ink' : undefined, lineWidth: 1.5 }, lid(72, used(k), { lw: 1 }), col({ gap: 6, w: 'fill' }, text(n, { weight: 600, size: 14 }), dots(i), o.changed === i ? row({ name: 'Changed', h: 20, pad: [0, 8], radius: 10, fill: '$action' }, text('1 change', { size: 12, weight: 600, color: '$on-action' })) : text(k + ' of 12 keys', { size: 12, color: '$muted' })))), box({ name: 'Space', w: 'fill', h: 'fill' }), row({ name: 'How to switch', gap: 10, pad: [0, 8], w: 'fill', align: 'start' }, icon('smiley', 20, '$muted'), text('Tap the smiley on the pad to go to the next layer. It does that on every layer.', { size: 12, color: '$muted', w: 'fill' })));
+const viewBar = ({ on = 0, ...o } = {}) => row({ name: 'View', gap: 2, pad: 3, radius: 10, fill: '$surface', line: '$line', ...o }, ...['Turned', 'From above', 'From the front'].map((n, i) => [n, i === on]).map(([n, s]) => row({ name: n, h: 30, pad: [0, 12], radius: 7, fill: s ? '$ink' : undefined }, text(n, { weight: 550, color: s ? '$surface' : '$ink' }))), L('rectangle', { name: 'Divider', width: 1, height: 18, fill: '$line' }), row({ name: 'Zoom out', w: 34, h: 30, justify: 'center' }, icon('minus', 16)), row({ name: 'Zoom in', w: 34, h: 30, justify: 'center' }, icon('plus', 16)));
+const panel = (o, ...kids) => col({ name: 'Inspector', w: 352, h: 'fill', fill: '$surface', pad: [20, 20], gap: 20, ...o }, ...kids);
+
+const actionRow = (n, k, ic, on, o = {}) => row({ name: 'Action ' + n, w: 'fill', h: 38, gap: 12, pad: [0, 12], radius: 8, fill: on ? '$ink' : undefined, ...o }, glyph(ic, 18, on ? '$surface' : '$ink'), text(n, { w: 'fill', weight: on ? 600 : 400, color: on ? '$surface' : '$ink' }), k ? keys(k, on ? '$surface' : '$muted') : null);
+const groupHead = t => box({ name: 'Group ' + t, w: 'fill', h: 34 }, text(t, { size: 13, weight: 600, x: 0, y: 12 }));
+const search = t => row({ name: 'Search', w: 'fill', h: 36, gap: 8, pad: [0, 12], radius: 8, fill: '$raised', line: '$line' }, icon('magnifying-glass', 16, '$muted'), text(t, { color: '$muted' }));
+const layoutNote = () => row({ name: 'Keyboard layout', w: 'fill', gap: 10 }, icon('keyboard', 18, '$muted'), text('Written for your Mac’s U.S. layout', { color: '$muted', w: 'fill' }), text('Change', { weight: 600 }));
+const toolFaces = (o = {}) => Object.assign({ plate: 'art-plate' }, ...TOOLS.map((_, i) => ({ ['cap-' + (i + 1)]: 'face-t-' + (i + 1) })), o);
+const BIRD = { yaw: -12, pitch: 60, lens: 85, distance: 40, target: [0, 0, -.6] };
+const MIX = ['purple', 'purple', 'i-arrow', 'i-rect', 'i-ellipse', 'i-line', 'i-left', 'i-space-v', 'i-space-h', 'i-right', 'purple', 'purple'];
+const ALL_ICONS = ['i-move', 'i-pen', 'i-arrow', 'i-rect', 'i-ellipse', 'i-line', 'i-left', 'i-space-v', 'i-space-h', 'i-right', 'i-frame', 'i-comment'];
+const lookFills = list => { let n = 0; return SLOT.map(([t]) => { if (t !== 'cap') return t === 'touch' ? undefined : '#292928'; const c = list[n++]; return CAPS[c] ?? CAPS.black; }); };
+
+const VIOLET = '#A98BFF';
+const swatchRow = (list, on, o = {}) => row({ name: 'Colours', gap: 6, w: 'fill', ...o }, ...list.map((c, i) => box({ name: 'Colour ' + c, w: 32, h: 32, radius: 16, line: i === on ? '$ink' : undefined, lineWidth: 2 }, L('ellipse', { name: 'Colour', x: 5, y: 5, width: 22, height: 22, fill: c, line: '$line' }))));
+const pick = (n, ic) => row({ name: 'Choose ' + n, w: 'fill', h: 40, gap: 10, pad: [0, 12], radius: 8, fill: '$raised', line: '$line' }, ic && icon(ic, 18), text(n, { w: 'fill', weight: 550 }), icon('caret-down', 14, '$muted'));
+const setting = (n, v, x) => col({ name: n, w: 'fill', gap: 6 }, row({ w: 'fill', name: 'Head' }, text(n, { w: 'fill' }), text(v, { color: '$muted' })), slider(x));
+
+// The bag, 9 across and 5 down like the maker's picture.
+const BAG = [['red', 'pink', 'blue'], ['red', 'purple', 'blue'], ['red', 'purple', 'green'], ['pink', 'purple', 'green'], ['pink', 'blue', 'green']].flatMap((s, r) => [...s, ...PRINTED.slice(r * 6, r * 6 + 6).map(p => 'i-' + p[0])]);
+const trayFaces = Object.fromEntries(BAG.map((f, i) => ['slot-' + (i + 1), 'face-' + f]));
+// Slots left empty by a look. Purple ends needs four purples and the bag has three, so the last stays from the pad.
+const taken = (list, raised) => { const used = new Set(), o = {}; list.forEach((c, i) => { const n = BAG.findIndex((b, j) => b === c && !used.has(j)); if (n < 0) return; used.add(n); o[(raised === i + 1 ? 'raise-' : 'take-') + (n + 1)] = 1; }); return o; };
+const plateArt = (id, x, y, lit) => { const P = (r, c) => [460 + (c - 1.5) * 180, 460 + (r - 1.5) * 180], [fx, fy] = P(3, 0), [sx, sy] = P(3, 3), K = '#1A1A1D', glow = [];
+  if (lit) SLOT.forEach(([t, r, c]) => { if (t !== 'cap') return; const [a, b] = P(r, c); glow.push(L('rectangle', { name: 'Light under key', x: a - 108, y: b - 108, width: 216, height: 216, radius: 60, fill: lit, appearance: { effects: [{ kind: { type: 'layer_blur', radius: 26 } }] } })); });
+  return box({ id, name: lit ? 'Plate print, keys lit' : 'Plate print', x, y, w: 920, h: 920, fill: '#DADCEC', clip: true }, ...glow,
+  text('Work Louder x Figma © 2024', { size: 31, weight: 400, color: K, x: -178, y: 440, w: 460, center: true, rotation: -90, lh: 1.2 }), text('Little Big Shortcuts', { size: 31, weight: 400, color: K, x: 640, y: 440, w: 460, center: true, rotation: 90, lh: 1.2 }),
+  L('ellipse', { name: 'Touch ring', x: fx - 72, y: fy - 72, width: 144, height: 144, line: '#C9CBDD', lineWidth: 4 }), mark(fx - 27, fy - 40, 27, K, 6),
+  L('ellipse', { name: 'Face', x: sx - 47, y: sy - 47, width: 94, height: 94, line: K, lineWidth: 7 }), L('path', { name: 'Smile', path: `M ${sx - 29} ${sy - 9} C ${sx - 34} ${sy + 38}, ${sx + 26} ${sy + 42}, ${sx + 33} ${sy + 8}`, line: K, lineWidth: 7 }), L('ellipse', { name: 'Eye', x: sx - 17, y: sy - 23, width: 10, height: 10, fill: K }), L('ellipse', { name: 'Eye', x: sx + 14, y: sy - 13, width: 10, height: 10, fill: K })); };
+const code = t => text(t, { mono: true, size: 12, w: 'fill', lh: 1.5 });

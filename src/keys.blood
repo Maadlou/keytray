@@ -1,0 +1,356 @@
+/// Names for keycodes and actions, and the library of things a key can do.
+namespace keytray
+
+pub const CTRL: u32 = 0x0100u32
+pub const SHIFT: u32 = 0x0200u32
+pub const OPTION: u32 = 0x0400u32
+pub const COMMAND: u32 = 0x0800u32
+/// The pad's own keycode that turns its lights on and off.
+pub const RGB_TOGGLE: u32 = 0x7820u32
+
+/// USB HID usages 0x28 to 0x73, by the names on a US Mac keyboard. The letters and digits before them are worked out.
+priv const KEY_NAMES: [str; 76] = [
+    "Return", "Esc", "Delete", "Tab", "Space", "-", "=", "[", "]", "\\", "#", ";", "'", "`", ",", ".", "/", "Caps Lock",
+    "F1", "F2", "F3", "F4", "F5", "F6", "F7", "F8", "F9", "F10", "F11", "F12", "Print Screen", "Scroll Lock", "Pause", "Help", "Home", "Page Up",
+    "Forward Delete", "End", "Page Down", "→", "←", "↓", "↑", "Clear", "Pad /", "Pad *", "Pad -", "Pad +", "Pad Enter",
+    "Pad 1", "Pad 2", "Pad 3", "Pad 4", "Pad 5", "Pad 6", "Pad 7", "Pad 8", "Pad 9", "Pad 0", "Pad .", "§", "Menu", "Power", "Pad =",
+    "F13", "F14", "F15", "F16", "F17", "F18", "F19", "F20", "F21", "F22", "F23", "F24",
+]
+/// Other ways people write a key: what they type, then a name from `KEY_NAMES`.
+priv const KEY_ALIASES: [(str, str); 30] = [
+    ("enter", "Return"), ("ret", "Return"), ("↩", "Return"), ("⏎", "Return"), ("escape", "Esc"), ("⎋", "Esc"), ("backspace", "Delete"), ("⌫", "Delete"), ("⇥", "Tab"),
+    ("␣", "Space"), ("spacebar", "Space"), ("right", "→"), ("left", "←"), ("down", "↓"), ("up", "↑"), ("del", "Forward Delete"), ("⌦", "Forward Delete"),
+    ("pageup", "Page Up"), ("pagedown", "Page Down"), ("pgup", "Page Up"), ("pgdn", "Page Down"), ("plus", "="), ("minus", "-"), ("comma", ","), ("period", "."), ("slash", "/"),
+    ("capslock", "Caps Lock"), ("equal", "="), ("equals", "="), ("+", "="),
+]
+/// What Shift turns the digits and marks into, so "?" is read as Shift and "/".
+priv const SHIFTED: str = "!1@2#3$4%5^6&7*8(9)0_-{[}]|\\:;\"'~`<,>.?/"
+
+/// The name of one key, without modifiers. Empty for codes that aren't a key on a keyboard.
+priv fn key_name(usage: u32) -> str {
+    let u = usage.to_u64()
+    if u >= 4 && u < 30 { return "ABCDEFGHIJKLMNOPQRSTUVWXYZ"[u - 4..u - 3].clone() }
+    if u >= 30 && u < 40 { return "1234567890"[u - 30..u - 29].clone() }
+    if u >= 40 && u < 40 + KEY_NAMES.len() { return KEY_NAMES[u - 40].clone() }
+    if u >= 0xE0 && u < 0xE8 { return ["⌃", "⇧", "⌥", "⌘"][(u - 0xE0) % 4].clone() }
+    ""
+}
+/// Splits a shortcut for display: modifier signs in Mac order, then the key.
+pub fn code_parts(code: u32) -> Vec<str> {
+    let out: Vec<str> = []
+    if code >= 0x2000u32 { return [raw_name(code)] }
+    if code & CTRL != 0u32 { out.push("⌃") }
+    if code & OPTION != 0u32 { out.push("⌥") }
+    if code & SHIFT != 0u32 { out.push("⇧") }
+    if code & COMMAND != 0u32 { out.push("⌘") }
+    let k = key_name(code & 0xFFu32)
+    if !k.is_empty() { out.push(move k) } else if code & 0xFFu32 != 0u32 { out.push(raw_name(code & 0xFFu32)) }
+    out
+}
+/// The shortcut as text, such as "⇧⌘K".
+pub fn code_text(code: u32) -> str { std.text.join(code_parts(code), "") }
+/// Reads "⇧⌘K", "shift+cmd+k" or "Shift Command K". `.None` when it isn't one shortcut.
+pub fn code_parse(text: str) -> Option<u32> {
+    let rest = text.trim().clone()
+    let mods = 0u32
+    let found = true
+    while found && !rest.is_empty() {
+        found = false
+        for m in MOD_NAMES {
+            if rest.len() < m.0.len() || !rest.is_char_boundary(m.0.len()) || !std.text.eq_ignore_ascii_case(rest[0..m.0.len()], m.0) { continue }
+            let after = rest[m.0.len()..].clone()
+            // A word needs something between it and the key; a sign doesn't.
+            if m.0.byte(0) < 0x80u8 && !after.is_empty() && !after.starts_with("+") && !after.starts_with(" ") && !after.starts_with("-") { continue }
+            let next = after.trim().clone()
+            if next.len() > 1 && (next.starts_with("+") || next.starts_with("-")) { next = next[1..].trim().clone() }
+            if next.is_empty() { return if mods == 0u32 { .Some(m.2) } else { .None } }
+            mods = mods | m.1
+            rest = move next
+            found = true
+            break
+        }
+    }
+    if rest.is_empty() { return .None }
+    for a in KEY_ALIASES { if std.text.eq_ignore_ascii_case(a.0, rest) { rest = a.1.clone(); break } }
+    for u in 4..0x74u32 { if std.text.eq_ignore_ascii_case(key_name(u), rest) { return .Some(mods | u) } }
+    if rest.len() == 1 { for i in 0..SHIFTED.len() / 2 { if SHIFTED[i * 2..i * 2 + 1] == rest { return .Some((code_parse(SHIFTED[i * 2 + 1..i * 2 + 2]) ?? 0u32) | mods | SHIFT) } } }
+    .None
+}
+/// How people write a modifier, its bit, and the key by itself.
+priv const MOD_NAMES: [(str, u32, u32); 14] = [
+    ("⌃", CTRL, 0xE0u32), ("⌥", OPTION, 0xE2u32), ("⇧", SHIFT, 0xE1u32), ("⌘", COMMAND, 0xE3u32), ("control", CTRL, 0xE0u32), ("ctrl", CTRL, 0xE0u32), ("option", OPTION, 0xE2u32),
+    ("opt", OPTION, 0xE2u32), ("alt", OPTION, 0xE2u32), ("shift", SHIFT, 0xE1u32), ("command", COMMAND, 0xE3u32), ("cmd", COMMAND, 0xE3u32), ("meta", COMMAND, 0xE3u32), ("super", COMMAND, 0xE3u32),
+]
+
+/// Media keys: QMK keycode, name, icon.
+priv const MEDIA_KEYS: [(u32, str, str); 9] = [
+    (0xAEu32, "Play or pause", "play"), (0xABu32, "Next track", "skip-forward"), (0xACu32, "Previous track", "skip-back"), (0xADu32, "Stop", "stop"),
+    (0xAAu32, "Volume down", "speaker-low"), (0xA9u32, "Volume up", "speaker-high"), (0xA8u32, "Mute", "speaker-slash"), (0xBEu32, "Brightness down", "sun-dim"), (0xBDu32, "Brightness up", "sun"),
+]
+/// The pad's own light keys from 0x7820, and what they do.
+priv const LIGHT_KEYS: [str; 11] = [
+    "Lights on or off", "Next light effect", "Previous light effect", "Next light colour", "Previous light colour", "Stronger light colour", "Paler light colour",
+    "Brighter lights", "Dimmer lights", "Faster lights", "Slower lights",
+]
+/// Words for a code the pad understands and Keytray doesn't set itself.
+priv fn raw_name(code: u32) -> str {
+    let n = code & 0x1Fu32
+    if code == 1u32 { return "Same as layer 1" }
+    if code >= 0x5200u32 && code < 0x5220u32 { return "Go to layer ${n + 1u32}" }
+    if code >= 0x5220u32 && code < 0x5240u32 { return "Hold for layer ${n + 1u32}" }
+    if code >= 0x5260u32 && code < 0x5280u32 { return "Layer ${n + 1u32} on or off" }
+    if code >= 0x7700u32 && code < 0x7780u32 { return "Macro ${(code & 0x7Fu32) + 1u32}" }
+    if code >= 0x7820u32 && code < 0x782Bu32 { return LIGHT_KEYS[(code - 0x7820u32).to_u64()].clone() }
+    "Code 0x${hex(code)}"
+}
+priv fn hex(code: u32) -> str {
+    let out = ""
+    for i in 0..4u32 { let d = (code >> (12u32 - i * 4u32) & 15u32).to_u64(); out.push("0123456789ABCDEF"[d..d + 1]) }
+    out
+}
+
+/// The label for a key: `name`, or one made from what it does. "Nothing yet" when empty.
+pub fn Action.title(a: Action) -> str {
+    if !a.name.is_empty() { return a.name.clone() }
+    match a.kind {
+        .None => "Nothing yet"
+        .Keys => code_text(a.code)
+        .Media => { for m in MEDIA_KEYS { if m.0 == a.code { return m.1.clone() } }; raw_name(a.code) }
+        .Layer => if a.code == 4u32 { "Next layer" } else if a.code < 4u32 { "Go to layer ${a.code + 1u32}" } else { "Hold for layer ${a.code - 15u32}" }
+        .Open => { let n = last_part(a.target); if n.ends_with(".app") { n[0..n.len() - 4].clone() } else { n } }
+        .Web => { let t = a.target.replace("https://", "").replace("http://", "").replace("www.", ""); t[0..t.find("/") ?? t.len()].clone() }
+        .Shortcut => a.target.clone()
+        .Text => { let t = a.target.replace("\n", " "); if t.len() > 24 { "${t[0..t.floor_char_boundary(24)].trim()}…" } else { t } }
+        .Mic => "Mute microphone"
+        .Profile => if a.code == 0u32 { "Follow the app in front" } else { "Switch profile" }
+        .Peek => "Show what keys do"
+        .Steps => if a.steps.len() == 1 { "1 step" } else { "${a.steps.len()} steps" }
+        .Raw => raw_name(a.code)
+    }
+}
+priv fn last_part(path: str) -> str { let parts = path.split("/"); while parts.len() > 0 { let p = parts.pop() ?? ""; if !p.is_empty() { return p } }; "" }
+/// The icon to show; never empty.
+pub fn Action.icon_name(a: Action) -> str {
+    if !a.icon.is_empty() { return a.icon.clone() }
+    match a.kind {
+        .None => "circle", .Keys => "keyboard", .Layer => "stack", .Open => "app-window", .Web => "globe-simple", .Shortcut => "lightning", .Text => "text-t"
+        .Media => { for m in MEDIA_KEYS { if m.0 == a.code { return m.2.clone() } }; "speaker-high" }
+        .Mic => "microphone-slash", .Profile => "browsers", .Peek => "eye", .Steps => "list-bullets", .Raw => if a.code >= 0x7820u32 && a.code < 0x782Bu32 { "lightbulb" } else { "question" }
+    }
+}
+/// Whether it works without Keytray running.
+pub fn Action.on_pad(a: Action) -> bool { a.kind is .None | .Keys | .Media | .Layer | .Raw }
+/// Whether only the pad can do it. Keytray can't do these for it, so they have to be the same in every profile.
+pub fn Kind.pad_only(k: Kind) -> bool { k is .Layer | .Raw }
+/// A modifier by itself, such as ⌘. Only the pad can hold one for another keyboard or the mouse.
+pub fn Action.just_modifier(a: Action) -> bool { a.kind is .Keys && a.code & 0xFFu32 >= 0xE0u32 }
+/// Whether running it from Keytray presses keys, which macOS has to allow.
+pub fn Kind.presses(k: Kind) -> bool { k is .Keys | .Media | .Text }
+
+/// Where a slot is, in words: "Row 2, key 2", "Knob, turned left".
+pub fn slot_name(slot: u64) -> str {
+    if slot < 2 { return "Row 1, key ${slot + 1}" }
+    if slot < 10 { return "Row ${(slot - 2) / 4 + 2}, key ${(slot - 2) % 4 + 1}" }
+    if slot < KEYS { return "Row 4, key ${slot - 9}" }
+    match slot { 12 => "Roller, pressed", 13 => "Knob, pressed", 14 => "Figma mark", 15 => "Roller, turned down", 16 => "Roller, turned up", 17 => "Knob, turned left", _ => "Knob, turned right" }
+}
+
+pub struct Offer { pub group: str, pub action: Action }
+/// Reads lines of `name|shortcut|icon`; a line without bars starts a group.
+priv fn offers(table: str) -> Vec<Offer> {
+    let out: Vec<Offer> = []
+    let group = ""
+    for line in table.lines() {
+        let f = line.trim().split("|")
+        if f.len() == 1 { group = f[0].clone() }
+        if f.len() == 3 { out.push(Offer { group: group.clone(), action: Action { kind: .Keys, name: f[0].clone(), icon: f[2].clone(), code: code_parse(f[1]) ?? 0u32 } }) }
+    }
+    out
+}
+priv fn media(code: u32, group: str) -> Offer {
+    let a = Action { kind: .Media, code }
+    Offer { group: group.clone(), action: Action { name: a.title(), icon: a.icon_name(), ..a } }
+}
+
+/// Figma's shortcuts, grouped, on a US keyboard.
+pub fn figma_actions() -> Vec<Offer> {
+    offers(r#"Tools
+        Move|V|cap-move
+        Frame|F|cap-frame
+        Section|⇧S|layout
+        Rectangle|R|cap-rect
+        Ellipse|O|cap-ellipse
+        Line|L|cap-line
+        Arrow|⇧L|cap-arrow
+        Pen|P|cap-pen
+        Pencil|⇧P|cap-pencil
+        Text|T|cap-text
+        Comment|C|cap-comment
+        Hand|H|hand
+        Scale|K|cap-scale
+        Pick a colour|I|eyedropper
+        Slice|⌃⇧S|scissors
+        Place an image|⇧⌘K|cap-image
+        Actions|⌘K|cap-actions
+        Layout
+        Auto layout|⇧A|rows
+        Remove auto layout|⌥⇧A|minus-square
+        Suggest auto layout|⌃⇧A|magic-wand
+        Group|⌘G|selection-all
+        Ungroup|⇧⌘G|corners-out
+        Frame selection|⌥⌘G|frame-corners
+        Tidy up|⌃⌥T|dots-nine
+        Components
+        Create component|⌥⌘K|cap-component
+        Detach instance|⌥⌘B|link-break
+        Quick insert|⇧I|plus-square
+        Arrange
+        Align left|⌥A|cap-left
+        Align right|⌥D|cap-right
+        Align top|⌥W|cap-top
+        Align bottom|⌥S|cap-bottom
+        Centre across|⌥H|cap-center-h
+        Centre down|⌥V|cap-center-v
+        Space across|⌃⌥H|cap-space-h
+        Space down|⌃⌥V|cap-space-v
+        Flip across|⇧H|flip-horizontal
+        Flip down|⇧V|flip-vertical
+        Bring forward|⌘]|stack-plus
+        Send backward|⌘[|stack-minus
+        Bring to front|]|arrow-line-up
+        Send to back|[|arrow-line-down
+        View
+        Zoom to fit|⇧1|corners-out
+        Zoom to selection|⇧2|bounding-box
+        Zoom to 100%|⌘0|magnifying-glass
+        Zoom in|=|magnifying-glass-plus
+        Zoom out|-|magnifying-glass-minus
+        Show or hide the interface|⌘\|sidebar-simple
+        Outlines|⇧⌘O|circle-half
+        Rulers|⇧R|ruler
+        Layout guides|⇧G|grid-nine
+        Dev Mode|⇧D|code
+        Present|⌥⌘Return|cap-play
+        Edit
+        Undo|⌘Z|arrow-counter-clockwise
+        Redo|⇧⌘Z|arrow-clockwise
+        Copy|⌘C|copy
+        Paste|⌘V|clipboard-text
+        Paste over selection|⇧⌘V|clipboard-text
+        Paste to replace|⇧⌘R|swap
+        Duplicate|⌘D|stack-plus
+        Rename|⌘R|pencil-simple
+        Copy properties|⌥⌘C|eyedropper
+        Paste properties|⌥⌘V|paint-brush
+        Copy as PNG|⇧⌘C|image
+        Export|⇧⌘E|upload-simple
+        Select matching layers|⌥⌘A|circles-three-plus
+        Select parent|⇧Return|arrow-bend-up-left
+        Show or hide|⇧⌘H|eye
+        Lock or unlock|⇧⌘L|cap-lock
+        Shapes
+        Union|⌥⇧U|shapes
+        Subtract|⌥⇧S|minus
+        Intersect|⌥⇧I|circle-half
+        Exclude|⌥⇧E|x-circle
+        Flatten|⌥⇧F|stack
+        Outline stroke|⌥⌘O|pencil-simple
+        Use as mask|⌃⌘M|cap-mask
+        Swap fill and stroke|⇧X|swap
+        Text
+        Bold|⌘B|text-b
+        Italic|⌘I|text-italic
+        Underline|⌘U|text-underline
+        Add a link|⇧⌘U|cap-link
+        Bigger text|⇧⌘.|text-aa
+        Smaller text|⇧⌘,|text-aa"#)
+}
+/// Volume, playback, screen brightness, microphone.
+pub fn media_actions() -> Vec<Offer> {
+    let out = [media(m.0, if m.0 >= 0xBDu32 { "Screen" } else if m.0 >= 0xABu32 { "Playback" } else { "Sound" }) for m in MEDIA_KEYS]
+    out.push(Offer { group: "Sound", action: Action { kind: .Mic, name: "Mute microphone", icon: "microphone-slash" } })
+    out.sort_by { a, b => media_order(a.group).cmp(media_order(b.group)) }
+    out
+}
+priv fn media_order(group: str) -> u64 { match group { "Playback" => 0, "Sound" => 1, _ => 2 } }
+/// Common Mac shortcuts: copy, paste, screenshots, windows, lock.
+pub fn mac_actions() -> Vec<Offer> {
+    offers(r#"Edit
+        Copy|⌘C|copy
+        Cut|⌘X|scissors
+        Paste|⌘V|clipboard-text
+        Paste without style|⌥⇧⌘V|clipboard-text
+        Undo|⌘Z|arrow-counter-clockwise
+        Redo|⇧⌘Z|arrow-clockwise
+        Select all|⌘A|selection-all
+        Find|⌘F|magnifying-glass
+        Save|⌘S|floppy-disk
+        Print|⌘P|printer
+        Return|Return|arrow-bend-up-left
+        Escape|Esc|x
+        Space|Space|minus
+        Screenshots
+        Picture of the screen|⇧⌘3|desktop
+        Picture of a part|⇧⌘4|corners-in
+        Screenshot tools|⇧⌘5|screencast
+        Windows and tabs
+        New window|⌘N|app-window
+        New tab|⌘T|plus-square
+        Close|⌘W|x-circle
+        Open closed tab|⇧⌘T|arrow-counter-clockwise
+        Next tab|⌃Tab|caret-right
+        Previous tab|⌃⇧Tab|caret-left
+        Reload|⌘R|arrows-clockwise
+        Zoom in|⌘=|magnifying-glass-plus
+        Zoom out|⌘-|magnifying-glass-minus
+        Next window|⌘`|browsers
+        Minimise|⌘M|minus
+        Hide app|⌘H|eye-slash
+        Full screen|⌃⌘F|arrows-out
+        Quit app|⌘Q|power
+        Mac
+        Spotlight|⌘Space|magnifying-glass
+        Last app|⌘Tab|swap
+        Mission Control|⌃↑|squares-four
+        App windows|⌃↓|browsers
+        Space to the left|⌃←|arrow-left
+        Space to the right|⌃→|arrow-right
+        Show or hide the Dock|⌥⌘D|sidebar-simple
+        Emoji|⌃⌘Space|smiley
+        Settings|⌘,|gear
+        Lock the screen|⌃⌘Q|lock-key
+        Force quit|⌥⌘Esc|warning"#)
+}
+/// What suits a dial, as pairs for turning left and right.
+pub fn dial_actions() -> Vec<Offer> {
+    let out = offers(r#"Works well on a dial
+        Undo|⌘Z|arrow-counter-clockwise
+        Redo|⇧⌘Z|arrow-clockwise
+        Zoom out|-|magnifying-glass-minus
+        Zoom in|=|magnifying-glass-plus
+        Send backward|⌘[|stack-minus
+        Bring forward|⌘]|stack-plus
+        Smaller text|⇧⌘,|text-aa
+        Bigger text|⇧⌘.|text-aa
+        Previous tab|⌃⇧Tab|tabs
+        Next tab|⌃Tab|tabs
+        Nudge left|←|arrow-left
+        Nudge right|→|arrow-right
+        Nudge up|↑|arrow-up
+        Nudge down|↓|arrow-down"#)
+    for c in [0xAAu32, 0xA9u32, 0xBEu32, 0xBDu32, 0xACu32, 0xABu32] { out.push(media(c, "Works well on a dial")) }
+    out
+}
+/// Going to a layer or holding one, by the layers' names.
+pub fn layer_actions(names: [str]) -> Vec<Offer> {
+    let out: Vec<Offer> = [Offer { group: "Go to a layer", action: Action { kind: .Layer, name: "Next layer", icon: "stack", code: 4u32 } }]
+    for i in 0..names.len() { out.push(Offer { group: "Go to a layer", action: Action { kind: .Layer, name: "Go to ${names[i]}", icon: "stack", code: i.to_u32() } }) }
+    for i in 0..names.len() { out.push(Offer { group: "While it's held", action: Action { kind: .Layer, name: "Hold for ${names[i]}", icon: "hand-pointing", code: i.to_u32() + 16u32 } }) }
+    out
+}
+/// The library's name and icon for a shortcut, or the shortcut itself. Figma first: it's Figma's pad.
+pub fn named(code: u32) -> Action {
+    for o in figma_actions() { if o.action.code == code { return o.action.clone() } }
+    for o in mac_actions() { if o.action.code == code { return o.action.clone() } }
+    Action { kind: .Keys, code }
+}

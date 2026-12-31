@@ -1,0 +1,442 @@
+/// Caps, keysets, the swap guide and lights: the rules behind the two tabs.
+namespace keytray
+
+priv fn looks_state(look: u32) -> State {
+    let s = State { link: .Ready, tab: .Caps }
+    s.doc.profiles = [figma_profile()]
+    s.doc.look = look
+    s
+}
+
+test "colours survive the trip through hue and back" {
+    for c in [0x000000u32, 0xFFFFFFu32, 0xD92A2Au32, 0xC6F135u32, 0x29B8DCu32, 0x7E5BC2u32, 0xEFE9DCu32] { assert Hsv.of(c).hex() == c }
+    assert hex_text(0xC6F135u32) == "#C6F135"
+    assert hex_parse(" c6f135 ") == .Some(0xC6F135u32)
+    assert hex_parse("#C6F1") == .None
+    assert hex_parse("#C6F13G") == .None
+    assert ink_name(0xC6F135u32) == "Lime"
+    assert ink_name(0xEFE9DCu32) == "Bone"
+}
+
+test "a look never uses a cap twice, and says where they come from" {
+    let s = looks_state(1u32)
+    let at = s.doc.allot(s.look_caps())
+    for i in 0..KEYS { assert at[i] is .Some(_); for j in 0..i { assert at[i] != at[j] } }
+    let notes = s.look_notes()
+    assert notes[0].1 == "All 8 icons match what their keys do."
+    assert notes[1].1 == "Uses 3 purple caps from the bag and 1 that came on the pad."
+    assert notes[2].1 == "12 caps differ from what you last said is on the pad."
+    let missing = looks_state(4u32).look_notes()
+    assert missing[0].1.contains("in your keysets")
+}
+
+test "putting a cap from the bag on a key" {
+    let s = looks_state(1u32)
+    let red: u64 = 0
+    assert s.bag_caps()[red].color == RED
+    s.place_cap(red, 5)
+    assert s.look_caps()[5].color == RED
+    assert s.bag_taken()[red] == 1.0
+    let keys = s.doc.top_keys(0)
+    assert keys[5].name == "Line"
+    // The same red cap moves to key 1 and key 6 gets what was there. What they do goes along.
+    s.place_cap(red, 0)
+    assert s.look_caps()[0].color == RED && s.look_caps()[5].color == PURPLE
+    assert s.doc.top_keys(0)[0].name == "Line" && s.doc.top_keys(0)[5] == keys[0]
+    s.undo()
+    assert s.look_caps()[5].color == RED && s.doc.top_keys(0) == keys
+}
+
+test "a printed cap makes its key do what it says, and the key that did it before takes over" {
+    let s = looks_state(1u32)
+    let pen = s.bag_caps().find_index({ c => c.icon == "cap-pen" }) ?? 99
+    assert s.doc.top_keys(0)[1].name == "Pen" && s.doc.top_keys(0)[4].name == "Ellipse"
+    s.place_cap(pen, 4)
+    assert s.doc.top_keys(0)[4].name == "Pen" && s.doc.top_keys(0)[1].name == "Ellipse"
+    assert s.doc.layers_same(looks_state(1u32).doc)
+}
+/// Whether the layers after the first are the same.
+priv fn Doc.layers_same(a: Doc, b: Doc) -> bool { for l in 1..LAYERS { if a.profiles[0].layers[l] != b.profiles[0].layers[l] { return false } }; true }
+
+test "no look has a key without something to do, and every icon tells the truth" {
+    for start in [figma_profile(), Profile { id: 1u32 }] { for id in 1..5u32 {
+        let s = looks_state(if id == 2u32 { 1u32 } else { 2u32 })
+        s.doc.profiles = [start.clone()]
+        s.doc = std.mem.replace(mut s.doc, Doc {}).normalized()
+        let was = s.doc.top_keys(0)
+        let left = s.doc.look
+        let promised = s.doc.look_keys(0, id)
+        s.edit(.You, "", "look") { mut d => d.show_look(0, id) }
+        let keys = s.doc.top_keys(0)
+        assert keys == promised
+        for i in 0..KEYS {
+            assert keys[i].kind != .None
+            for j in 0..i { assert !keys[i].same(keys[j]) }
+            let c = s.look_caps()[i]
+            assert c.icon.is_empty() || keys[i].fits(c.icon)
+        }
+        // What the user had comes back with the look they had, also after quitting.
+        s.doc = (std.json.decode<Doc>(std.json.encode(s.doc)) catch { _ => Doc {} }).normalized()
+        s.edit(.You, "", "back") { mut d => d.show_look(0, left) }
+        assert s.doc.top_keys(0) == was
+        s.undo()
+        assert s.doc.top_keys(0) == keys
+    } }
+}
+
+test "looks keep a profile's own keys apart from another's" {
+    let s = looks_state(2u32)
+    s.add_profile("Notes", ["com.apple.Notes"])
+    let everywhere = s.doc.top_keys(0)
+    let notes = s.doc.top_keys(1)
+    s.edit(.You, "", "a") { mut d => d.show_look(1, 4u32) }
+    assert s.doc.top_keys(0) == everywhere && s.doc.top_keys(1)[0].name == "Move"
+    s.edit(.You, "", "b") { mut d => d.show_look(0, 2u32) }
+    s.edit(.You, "", "c") { mut d => d.show_look(1, 4u32) }
+    s.edit(.You, "", "d") { mut d => d.show_look(1, 2u32) }
+    assert s.doc.look == 2u32 && s.doc.top_keys(1).len() == 12 && notes.len() == 12
+}
+
+test "setting up keys fixes wrong icons and empty keys, and leaves the rest alone" {
+    let s = looks_state(2u32)
+    // The pad as it came: nothing on key 2. Then two printed caps on keys that do something else.
+    let names = ["", "", "Move", "Create component", "Frame", "", "Line", "Text", "Pen", "Quick insert", "Auto layout", "Align left"]
+    for i in 0..KEYS { s.doc.profiles[0].layers[0].slots[i] = action_named(figma_actions(), names[i]) }
+    s.doc.profiles[0].layers[0].slots[0] = Action { kind: .Keys, code: 0xE3u32 }
+    s.doc.profiles[0].layers[0].slots[5] = Action { kind: .Keys, code: 0x0828u32 }
+    s.doc.looks[1].caps[3] = printed_cap("cap-frame")
+    s.doc.looks[1].caps[4] = printed_cap("cap-move")
+    assert s.look_notes().any({ n => n.1 == "1 key does nothing yet." })
+    s.fit_keys()
+    let k = s.doc.top_keys(0)
+    assert k[3].name == "Frame" && k[4].name == "Move" && k[2].name == "Create component" && k[1].name == "Comment"
+    assert k[0].code == 0xE3u32 && k[5].code == 0x0828u32 && k[8].name == "Pen"
+    assert s.doc.fitted_keys(0) == k
+    s.delete_look(2u32)
+    assert s.doc.look == 1u32 && s.doc.top_keys(0)[2].name == "Arrow"
+}
+
+test "from a cap to choosing what its key does" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = looks_desk("caps")
+        d.click(ui.key("root").child("page").child("caps").child("stage").child("pad").child("does").child("b").child("e"))
+        assert d.s.tab == .Keys && d.s.slot == 5 && d.s.layer == 0 && d.s.caps_ui.key is .None
+    }
+}
+
+test "the swap guide goes through every cap once and ends with the look on the pad" {
+    let s = looks_state(1u32)
+    s.caps_ui.mode = .Swaps
+    s.show_swap()
+    let n: u64 = 0
+    while s.caps_ui.mode == .Swaps && n < 20 {
+        let .Some(k) = s.swap_key() else { break }
+        assert s.taken_from(k, s.look_caps()[k]) is .None
+        assert s.done_count() == n
+        let up: u64 = 0
+        for x in s.bag_taken() { if x < 0.0 { up += 1 } }
+        assert up == 1
+        s.swapped(k)
+        n += 1
+    }
+    assert n == 12
+    assert s.caps_to_swap().is_empty()
+}
+
+test "two keys that trade caps" {
+    let s = looks_state(3u32)
+    s.doc.caps_on_pad = s.look_caps()
+    s.doc.looks[s.doc.look_index()].caps.swap(2, 3)
+    s.caps_ui.mode = .Swaps
+    assert s.swap_key() == .Some(2)
+    assert s.taken_from(2, s.look_caps()[2]) == .Some(3)
+    s.swapped(2)
+    assert s.taken_from(3, s.look_caps()[3]) is .None
+    s.swapped(3)
+    assert s.caps_ui.mode == .Looks
+}
+
+test "adding a keyset, then changing its colour, takes the looks along" {
+    let s = looks_state(1u32)
+    s.caps_ui.mode = .Add
+    s.caps_ui.form = SetForm { inks: [InkRow { color: Hsv.of(0xC6F135u32), name: "Lime", count: 2 }, InkRow { color: Hsv.of(0xEFE9DCu32), name: "Bone", count: 10 }] }
+    let shown = s.pad_caps()
+    assert shown[0].name == "Lime" && shown[11].name == "Lime" && shown[5].name == "Bone"
+    s.save_set()
+    assert s.doc.sets.len() == 3
+    assert s.doc.sets[2].name == "Lime and bone" && s.doc.sets[2].caps.len() == 12
+    assert s.caps_ui.set == s.doc.sets[2].id
+    s.place_cap(0, 0)
+    assert s.look_caps()[0].color == 0xC6F135u32
+    let id = s.doc.sets[2].id
+    s.caps_ui.form = SetForm { id, name: "Mine", inks: [InkRow { color: Hsv.of(0xD92A2Au32), name: "Red", count: 1, was: .Some(0xC6F135u32) }] }
+    s.save_set()
+    assert s.look_caps()[0].color == 0xD92A2Au32
+    s.caps_ui.form = SetForm { cross: true, inks: [InkRow { color: Hsv {}, name: "White", count: 3 }] }
+    s.save_set()
+    assert s.doc.sets.len() == 3
+}
+
+test "every light effect number has one name" {
+    let edge = edge_effects()
+    for n in 0u8..41u8 { let hits: u64 = 0
+        for g in edge { if n >= g.first && n < g.first + g.steps * g.ways { hits += 1 } }
+        assert hits == 1 }
+    let keys = key_effects()
+    for n in 0u8..33u8 { let hits: u64 = 0
+        for g in keys { if g.first == n { hits += 1 } }
+        assert hits == (if n == 2u8 { 0 } else { 1 }) }
+    for g in edge { assert icon_exists(g.icon) }
+    for g in keys { assert icon_exists(g.icon) }
+    assert effect_name(true, 35u8) == "Twinkle"
+}
+
+test "speed and direction of the edge live in the effect number" {
+    let s = looks_state(1u32)
+    s.doc.lights.edge = Zone { bright: 200u8, effect: 1u8, sat: 0u8 }
+    s.set_effect(1, effect_ix(edge_effects(), 9u8))
+    assert s.doc.lights.edge.effect == 9u8 && s.doc.lights.edge.sat == 255u8
+    s.set_pace(1, 1.0)
+    assert s.doc.lights.edge.effect == 13u8
+    s.turn_edge()
+    assert s.doc.lights.edge.effect == 14u8
+    s.set_pace(1, 0.33)
+    assert s.doc.lights.edge.effect == 10u8
+}
+
+test "saving a look puts the caret in its name, and Return keeps it" {
+    provide { Mac.Fake, Scene, std.sys.Host } {
+        let s = looks_state(1u32)
+        s.w = 1440.0
+        s.h = 900.0
+        let w = ui.Scene.open<Msg>(1024, s.w, s.h)
+        let sh = ui.FakeShell {}
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, { s, mut v => draw(.Main, s, mut v) })
+        let new = ui.key("root").child("page").child("caps").child("right").child("head").child("new")
+        w.input_with(mut s, .Activate { id: new }, { s, mut v => draw(.Main, s, mut v) }, { mut s, move m, move c => update(mut s, move m, mut c); move c })
+        assert s.doc.looks.len() == 5
+        assert s.caps_ui.naming == .Some("Purple ends copy")
+        let _ = w.step_with(s, mut sh, ui.OutlineText {}, { s, mut v => draw(.Main, s, mut v) })
+        assert w.focused() == name_field(s)
+    }
+}
+
+/// A window with a screen from the demo and the 3D views where they are drawn.
+priv fn looks_desk(name: str) -> Desk needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    let d = Desk { w: ui.Scene.open<Msg>(2048, 1440.0, 900.0), s: demo(name) }
+    d.show()
+    assert Scene.open(std.bytes.of_str("assets")) == 0
+    d.s.stage.calm = true
+    d.look()
+    d
+}
+priv fn Desk.look(mut d: Desk) needs { Scene } {
+    let none = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    d.s.stage.pad = d.w.rect_of(d.s.stage.pad_id.get()) ?? none
+    d.s.stage.bag = d.w.rect_of(d.s.stage.bag_id.get()) ?? none
+    let _ = d.s.pose()
+    d.show()
+}
+/// A point in the window where this key, or with 100 added this cap in the bag, is on top.
+priv fn Desk.find(d: Desk, want: i32) -> (f32, f32) needs { Scene } {
+    let bag = want >= 100
+    let r = if bag { d.s.stage.bag } else { d.s.stage.pad }
+    for i in 0..4800u64 {
+        let (x, y) = ((i % 80).to_f32() / 80.0, (i / 80).to_f32() / 60.0)
+        if Scene.pick(if bag { 1u32 } else { 0u32 }, if bag { d.s.stage.bag_shot } else { d.s.stage.shot }, (r.w * 2.0).to_u32(), (r.h * 2.0).to_u32(), x, y) == want { return (r.x + x * r.w + 1.0, r.y + y * r.h + 1.0) }
+    }
+    (-1.0, -1.0)
+}
+
+test "caps by mouse in the 3D views: drag one up, or click a key and then a cap" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = looks_desk("caps-icons")
+        let keys = d.s.doc.profiles.clone()
+        // The first cap in the bag is red.
+        let (x, y) = d.find(100)
+        let (kx, ky) = d.find(4)
+        assert x > 0.0 && kx > 0.0
+        d.do(.Move { x, y })
+        d.do(.Down { x, y })
+        d.do(.Move { x: x + 20.0, y: y - 20.0 })
+        d.do(.Move { x: kx, y: ky })
+        assert d.s.stage.hover == .Some(4)
+        d.do(.Up { x: kx, y: ky })
+        assert d.s.look_caps()[4].color == RED && d.s.bag_taken()[0] == 1.0
+        d.look()
+        let (ax, ay) = d.find(7)
+        d.do(.Move { x: ax, y: ay })
+        d.do(.Down { x: ax, y: ay })
+        d.do(.Up { x: ax, y: ay })
+        assert d.s.lifted_key() == .Some(7)
+        d.look()
+        let (bx, by) = d.find(101)
+        d.do(.Move { x: bx, y: by })
+        d.do(.Down { x: bx, y: by })
+        d.do(.Up { x: bx, y: by })
+        assert d.s.look_caps()[7].color == PINK && d.s.lifted_key() is .None
+        // Plain caps leave what the keys do alone.
+        assert d.s.doc.profiles == keys
+    }
+}
+
+test "lights by mouse and keyboard: another effect, brightness, and back" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = looks_desk("lights-menu")
+        let was = d.s.doc.lights
+        d.key(.Down, ui.Mods {})
+        assert d.s.doc.lights.keys.effect != was.keys.effect
+        d.key(.Escape, ui.Mods {})
+        assert d.s.lights_ui.menu == 0
+        assert !d.s.lights_kept()
+        d.take([.Go(.Keys)])
+        assert d.s.notice.contains("aren’t kept yet")
+        d.take([.Go(.Lights), .Lights(.GoBack)])
+        assert d.s.lights_kept()
+    }
+}
+
+test "a slider sends lights to the pad 25 times a second at most, and always the last value" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        update(mut s, .Lights(.Effect { zone: 1, at: 1 }), mut c)
+        std.sys.Clock.sleep(std.time.millis(50))
+        let asked = FakeControl.get().asked.len()
+        for i in 0..100u64 {
+            std.sys.Clock.sleep(std.time.millis(4))
+            update(mut s, .Lights(.Bright { zone: 1, to: 0.2 + i.to_f32() / 200.0 }), mut c)
+        }
+        let sent = FakeControl.get().asked.len() - asked
+        assert sent >= 8 && sent <= 11
+        std.sys.Clock.sleep(std.time.millis(LIGHTS_MS))
+        if s.lights_wait() { update(mut s, .Settle, mut c) }
+        assert !s.lights_wait()
+        assert FakeControl.get().shown.edge.bright == s.doc.lights.edge.bright
+        // Quitting doesn't wait.
+        update(mut s, .Lights(.Bright { zone: 1, to: 0.9 }), mut c)
+        s.goodbye()
+        assert FakeControl.get().shown.shows(s.live.lights)
+    }
+}
+
+test "a colour chosen after a rainbow reaches the pad, and a rainbow look stays the same look when kept" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        for id in [2u32, 1] {
+            for l in s.doc.light_looks.clone() { if l.id == id { s.set_lights(l.lights, l.name) } }
+            s.show_lights()
+        }
+        s.keep_lights()
+        assert s.lights_kept() && s.light_look() == .Some(0)
+        s.set_effect(1, 1)
+        s.show_lights()
+        assert FakeControl.get().shown.edge == s.doc.lights.edge
+    }
+}
+
+test "a keyset larger than the bag goes on in another one" {
+    let s = looks_state(1u32)
+    s.edit(.You, "", "Added") { mut d => d.sets.push(Keyset { id: 200u32, name: "Lime", caps: [plain_cap(0xC6F135u32, 200u32) for _i in 0..100u64] }) }
+    let n = s.doc.sets.len()
+    assert s.doc.sets[n - 3].caps.len() == 45 && s.doc.sets[n - 2].name == "Lime 2" && s.doc.sets[n - 1].caps.len() == 10
+    assert s.doc.sets[n - 1].caps[0].set == s.doc.sets[n - 1].id && s.doc.sets[n - 1].id != s.doc.sets[n - 2].id
+    s.caps_ui.set = s.doc.sets[n - 1].id
+    assert s.bag_taken()[9] == 0.0 && s.bag_taken()[10] == 1.0
+}
+
+/// Whether something in a list is all in view.
+pub fn Desk.sees(d: Desk, list: ui.Id, item: ui.Id) -> bool {
+    let (.Some(l), .Some(r)) = (d.w.rect_of(list), d.w.rect_of(item)) else { return false }
+    r.y >= l.y - 0.5 && r.y + r.h <= l.y + l.h + 0.5
+}
+test "lists open where the chosen thing is" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = looks_desk("lights")
+        let list = ui.key("root").child("page").child("lights").child("menu").child("at").child("list")
+        d.s.set_effect(2, 31)
+        d.take([.Lights(.Menu(2))])
+        assert !d.sees(list, list.child("effect").index(31))
+        assert d.s.scroll_there(mut d.w)
+        d.show()
+        assert d.sees(list, list.child("effect").index(31))
+        // Up from there stays in view without moving the list.
+        d.take([.Lights(.Step(-1))])
+        assert !d.s.scroll_there(mut d.w)
+        for i in 0..26u64 { d.s.save_look("Look $i") }
+        for w in [1440.0f32, 440.0] {
+            d.s.w = w
+            d.do(.Resize { width: w, height: 900.0 })
+            d.take([.Go(.Caps)])
+            let _ = d.s.scroll_there(mut d.w)
+            d.show()
+            let right = ui.key("root").child("page").child("caps").child("right")
+            let looks = if w > 500.0 { right.child("list") } else { right }
+            let i = d.s.doc.look_index()
+            assert d.sees(looks, looks.child("looks").index(i / (if w > 500.0 { 2 } else { 4 })).index(i).child("pic"))
+        }
+        d.take([.Caps(.Copy)])
+        let _ = d.s.scroll_there(mut d.w)
+        d.show()
+        assert d.w.focused() == name_field(d.s)
+    }
+}
+
+test "new caps from the box to the pad: add them, try them, name the look, swap for real, undo" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = looks_desk("caps-box")
+        let caps = ui.key("root").child("page").child("caps")
+        let bar = ui.key("root").child("page").child("bar").child("r")
+        d.click(caps.child("left").child("sets").child("add").child("b"))
+        assert d.s.caps_ui.mode == .Add
+        let form = caps.child("left").child("form")
+        d.click(form.child("inks").child("add"))
+        // Typing a colour shows it on the pad at once.
+        let words = form.child("inks").child("list").child("edit").index(1).child("words")
+        d.do(.Focus { id: words.child("h").child("f").child("f") })
+        d.key(.Char { ch: 'a' }, ui.Mods { cmd: true })
+        d.type("#29B8DC")
+        assert d.s.pad_caps()[0].color == 0x29B8DCu32
+        d.click(form.child("inks").child("list").child("row").index(1).child("count").child("more"))
+        d.click(bar.child("a"))
+        assert d.s.caps_ui.mode == .Looks && d.s.doc.sets.len() == 3 && d.s.bag_caps().len() == 14
+        // One cap by keyboard: the first key, then the third cap.
+        d.key(.Right, ui.Mods {})
+        d.key(.Enter, ui.Mods {})
+        d.key(.Right, ui.Mods {})
+        d.key(.Right, ui.Mods {})
+        d.key(.Enter, ui.Mods {})
+        assert d.s.look_caps()[0].set == d.s.caps_ui.set && d.s.lifted_key() is .None
+        // With a cap off, Return in the name still belongs to the name.
+        d.key(.Right, ui.Mods {})
+        d.click(caps.child("right").child("head").child("new"))
+        d.key(.Char { ch: 'a' }, ui.Mods { cmd: true })
+        d.type("Bone corner")
+        d.key(.Enter, ui.Mods {})
+        assert d.s.doc.looks[d.s.doc.look_index()].name == "Bone corner" && d.s.caps_ui.naming is .None && d.s.caps_ui.cap is .None
+        assert d.s.caps_to_swap() == [0]
+        d.click(bar.child("s"))
+        assert d.s.lifted_key() == .Some(0)
+        d.click(bar.child("n"))
+        assert d.s.caps_ui.mode == .Looks && d.s.caps_to_swap().is_empty()
+        d.click(bar.child("u"))
+        assert d.s.caps_to_swap() == [0]
+    }
+}
+
+test "calm warm lights, and lights off at night" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = looks_desk("lights")
+        d.s.inner.shown = .Some(FakeControl.get().shown)
+        let page = ui.key("root").child("page").child("lights").child("page")
+        let keep = ui.key("root").child("page").child("bar").child("r").child("k")
+        for i in [1u64, 3, 1] {
+            std.sys.Clock.sleep(std.time.millis(100))
+            d.click(page.child("left").child("looks").child("look").index(i))
+            d.click(keep)
+            assert d.s.lights_kept() && d.s.light_look() == .Some(i)
+            assert FakeControl.get().saved.shows(d.s.doc.lights)
+        }
+        assert d.s.notice.is_empty()
+    }
+}

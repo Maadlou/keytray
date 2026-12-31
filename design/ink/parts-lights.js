@@ -1,0 +1,9 @@
+for (const id of ['lit-faces', 'agent-labels']) if (Has(id)) Delete(id);
+// Etched icons let the light through, black bodies stay dark, plain caps glow most on the cable side.
+const lit = (c, i) => { const k = c.startsWith('i-') ? c.slice(2) : null; return box({ id: 'lit-' + (i + 1), name: 'Lit cap ' + (i + 1), w: 256, h: 256, fill: k ? '#8A6CF0' : { type: 'linear', angle: 90, stops: [{ offset: 0, color: '#C9A6FF' }, { offset: .55, color: '#7A45D0' }, { offset: 1, color: '#4A2790' }] }, clip: true }, k ? L('rectangle', { name: 'Cap body', x: 7, y: 7, width: 242, height: 242, radius: 52, fill: '#17171A' }) : null, k ? { ...fig(k, 88, '#FFFFFF', 7), x: 84, y: 84 } : null); };
+const hues = ['#FF6A5E', '#FFB347', '#FFEE58', '#6BFF8F', '#5CEBFF', '#6E93FF', '#C46BFF', '#FF6BC8', '#FF6A5E'];
+const ring = L('rectangle', { id: 'art-glow', name: 'Edge light, swirl', width: 512, height: 512, appearance: { fills: [{ source: { type: 'gradient', shape: 'angular', from: { x: .5, y: .5 }, to: { x: .5, y: 0 }, side: { x: 1, y: .5 }, stops: hues.map((color, i) => ({ offset: i / 8, color })) } }] } });
+Insert(ink.page, L('frame', { id: 'lit-faces', name: 'Caps and edge with lights on', x: 0, y: 1740, w: 2720, h: 'fit', fill: '#101014', radius: 16, layout: { direction: 'row', gap: 16, padding: [24, 24, 24, 24], wrap: true, line_gap: 16 }, kids: [...MIX.map(lit), box({ id: 'lit-leds', name: 'Layer lights, off', w: 256, h: 256, fill: '#3A3A40' }), ring] }));
+const NEW = [[7, ['Component', '', 'component']], [8, ['Detach', '', 'link-break']], [9, ['Insert', '', 'plus-square']], [10, ['Auto layout', '', 'rows']]];
+Insert(ink.page, L('frame', { id: 'agent-labels', name: 'Key labels, proposed by an agent', x: 0, y: 2620, w: 'fit', h: 'fit', fill: '$surface', radius: 16, layout: { direction: 'row', gap: 16, padding: [24, 24, 24, 24] }, kids: NEW.map(([i, t]) => labelFace('face-n-' + i, OUT_OF_BOX[i - 1], t, { ring: true })) }));
+return 'ok';

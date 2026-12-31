@@ -1,0 +1,372 @@
+/// The Agent tab: what an agent suggests, History, and connecting one.
+namespace keytray
+
+pub struct AgentUi {
+    /// What the user last decided about a proposal, and the conversation it's for. Empty when nothing was decided.
+    pub outcome: str = ""
+    pub told: str = ""
+    /// The conversation that last changed something.
+    pub did: str = ""
+    /// The agent whose call is being answered.
+    pub caller: str = ""
+    /// Shows how to connect, also when an agent already is.
+    pub connect: bool = false
+    /// 0 Claude Code, 1 Claude Desktop.
+    pub client: u64 = 0
+    pub copied: bool = false
+    /// Backup waiting for a second click before it goes back on the pad.
+    pub restore: str = ""
+    pub settings: bool = false
+    /// The profile on show when it's only in the proposal so far, else 0.
+    pub new_profile: u32 = 0u32
+    /// Where Keytray is, for the command that starts `--mcp`.
+    pub path: str = "/Applications/Keytray.app/Contents/MacOS/keytray"
+    /// Seconds east of UTC, for showing times.
+    pub zone: i64 = 0
+}
+pub enum AgentMsg {
+    Accept
+    Discard
+    /// Takes one change out of the proposal, or shows it on the pad.
+    Drop(u64)
+    Show(u64)
+    Connect(bool)
+    Client(u64)
+    Copy
+    CopyDone
+    OpenTerminal
+    OpenClaude
+    AskFirst
+    /// Asks before restoring this backup; empty for never mind.
+    Restore(str)
+    RestoreNow
+    Settings(bool)
+    Set(Setting)
+}
+
+/// How long a change has to be on screen before a yes counts.
+priv const READ_MS: i64 = 1000
+
+/// Whether the Agent tab explains how to connect instead of showing what an agent did.
+pub fn State.shows_connect(s: State) -> bool { s.agent_ui.connect || (s.proposal.is_none() && s.agents.is_empty() && !s.prefs.agent_before) }
+
+/// A time of day today, else the day.
+pub fn when_text(at: i64, now: i64, zone: i64) -> str {
+    let t = std.time.at_offset(std.time.Timestamp { ns: at * 1000000 }, zone)
+    let today = std.time.at_offset(std.time.Timestamp { ns: now * 1000000 }, zone)
+    if t.date == today.date { return std.time.format_civil(t, "%H:%M") }
+    if std.time.add_days(t.date, 1) == today.date { return "Yesterday" }
+    std.time.format_civil(t, "%e %b").trim().clone()
+}
+
+/// The right side of the title bar in this tab.
+pub fn bar_agent(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let .Some(x) = s.proposal else { bar_keys(s, mut v, p); return }
+    button(mut v, "no", "Discard", Btn { h: 32.0 }, p, .Agent(.Discard))
+    button(mut v, "yes", if s.link == .Ready { "Put ${x.asks.len()} on pad" } else { "Keep ${x.asks.len()}" }, Btn { kind: .Main, h: 32.0 }, p, .Agent(.Accept))
+}
+
+pub fn draw_agent(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let side: f32 = if s.shows_connect() { if s.room() == .Wide { 560.0 } else { 480.0 } } else if s.room() == .Wide { 352.0 } else { 320.0 }
+    let past: f32 = if s.room() == .Wide && !s.shows_connect() { 216.0 } else { 0.0 }
+    if s.room() == .Slim {
+        let h = std.num.min<f32>(s.w * 0.72, s.body_h() * 0.42)
+        draw_stage(s, mut v, s.w, h)
+        v.scroll("under", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(p.surface) }) }) { mut v => draw_side(s, mut v, p, 16.0) }
+        return
+    }
+    v.row("body", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        if past > 0.0 { draw_history(s, mut v, p, past) }
+        let w = std.num.max<f32>(s.w - past - side, 1.0)
+        v.stack("stage", ui.Box { w: .Fixed { pt: w }, h: .Fill }) { mut v =>
+            draw_stage(s, mut v, w, s.body_h())
+            if !s.shows_connect() { v.col("b", ui.Box { w: .Hug, h: .Fill, justify: .End, pad: ui.Insets { left: 20.0, bottom: 20.0 } }) { mut v => view_bar(s, mut v, p) } }
+        }
+        v.col("side", ui.Box { w: .Fixed { pt: side }, h: .Fill, style: v.style(ui.Style { bg: .Some(p.surface) }) }) { mut v => draw_side(s, mut v, p, if !s.shows_connect() { 20.0 } else if s.room() == .Wide { 56.0 } else { 32.0 }) }
+    }
+}
+
+priv fn draw_side(s: State, mut v: ui.View<Msg>, p: Pal, pad: f32) {
+    let slim = s.room() == .Slim
+    if s.shows_connect() {
+        if slim { draw_connect(s, mut v, p, pad) } else { v.scroll("how", ui.Box { w: .Fill, h: .Fill }) { mut v => draw_connect(s, mut v, p, pad) } }
+        return
+    }
+    // The middle scrolls when there's room for a column; on a narrow window everything does.
+    if slim {
+        v.col("all", ui.Box { w: .Fill, gap: 20.0, pad: ui.Insets.all(pad) }) { mut v =>
+            draw_suggestion(s, mut v, p)
+            draw_connection(s, mut v, p)
+            rule(mut v, "r", p)
+            draw_entries(s, mut v, p)
+        }
+        return
+    }
+    v.scroll("mid", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.col("in", ui.Box { w: .Fill, gap: 16.0, pad: ui.Insets { left: pad, top: 20.0, right: pad, bottom: 16.0 } }) { mut v =>
+            draw_suggestion(s, mut v, p)
+            if s.room() == .Mid { rule(mut v, "r", p); draw_entries(s, mut v, p) }
+        }
+    }
+    v.col("low", ui.Box { w: .Fill, pad: ui.Insets { left: pad, right: pad, bottom: 20.0 } }) { mut v => draw_connection(s, mut v, p) }
+}
+
+/// What the agent wants to change, or what to ask it for.
+priv fn draw_suggestion(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let .Some(x) = s.proposal else {
+        v.col("idle", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+            para(mut v, "t", "Nothing to decide", Ink { size: 20.0, face: FACE_BOLD, color: p.ink })
+            para(mut v, "d", "Ask Claude for what you want. What it suggests shows up here, and on the pad, before anything changes.", Ink { color: p.muted })
+        }
+        v.col("try", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+            say(mut v, "h", "You could say", Ink { face: FACE_BOLD, color: p.ink })
+            for i in 0..IDEAS.len() { para(mut v, "i$i", "“${IDEAS[i]}”", Ink { color: p.muted }) }
+        }
+        return
+    }
+    let who = short_name(x.name)
+    let keys = asks_count(x.asks)
+    v.col("head", ui.Box { w: .Fill, gap: 6.0 }) { mut v =>
+        para(mut v, "t", "$who wants to change $keys", Ink { size: 20.0, face: FACE_BOLD, color: p.ink })
+        if !x.note.is_empty() { para(mut v, "n", "$who’s note: “${x.note}”", Ink { color: p.muted }) }
+    }
+    v.col("list", ui.Box { w: .Fill }) { mut v =>
+        let after = s.preview()
+        let place = ""
+        let many = x.asks.any { a => a.place(after) != x.asks[0].place(after) }
+        for i in 0..x.asks.len() {
+            let here = x.asks[i].place(after)
+            if many && here != place {
+                v.row("g$i", ui.Box { w: .Fill, h: .Fixed { pt: 34.0 }, align: .End, pad: ui.Insets { bottom: 4.0 } }) { mut v => say(mut v, "t", if here.is_empty() { "The whole pad" } else { here }, Ink { face: FACE_BOLD, color: p.ink }) }
+                place = here
+            }
+            draw_ask(s, mut v, p, x.asks[i], i)
+        }
+    }
+}
+
+const IDEAS: [str; 3] = ["Set up my pad for the way I use Figma.", "Put my most used apps on layer 3.", "Make the knob zoom in Figma and change the volume everywhere else."]
+
+/// Which layer an ask is on, or empty.
+priv fn Ask.place(a: Ask, d: Doc) -> str {
+    let (id, layer) = match a { .Key { profile, layer, .. } | .LayerName { profile, layer, .. } => (profile, layer), _ => return "" }
+    let .Some(i) = d.find_profile(id) else { return "" }
+    if d.profiles.len() > 1 { "${d.profiles[i].layers[layer].name} in ${d.profiles[i].name}" } else { d.profiles[i].layers[layer].name.clone() }
+}
+
+priv fn draw_ask(s: State, mut v: ui.View<Msg>, p: Pal, a: Ask, i: u64) {
+    v.row("a$i", ui.Box { w: .Fill, h: .Hug, min_h: 52.0, gap: 12.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.clear), hover_bg: .Some(p.ink.with_alpha(0.04)), radius: 8.0, pad: ui.Insets.xy(0.0, 6.0) }) }) { mut v =>
+        let (title, was, more) = a.words(s)
+        if a is .Key { action, .. } { action_icon(mut v, "i", action, 20.0, p.ink) } else { icon(mut v, "i", a.glyph(), 20.0, p.ink) }
+        v.col("t", ui.Box { w: .Fill, gap: 1.0 }) { mut v =>
+            para(mut v, "n", title, Ink { size: 14.0, face: FACE_BOLD, color: p.ink })
+            if !more.is_empty() { para(mut v, "m", more, Ink { size: 12.0, color: p.ink }) }
+            if !was.is_empty() { para(mut v, "w", was, Ink { size: 12.0, color: p.muted }) }
+        }
+        v.row("e", ui.Box { w: .Hug, align: .Center }) { mut v =>
+            if a is .Key { action, .. } { if action.kind == .Keys { shortcut(mut v, "k", action.code, 13.0, p.ink) } }
+            v.row("x", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, align: .Center, justify: .End, style: v.style(ui.Style { hover_opacity: .Some(0.6) }) }) { mut v => icon(mut v, "i", "x", 14.0, p.muted) }
+            v.on_click(.Agent(.Drop(i)))
+            v.describe_click_label("Leave $title as it was")
+        }
+    }
+    v.on_click(.Agent(.Show(i)))
+}
+
+/// A picture for a change that isn't a key.
+priv fn Ask.glyph(a: Ask) -> str {
+    match a { .LayerName { .. } => "stack", .AddProfile { .. } => "plus-square", .EditProfile { .. } => "app-window", .DropProfile { .. } => "trash", .Lights { .. } => "lightbulb", .Caps { .. } => "grid-four", .AddSet { .. } => "archive", .Key { .. } => "circle" }
+}
+
+/// A change in words: what it becomes, what it was, and what it really does when the label can't say.
+priv fn Ask.words(a: Ask, s: State) -> (str, str, str) {
+    let d = s.doc
+    match a {
+        .Key { profile, layer, slot, action } => {
+            let was = if d.find_profile(profile) is .Some(i) { d.profiles[i].layers[layer].slots[slot].clone() } else { Action {} }
+            let at = if slot < KEYS { "" } else { "${place_name(slot).replace("mark", "mark, touched")}: " }
+            (if action.kind == .None { "Nothing" } else { action.title() }, upper_first(if was.kind == .None { "${at}was empty" } else { "${at}was ${was.title()}" }), says_what(action, s.preview(), action.kind is .Layer || was.kind is .Layer))
+        }
+        .LayerName { profile, layer, name } => (name.clone(), if d.find_profile(profile) is .Some(i) { "Layer ${layer + 1} was called ${d.profiles[i].layers[layer].name}" } else { "" }, "")
+        .AddProfile { profile } => ("New profile: ${profile.name}", "", s.used_while(profile.apps))
+        .EditProfile { id, name, apps } => {
+            let was = if d.find_profile(id) is .Some(i) { d.profiles[i].clone() } else { Profile {} }
+            ("Profile: $name", if was.name == name { "" } else { "Was called ${was.name}" }, if was.apps == apps { "" } else { s.used_while(apps) })
+        }
+        .DropProfile { id } => ("Delete ${if d.find_profile(id) is .Some(i) { d.profiles[i].name } else { "" }}", "Its keys are gone, but History can bring them back", "")
+        .Lights { .. } => ("New lights", "", "They change on the pad when you say yes")
+        .Caps { look } => ("Caps: ${look.name}", "You move the caps yourself, in Caps", "")
+        .AddSet { set } => ("New keyset: ${set.name}", count_of(set.caps.len(), "cap", "caps"), "")
+    }
+}
+
+priv fn State.used_while(s: State, apps: [str]) -> str {
+    let names = [if s.apps.find_index({ x => x.bundle == id }) is .Some(i) { s.apps[i].name.clone() } else { id.clone() } for id in apps]
+    if names.is_empty() { "" } else { "Used while ${std.text.join(names, " or ")} is in front" }
+}
+
+pub fn upper_first(t: str) -> str { if t.is_empty() { "" } else { "${std.text.ascii_upper_str(t[0..1].clone())}${t[1..t.len()]}" } }
+
+/// Who's connected, and whether to ask first.
+priv fn draw_connection(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.col("conn", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+        rule(mut v, "r", p)
+        v.row("s", ui.Box { w: .Fill, gap: 8.0, align: .Center, pad: ui.Insets { top: 4.0 } }) { mut v =>
+            let on = !s.agents.is_empty()
+            dot(mut v, "d", 8.0, if on { p.good } else { p.clear }, if on { p.good } else { p.muted })
+            para(mut v, "t", connected_text(s.agents), Ink { face: FACE_BOLD, color: p.ink })
+            link(mut v, "m", if on { "Connect another" } else { "How to connect" }, "", p, .Agent(.Connect(true)))
+        }
+        para(mut v, "w", "Works only on this Mac, while Keytray is open.", Ink { color: p.muted })
+        v.row("a", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
+            para(mut v, "t", "Ask me before changing the pad", Ink { color: p.ink })
+            toggle(mut v, "g", s.prefs.ask_first, p, .Agent(.AskFirst))
+        }
+        v.row("o", ui.Box { w: .Fill }) { mut v => link(mut v, "l", "Settings", "gear-six", p, .Agent(.Settings(true))) }
+    }
+}
+
+priv fn connected_text(names: [str]) -> str {
+    if names.len() == 0 { "No agent is connected" } else if names.len() == 1 { "${names[0]} is connected" } else { "${std.text.join(names[0..names.len() - 1].to_vec(), ", ")} and ${names[names.len() - 1]} are connected" }
+}
+
+/// Bold words you can click, with an icon before them.
+pub fn link(mut v: ui.View<Msg>, key: str, text: str, glyph: str, p: Pal, move msg: Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, gap: 6.0, align: .Center, style: v.style(ui.Style { hover_opacity: .Some(0.65), pad: ui.Insets.xy(0.0, 3.0) }) }) { mut v =>
+        if !glyph.is_empty() { icon(mut v, "i", glyph, 14.0, p.ink) }
+        say(mut v, "t", text, Ink { face: FACE_BOLD, color: p.ink })
+    }
+    v.on_click(move msg)
+}
+
+priv fn draw_history(s: State, mut v: ui.View<Msg>, p: Pal, w: f32) {
+    v.scroll("past", ui.Box { w: .Fixed { pt: w }, h: .Fill, style: v.style(ui.Style { bg: .Some(p.surface) }) }) { mut v =>
+        v.col("in", ui.Box { w: .Fill, pad: ui.Insets { left: 20.0, top: 20.0, right: 20.0, bottom: 16.0 } }) { mut v => draw_entries(s, mut v, p) }
+    }
+}
+
+priv fn draw_entries(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.col("entries", ui.Box { w: .Fill, gap: 18.0 }) { mut v =>
+        say(mut v, "h", "History", Ink { size: 15.0, face: FACE_BOLD, color: p.ink })
+        if s.history.is_empty() { para(mut v, "none", "What you and Claude change shows up here, so you can undo it.", Ink { color: p.muted }) }
+        let n = s.history.len()
+        for k in 0..n {
+            let e = s.history[n - 1 - k]
+            // Older lines only take room, except the ones that can bring the pad back.
+            if k >= 60 && e.backup.is_empty() { continue }
+            v.col_ix(k, ui.Box { w: .Fill, gap: 3.0 }) { mut v =>
+                v.row("a", ui.Box { w: .Fill, gap: 8.0 }) { mut v =>
+                    para(mut v, "who", match e.who { .You => "You", .Keytray => "Keytray", .Agent => if e.name.is_empty() { "Agent" } else { e.name } }, Ink { size: 12.0, color: p.muted })
+                    say(mut v, "at", when_text(e.at, s.now, s.agent_ui.zone), Ink { size: 12.0, color: p.muted })
+                }
+                para(mut v, "what", e.what, Ink { face: FACE_MEDIUM, color: p.ink })
+                if !e.backup.is_empty() && s.agent_ui.restore == e.backup {
+                    para(mut v, "sure", "Put this back on the pad? What’s on it now is saved first.", Ink { size: 12.0, color: p.muted })
+                    v.row("yn", ui.Box { w: .Fill, gap: 8.0, pad: ui.Insets { top: 4.0 } }) { mut v =>
+                        button(mut v, "y", "Put it back", Btn { h: 30.0, off: s.link != .Ready }, p, .Agent(.RestoreNow))
+                        button(mut v, "n", "Cancel", Btn { h: 30.0, kind: .Quiet }, p, .Agent(.Restore("")))
+                    }
+                } else if !e.backup.is_empty() {
+                    v.row("l", ui.Box { w: .Fill, pad: ui.Insets { top: 2.0 } }) { mut v => link(mut v, "r", "Restore", "clock-counter-clockwise", p, .Agent(.Restore(e.backup.clone()))) }
+                } else if s.undoes(e) {
+                    v.row("l", ui.Box { w: .Fill, pad: ui.Insets { top: 2.0 } }) { mut v => link(mut v, "u", "Undo", "arrow-counter-clockwise", p, .Undo) }
+                }
+            }
+        }
+    }
+}
+
+// ---- connecting ----
+
+/// What to paste, for Claude Code in Terminal or for Claude Desktop's config file.
+pub fn connect_text(client: u64, path: str) -> str {
+    if client == 0 { return "claude mcp add --scope user keytray -- ${in_shell(path)} --mcp" }
+    let quoted = std.json.encode(path)
+    "{\n  \"mcpServers\": {\n    \"keytray\": {\n      \"command\": $quoted,\n      \"args\": [\"--mcp\"]\n    }\n  }\n}"
+}
+
+/// A path the way a shell takes it: as it is when that's safe, else in quotes.
+priv fn in_shell(path: str) -> str {
+    for i in 0..path.len() { let b = path.byte(i); if !(b >= 0x2Du8 && b <= 0x39u8 || b >= 0x41u8 && b <= 0x5Au8 || b >= 0x61u8 && b <= 0x7Au8 || b == 0x5Fu8) { return "'${path.replace("'", "'\\''")}'" } }
+    path.clone()
+}
+
+priv fn draw_connect(s: State, mut v: ui.View<Msg>, p: Pal, pad: f32) {
+    let slim = s.room() == .Slim
+    let desk = s.agent_ui.client == 1
+    let low = !slim && s.body_h() < 760.0
+    v.col("c", ui.Box { w: .Fill, h: .Hug, min_h: if slim { 0.0 } else { s.body_h() }, gap: if low { 16.0 } else if slim { 24.0 } else { 28.0 }, pad: ui.Insets { left: pad, top: if low { 20.0 } else if s.room() == .Wide { 56.0 } else { 28.0 }, right: pad, bottom: if low { 12.0 } else if slim { 20.0 } else { 38.0 } } }) { mut v =>
+        v.col("w", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+            para(mut v, "t", "Let Claude set up your pad", Ink { size: if s.room() == .Wide { 34.0 } else { 28.0 }, face: FACE_BOLD, color: p.ink })
+            para(mut v, "d", "Connect it once. After that it can suggest keys, and you decide what goes on the pad.", Ink { size: 16.0, color: p.muted })
+        }
+        tabs(mut v, "who", ["Claude Code", "Claude Desktop"], s.agent_ui.client, true, p) { i => .Agent(.Client(i)) }
+        v.col("steps", ui.Box { w: .Fill, gap: if low { 18.0 } else { 26.0 } }) { mut v =>
+            step(mut v, 1, "Copy this", p) { mut v =>
+                // Breaks at spaces, so the path stays whole.
+                v.col("code", ui.Box { w: .Fill, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.all(14.0) }) }) { mut v =>
+                    para(mut v, "t", connect_text(s.agent_ui.client, s.agent_ui.path).replace("keytray -- ", "keytray --\n").replace(" --mcp", "\n--mcp").replace("\"command\": ", "\"command\":\n"), Ink { size: 12.0, face: FACE_CODE, color: p.ink })
+                }
+                v.row("b", ui.Box { w: .Fill }) { mut v => button(mut v, "copy", if s.agent_ui.copied { "Copied" } else { "Copy" }, Btn { kind: if s.agents.is_empty() { .Main } else { .Plain }, icon: if s.agent_ui.copied { "check" } else { "copy" } }, p, .Agent(.Copy)) }
+            }
+            if desk {
+                step(mut v, 2, "Paste it in Claude’s config file", p) { mut v =>
+                    para(mut v, "d", "In Claude, open Settings, then Developer, then Edit Config. If the file already has servers in it, add only the keytray part.", Ink { size: 14.0, color: p.muted })
+                    v.row("b", ui.Box { w: .Fill }) { mut v => button(mut v, "open", "Open Claude", Btn { icon: "app-window" }, p, .Agent(.OpenClaude)) }
+                }
+                step(mut v, 3, "Quit Claude, open it again, and ask for what you want", p) { mut v => para(mut v, "d", "“${IDEAS[0]}”", Ink { size: 14.0, color: p.muted }) }
+            } else {
+                step(mut v, 2, "Paste it in Terminal and press Return", p) { mut v =>
+                    v.row("b", ui.Box { w: .Fill }) { mut v => button(mut v, "open", "Open Terminal", Btn { icon: "terminal-window" }, p, .Agent(.OpenTerminal)) }
+                }
+                step(mut v, 3, "Ask Claude for what you want", p) { mut v => para(mut v, "d", "“${IDEAS[0]}” If Claude Code was already running, start it again first.", Ink { size: 14.0, color: p.muted }) }
+            }
+        }
+        if !slim { spring_gap(mut v, "gap") }
+        v.col("end", ui.Box { w: .Fill, gap: 18.0 }) { mut v =>
+            rule(mut v, "r", p)
+            v.row("s", ui.Box { w: .Fill, min_h: 36.0, gap: 10.0, align: .Center }) { mut v =>
+                let on = !s.agents.is_empty()
+                dot(mut v, "d", 8.0, if on { p.good } else { p.clear }, if on { p.good } else { p.muted })
+                para(mut v, "t", if on { connected_text(s.agents) } else { "Waiting for Claude" }, Ink { face: FACE_BOLD, color: p.ink })
+                if on { button(mut v, "go", "Continue", Btn { kind: .Main }, p, .Agent(.Connect(false))) }
+                else if s.agent_ui.connect { button(mut v, "back", "Not now", Btn { kind: .Quiet }, p, .Agent(.Connect(false))) }
+                else if !slim { say(mut v, "n", "Works only on this Mac, while Keytray is open", Ink { color: p.muted }) }
+            }
+        }
+    }
+}
+
+priv fn step(mut v: ui.View<Msg>, n: u64, title: str, p: Pal, body: |mut ui.View<Msg>| -> ()) {
+    v.row_ix(n, ui.Box { w: .Fill, gap: 14.0, align: .Start }) { mut v =>
+        v.row("n", ui.Box { w: .Fixed { pt: 26.0 }, h: .Fixed { pt: 26.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(p.ink), corners: .Circle }) }) { mut v => say(mut v, "t", "$n", Ink { face: FACE_BOLD, color: p.surface }) }
+        v.col("b", ui.Box { w: .Fill, gap: 10.0, pad: ui.Insets { top: 3.0 } }) { mut v =>
+            para(mut v, "t", title, Ink { size: 15.0, face: FACE_BOLD, color: p.ink })
+            body(mut v)
+        }
+    }
+}
+
+pub fn on_agent(mut s: State, move m: AgentMsg, mut c: ui.Cmds<Msg>) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    match move m {
+        // An agent can change its mind just before the click, so a yes only counts for what was there to read.
+        .Accept => if s.proposal is .Some(p) { if s.now - p.at < READ_MS { s.say_problem("${short_name(p.name)} just changed this. Have a look, then press it again.", .None) } else { s.accept() } }
+        .Discard => s.discard()
+        .Drop(i) => s.drop_ask(i)
+        .Show(i) => s.show_ask(i)
+        .Connect(on) => { s.agent_ui.connect = on; if !on { s.prefs.agent_before = true }; s.stage.dirty = true }
+        .Client(i) => { s.agent_ui.client = i; s.agent_ui.copied = false }
+        .Copy => { Mac.copy(std.bytes.of_str(connect_text(s.agent_ui.client, s.agent_ui.path))); s.agent_ui.copied = true; c.after(std.time.millis(2500), .Agent(.CopyDone)) }
+        .CopyDone => s.agent_ui.copied = false
+        .OpenTerminal => Mac.run(4u32, 0u32, std.bytes.of_str("/System/Applications/Utilities/Terminal.app"), 0u32)
+        .OpenClaude => {
+            let path = if s.apps.find_index({ a => a.bundle == "com.anthropic.claudefordesktop" }) is .Some(i) { s.apps[i].path.clone() } else { "" }
+            if path.is_empty() { s.say_problem("Claude isn't on this Mac. You can get it from claude.ai/download.", .None) } else { Mac.run(4u32, 0u32, std.bytes.of_str(path), 0u32) }
+        }
+        .AskFirst => { s.prefs.ask_first = !s.prefs.ask_first }
+        .Restore(file) => s.agent_ui.restore = file
+        .RestoreNow => { let file = std.mem.take(mut s.agent_ui.restore); let _ = s.restore(file); s.stage.dirty = true }
+        .Settings(on) => s.agent_ui.settings = on
+        .Set(x) => s.set(x)
+    }
+}

@@ -1,0 +1,461 @@
+/// Changing the document: every change goes through `State.edit`, so undo and History see it.
+namespace keytray
+
+/// A key that differs from what's on the pad.
+pub struct Change { pub profile: u64, pub layer: u64, pub slot: u64, pub was: Action, pub now: Action }
+
+/// One undo step: the document on the other side of it, and its line in History.
+pub struct Moment { pub doc: Doc, pub entry: Entry, pub key: str }
+
+priv const UNDO_CAP: u64 = 100
+priv const HISTORY_CAP: u64 = 400
+/// Edits to the same thing closer together than this are one step.
+priv const MERGE_MS: i64 = 1200
+
+pub const RED: u32 = 0xD92A2Au32
+pub const PINK: u32 = 0xE05773u32
+pub const PURPLE: u32 = 0x844AC6u32
+pub const BLUE: u32 = 0x29B8DCu32
+pub const GREEN: u32 = 0x36CF8Bu32
+pub const BLACK: u32 = 0x292928u32
+/// `Keyset.id` of the 45 caps in the bag, and of the 12 that came on the pad.
+pub const BAG_SET: u32 = 1u32
+pub const PAD_SET: u32 = 2u32
+
+/// A brand new document: the four caps looks, the two keysets, four light looks and one empty profile.
+pub fn Doc.fresh() -> Doc {
+    let out_of_box = came_on_pad()
+    let icons = [printed_cap(n) for n in ["cap-move", "cap-pen", "cap-arrow", "cap-rect", "cap-ellipse", "cap-line", "cap-left", "cap-space-v", "cap-space-h", "cap-right", "cap-frame", "cap-comment"]]
+    let ends = icons.clone()
+    // The bag has three purple caps, so the last one stays from the pad.
+    for i in [0u64, 1, 10] { ends[i] = plain_cap(PURPLE, BAG_SET) }
+    ends[11] = plain_cap(PURPLE, PAD_SET)
+    let one_red = [plain_cap(BLACK, 0u32) for _i in 0..KEYS]
+    one_red[11] = plain_cap(RED, BAG_SET)
+    Doc {
+        profiles: [Profile { id: 1u32, name: "Everywhere" }]
+        sets: [Keyset { id: BAG_SET, name: "Together bag", caps: bag_keyset() }, Keyset { id: PAD_SET, name: "Came on the pad", caps: out_of_box.clone() }]
+        looks: [
+            Look { id: 1u32, name: "Purple ends", caps: move ends },
+            Look { id: 2u32, name: "Out of the box", caps: out_of_box.clone() },
+            Look { id: 3u32, name: "All icons", caps: move icons },
+            Look { id: 4u32, name: "One red key", caps: move one_red },
+        ]
+        look: 2u32
+        caps_on_pad: move out_of_box
+        light_looks: [
+            LightLook { id: 1u32, name: "Swirl", note: "Violet keys", lights: Lights { edge: Zone { bright: 204u8, effect: 10u8, speed: 1u8, sat: 255u8 }, keys: lit(166u8, 181u8, 116u8), layer: 2u8 } },
+            LightLook { id: 2u32, name: "Desk lamp", note: "Warm white", lights: Lights { edge: lit(180u8, 25u8, 95u8), keys: lit(180u8, 25u8, 95u8), layer: 2u8 } },
+            LightLook { id: 3u32, name: "Keys only", note: "Edge off", lights: Lights { keys: lit(200u8, 0u8, 0u8), layer: 2u8 } },
+            LightLook { id: 4u32, name: "All off", note: "Dark" },
+        ]
+    }.normalized()
+}
+/// One steady colour.
+priv fn lit(bright: u8, hue: u8, sat: u8) -> Zone { Zone { bright, effect: 1u8, speed: 128u8, hue, sat } }
+/// The 12 caps on the pad out of the box.
+pub fn came_on_pad() -> Vec<Cap> { [plain_cap(c, PAD_SET) for c in [RED, PINK, RED, PINK, PURPLE, BLUE, PINK, PURPLE, BLUE, GREEN, BLUE, GREEN]] }
+/// A cap in one colour, named after it.
+pub fn plain_cap(color: u32, set: u32) -> Cap { Cap { color, name: color_name(color), set } }
+pub fn color_name(color: u32) -> str {
+    if color == RED { "Red" } else if color == PINK { "Pink" } else if color == PURPLE { "Purple" } else if color == BLUE { "Blue" } else if color == GREEN { "Green" } else if color == BLACK { "Black" } else { ink_name(color) }
+}
+/// The printed cap with this icon, from the bag.
+pub fn printed_cap(icon: str) -> Cap {
+    for p in PRINTED { if p.0 == icon { return Cap { color: BLACK, icon: p.0.clone(), name: p.1.clone(), set: BAG_SET } } }
+    plain_cap(BLACK, BAG_SET)
+}
+/// The 45 caps in the bag, in rows of 9 like the maker's picture: 3 plain, then 6 printed.
+pub fn bag_keyset() -> Vec<Cap> {
+    let plain = [RED, PINK, BLUE, RED, PURPLE, BLUE, RED, PURPLE, GREEN, PINK, PURPLE, GREEN, PINK, BLUE, GREEN]
+    let out: Vec<Cap> = []
+    for r in 0..5u64 {
+        for i in 0..3u64 { out.push(plain_cap(plain[r * 3 + i], BAG_SET)) }
+        for i in 0..6u64 { out.push(printed_cap(PRINTED[r * 6 + i].0)) }
+    }
+    out
+}
+priv const PRINTED: [(str, str); 30] = [
+    ("cap-move", "Move"), ("cap-frame", "Frame"), ("cap-rect", "Rectangle"), ("cap-pen", "Pen"), ("cap-text", "Text"), ("cap-actions", "Actions"),
+    ("cap-comment", "Comment"), ("cap-zoom", "Zoom"), ("cap-line", "Line"), ("cap-pencil", "Pencil"), ("cap-space-v", "Space down"), ("cap-space-h", "Space across"),
+    ("cap-lock", "Lock"), ("cap-mask", "Mask"), ("cap-arrow", "Arrow"), ("cap-left", "Align left"), ("cap-right", "Align right"), ("cap-center-h", "Centre across"),
+    ("cap-play", "Present"), ("cap-scale", "Scale"), ("cap-ellipse", "Ellipse"), ("cap-top", "Align top"), ("cap-bottom", "Align bottom"), ("cap-center-v", "Centre down"),
+    ("cap-mark", "Figma mark"), ("cap-component", "Component"), ("cap-audio", "Audio"), ("cap-link", "Link"), ("cap-image", "Image"), ("cap-folder", "Folder"),
+]
+
+/// The ready-made Figma layout: what the pad shipped with on Tools, then Arrange, Components and an empty layer.
+pub fn figma_profile() -> Profile {
+    let all = figma_actions()
+    let p = Profile { id: 1u32, name: "Everywhere", layers: [
+        layer_of(all, "Tools", "Move,Pen,Arrow,Rectangle,Ellipse,Line,Align left,Space down,Space across,Align right,Frame,Comment,Zoom to fit,,,Zoom out,Zoom in,Undo,Redo"),
+        layer_of(all, "Arrange", "Align top,Align bottom,Auto layout,Group,Frame selection,Tidy up,Align left,Centre across,Centre down,Align right,Space across,Space down,Zoom to fit,,,Zoom out,Zoom in,Send backward,Bring forward"),
+        layer_of(all, "Components", "Create component,Detach instance,Quick insert,Auto layout,Select matching layers,Select parent,Copy properties,Paste properties,Paste to replace,,,,Zoom to fit,,,Zoom out,Zoom in,Undo,Redo"),
+        Layer { name: "Layer 4", slots: [Action {} for _i in 0..SLOTS] },
+    ] }
+    for i in 0..3u64 { p.layers[i].slots[MARK_TOUCH] = Action { kind: .Raw, name: "Lights on or off", icon: "lightbulb", code: RGB_TOGGLE } }
+    p
+}
+priv fn layer_of(all: [Offer], name: str, keys: str) -> Layer { Layer { name: name.clone(), slots: [action_named(all, k) for k in keys.split(",")] } }
+/// The action called `name`, or an empty one.
+pub fn action_named(offers: [Offer], name: str) -> Action {
+    for o in offers { if o.action.name == name { return o.action.clone() } }
+    Action {}
+}
+
+/// What the keys do in the looks Keytray comes with, by `Look.id`: a plain cap has an action too.
+priv const LOOK_KEYS: [(u32, str); 4] = [
+    (1u32, "Move,Pen,Arrow,Rectangle,Ellipse,Line,Align left,Space down,Space across,Align right,Frame,Comment"),
+    (2u32, "Actions,Comment,Move,Create component,Frame,Rectangle,Line,Text,Pen,Quick insert,Auto layout,Align left"),
+    (3u32, "Move,Pen,Arrow,Rectangle,Ellipse,Line,Align left,Space down,Space across,Align right,Frame,Comment"),
+    (4u32, "Move,Frame,Rectangle,Ellipse,Line,Text,Pen,Comment,Auto layout,Group,Zoom to fit,Actions"),
+]
+/// What a key with nothing to do gets: the first of these that no other key does. More than there are keys.
+priv const SPARE_KEYS: str = "Comment,Actions,Duplicate,Group,Zoom to fit,Auto layout,Rectangle,Ellipse,Text,Pen,Move,Frame,Present"
+
+/// What the icon on a cap stands for. Empty for a plain cap, and for icons Figma has no shortcut for.
+priv fn print_action(all: [Offer], icon: str) -> Action {
+    if icon.is_empty() { return Action {} }
+    if icon == "cap-zoom" { return Action { icon: icon.clone(), ..action_named(all, "Zoom to fit") } }
+    for o in all { if o.action.icon == icon { return o.action.clone() } }
+    Action {}
+}
+/// Whether a key does what this icon says.
+pub fn Action.fits(a: Action, icon: str) -> bool { a.icon_name() == icon || a.title() == printed_name(icon) || a.kind != .None && a.same(print_action(figma_actions(), icon)) }
+/// Makes key `i` do what's printed on its cap. A key that did that already gets what this one did, so nothing is lost.
+/// If it still does nothing it gets one of `SPARE_KEYS`.
+priv fn fit_key(all: [Offer], mut keys: Vec<Action>, caps: [Cap], i: u64) {
+    let a = print_action(all, caps[i].icon)
+    if a.kind != .None && !keys[i].fits(caps[i].icon) {
+        if keys.find_index({ k => k.same(a) }) is .Some(j) && caps[j].icon != caps[i].icon { keys[j] = keys[i].clone() }
+        keys[i] = move a
+    }
+    if keys[i].kind != .None { return }
+    for name in SPARE_KEYS.split(",") {
+        let a = action_named(all, name)
+        if !keys.any({ k => k.same(a) }) { keys[i] = move a; return }
+    }
+}
+/// What the 12 keys do on a profile's first layer, the one the caps are about.
+pub fn Doc.top_keys(d: Doc, profile: u64) -> Vec<Action> { [d.profiles[profile].layers[0].slots[i].clone() for i in 0..KEYS] }
+priv fn Doc.put_keys(mut d: Doc, profile: u64, keys: [Action]) { for i in 0..KEYS { if d.profiles[profile].layers[0].slots[i] != keys[i] { d.put_action(profile, 0, i, keys[i].clone()) } } }
+/// The keys of a profile made to fit the caps of the look on show: icons match, and none does nothing.
+pub fn Doc.fitted_keys(d: Doc, profile: u64) -> Vec<Action> {
+    let all = figma_actions()
+    let keys = d.top_keys(profile)
+    let caps = d.looks[d.look_index()].caps.clone()
+    // Icons first, so a spare is never one that an icon needs.
+    for i in 0..KEYS { if !caps[i].icon.is_empty() { fit_key(all, mut keys, caps, i) } }
+    for i in 0..KEYS { fit_key(all, mut keys, caps, i) }
+    keys
+}
+/// What the keys of a profile do in a look, or would once it's picked.
+pub fn Doc.look_keys(d: Doc, profile: u64, id: u32) -> Vec<Action> {
+    if id == d.look { return d.top_keys(profile) }
+    for k in d.profiles[profile].look_keys { if k.look == id { return k.keys.clone() } }
+    let all = figma_actions()
+    let new = Doc { profiles: [d.profiles[profile].clone()], looks: [l.clone() for l in d.looks if l.id == id], look: id }
+    if new.looks.is_empty() { return d.top_keys(profile) }
+    for (look, names) in LOOK_KEYS { if look == id { let n = names.split(","); for i in 0..KEYS { new.profiles[0].layers[0].slots[i] = action_named(all, n[i]) } } }
+    new.fitted_keys(0)
+}
+/// Remembers what the keys of a profile do in the look on show.
+pub fn Doc.keep_look_keys(mut d: Doc, profile: u64) {
+    let (look, keys) = (d.look, d.top_keys(profile))
+    d.profiles[profile].look_keys.retain { k => k.look != look }
+    d.profiles[profile].look_keys.push(LookKeys { look, keys })
+}
+/// Shows another look, and gives the keys of a profile what they do in it.
+pub fn Doc.show_look(mut d: Doc, profile: u64, id: u32) {
+    let keys = d.look_keys(profile, id)
+    d.keep_look_keys(profile)
+    d.look = id
+    d.put_keys(profile, keys)
+}
+/// Puts a cap on a key of the look on show, or swaps it with the one on key `from`. What the keys do goes along.
+pub fn Doc.put_cap(mut d: Doc, profile: u64, key: u64, move c: Cap, from: Option<u64>) {
+    let l = d.look_index()
+    let keys = d.top_keys(profile)
+    if from is .Some(k) { d.looks[l].caps.swap(k, key); keys.swap(k, key) } else { d.looks[l].caps[key] = move c; fit_key(figma_actions(), mut keys, d.looks[l].caps, key) }
+    d.put_keys(profile, keys)
+}
+/// Makes the keys on show fit their caps.
+pub fn State.fit_keys(mut s: State) { let p = s.profile; s.edit(.You, "", "Set up the keys for their caps") { mut d => let keys = d.fitted_keys(p); d.put_keys(p, keys) } }
+
+/// Fills in anything missing or the wrong length, so the rest can index without checking.
+pub fn Doc.normalized(move d: Doc) -> Doc {
+    if d.profiles.is_empty() { d.profiles.push(Profile { name: "Everywhere" }) }
+    d.profiles[0].apps.clear()
+    for p in d.profiles { d.next_id = std.num.max(d.next_id, p.id + 1u32) }
+    for p in mut d.profiles { p.name = ui.field_single_line(p.name); for l in mut p.layers { l.name = ui.field_single_line(l.name) } }
+    for l in d.looks { d.next_id = std.num.max(d.next_id, l.id + 1u32) }
+    for l in d.light_looks { d.next_id = std.num.max(d.next_id, l.id + 1u32) }
+    for k in d.sets { d.next_id = std.num.max(d.next_id, k.id + 1u32) }
+    for i in 0..d.profiles.len() {
+        let twin = d.profiles[i].id == 0u32
+        for j in 0..i { if d.profiles[j].id == d.profiles[i].id { twin = true } }
+        if twin { let id = d.take_id(); d.profiles[i].id = id }
+        if d.profiles[i].name.trim().is_empty() { d.profiles[i].name = "Profile ${i + 1}" }
+        d.profiles[i].layers.truncate(LAYERS)
+        while d.profiles[i].layers.len() < LAYERS { d.profiles[i].layers.push(Layer {}) }
+        for l in 0..LAYERS {
+            if d.profiles[i].layers[l].name.trim().is_empty() { d.profiles[i].layers[l].name = "Layer ${l + 1}" }
+            d.profiles[i].layers[l].slots.truncate(SLOTS)
+            while d.profiles[i].layers[l].slots.len() < SLOTS { d.profiles[i].layers[l].slots.push(Action {}) }
+            for a in mut d.profiles[i].layers[l].slots { a.tidy() }
+        }
+    }
+    for p in 1..d.profiles.len() { for l in 0..LAYERS { for k in 0..SLOTS {
+        if d.profiles[0].layers[l].slots[k].kind.pad_only() || d.profiles[p].layers[l].slots[k].kind.pad_only() {
+            let first = d.profiles[0].layers[l].slots[k].clone()
+            d.profiles[p].layers[l].slots[k] = move first
+        }
+    } } }
+    // The bag has room for so many; more caps than that go on in another keyset.
+    let sets = if d.sets.any({ k => k.caps.len() > BAG_SIZE }) { std.mem.take(mut d.sets) } else { [] }
+    for k in sets {
+        for n in 0..std.num.max((k.caps.len() + BAG_SIZE - 1) / BAG_SIZE, 1u64) {
+            let part = Keyset { id: if n == 0 { k.id } else { d.take_id() }, name: if n == 0 { k.name.clone() } else { "${k.name} ${n + 1}" }, caps: k.caps[n * BAG_SIZE..std.num.min((n + 1) * BAG_SIZE, k.caps.len())].to_vec() }
+            if n > 0 { for c in mut part.caps { c.set = part.id } }
+            d.sets.push(move part)
+        }
+    }
+    let out_of_box = came_on_pad()
+    if d.looks.is_empty() { let id = d.take_id(); d.looks.push(Look { id, name: "Out of the box" }) }
+    for l in mut d.looks {
+        l.caps.truncate(KEYS)
+        while l.caps.len() < KEYS { l.caps.push(out_of_box[l.caps.len()].clone()) }
+    }
+    if !d.looks.any({ l => l.id == d.look }) { d.look = d.looks[0].id }
+    let ids = [l.id for l in d.looks]
+    for p in mut d.profiles {
+        p.look_keys.retain { k => ids.contains(k.look) && k.keys.len() == KEYS }
+        for k in mut p.look_keys { for a in mut k.keys { a.tidy() } }
+    }
+    d.caps_on_pad.truncate(KEYS)
+    while d.caps_on_pad.len() < KEYS { d.caps_on_pad.push(out_of_box[d.caps_on_pad.len()].clone()) }
+    d.lights = d.lights.tidy()
+    for l in mut d.light_looks { l.lights = l.lights.tidy() }
+    d
+}
+/// Keeps an action to what the pad and the runner understand.
+priv fn Action.tidy(mut a: Action) {
+    a.code = a.code & 0xFFFFu32
+    a.name = ui.field_single_line(a.name)
+    a.steps.retain { s => !(s.kind is .Steps | .Layer | .Raw | .None) }
+    for s in mut a.steps { s.name = ui.field_single_line(s.name); s.code = s.code & 0xFFFFu32; s.wait_ms = std.num.min(s.wait_ms, 10000u32) }
+    let layer_code = a.code <= 4u32 || a.code >= 16u32 && a.code <= 19u32
+    let empty = match a.kind { .Keys | .Media | .Raw => a.code == 0u32, .Layer => !layer_code, .Steps => a.steps.is_empty(), .None => true, _ => false }
+    if empty { a = Action {} }
+}
+/// The most each value can be on this pad: the edge has 4 speeds, the layer lights 6 levels.
+pub fn Lights.tidy(l: Lights) -> Lights {
+    Lights {
+        edge: Zone { effect: std.num.min(l.edge.effect, 40u8), speed: std.num.min(l.edge.speed, 3u8), ..l.edge }
+        keys: Zone { effect: std.num.min(l.keys.effect, 32u8), ..l.keys }
+        layer: std.num.min(l.layer, 5u8)
+    }
+}
+/// A new id for a profile, look or keyset.
+pub fn Doc.take_id(mut d: Doc) -> u32 { let id = d.next_id; d.next_id = id + 1u32; id }
+/// Where the profile with this id is.
+pub fn Doc.find_profile(d: Doc, id: u32) -> Option<u64> {
+    for i in 0..d.profiles.len() { if d.profiles[i].id == id { return .Some(i) } }
+    .None
+}
+/// Where the look being shown is in `looks`.
+pub fn Doc.look_index(d: Doc) -> u64 {
+    for i in 0..d.looks.len() { if d.looks[i].id == d.look { return i } }
+    0
+}
+/// Puts an action on a slot. What only the pad can do is the same in every profile, so that changes everywhere.
+pub fn Doc.put_action(mut d: Doc, profile: u64, layer: u64, slot: u64, move a: Action) {
+    let shared = a.kind.pad_only() || d.profiles[profile].layers[layer].slots[slot].kind.pad_only()
+    for i in 0..d.profiles.len() { if shared || i == profile { d.profiles[i].layers[layer].slots[slot] = a.clone() } }
+}
+
+/// Does one change as one undo step. `what` is the line in History: "Turned the knob into Undo and Redo".
+/// The same `what` again within a moment joins the last step.
+pub fn State.edit(mut s: State, who: Who, name: str, what: str, change: |mut Doc| -> ()) { s.edit_as(who, name, what, what, change) }
+/// `State.edit` for sliders and text fields, where the words change as you go: `key` says what's being changed.
+pub fn State.edit_as(mut s: State, who: Who, name: str, key: str, what: str, change: |mut Doc| -> ()) {
+    let was = s.doc.clone()
+    change(mut s.doc)
+    s.doc = std.mem.replace(mut s.doc, Doc {}).normalized()
+    if s.doc == was { return }
+    let entry = Entry { who, name: name.clone(), what: what.clone(), at: s.now }
+    let last = s.undone.len()
+    if last > 0 { s.undone.clear() }
+    let n = s.done.len()
+    if last == 0 && n > 0 && s.done[n - 1].key == key && s.done[n - 1].entry.who == who && s.now - s.done[n - 1].entry.at < MERGE_MS {
+        s.forget(s.done[n - 1].entry.clone())
+        s.done[n - 1].entry = entry.clone()
+    } else {
+        s.done.push(Moment { doc: move was, entry: entry.clone(), key: key.clone() })
+        if s.done.len() > UNDO_CAP { let _ = s.done.try_remove(0) }
+    }
+    s.note(move entry)
+    s.doc_changed()
+}
+/// Takes a line out of History.
+priv fn State.forget(mut s: State, e: Entry) { for at in 0..s.history.len() { let i = s.history.len() - 1 - at; if s.history[i] == e { let _ = s.history.try_remove(i); return } } }
+/// Adds a line to History. When it's full the oldest goes, but never one that can bring the pad back.
+pub fn State.note(mut s: State, move e: Entry) {
+    s.history.push(move e)
+    if s.history.len() > HISTORY_CAP { let _ = s.history.try_remove(s.history.find_index({ e => e.backup.is_empty() }) ?? 1) }
+}
+/// Everything that follows from a changed document happens in `State.settle`; this only marks it.
+pub fn State.doc_changed(mut s: State) {
+    s.rev += 1
+    s.edited_at = s.now
+    s.profile = std.num.min(s.profile, s.doc.profiles.len() - 1)
+}
+pub fn State.undo(mut s: State) {
+    let .Some(m) = s.done.try_pop() else { return }
+    s.forget(m.entry)
+    s.undone.push(Moment { doc: std.mem.replace(mut s.doc, m.doc.clone()), entry: m.entry.clone(), key: m.key.clone() })
+    s.doc_changed()
+}
+pub fn State.redo(mut s: State) {
+    let .Some(m) = s.undone.try_pop() else { return }
+    s.done.push(Moment { doc: std.mem.replace(mut s.doc, m.doc.clone()), entry: m.entry.clone(), key: m.key.clone() })
+    s.note(m.entry.clone())
+    s.doc_changed()
+}
+pub fn State.can_undo(s: State) -> bool { !s.done.is_empty() }
+/// Whether Undo would take back this line of History, so the line can offer it.
+pub fn State.undoes(s: State, e: Entry) -> bool { !s.done.is_empty() && s.done[s.done.len() - 1].entry == e }
+
+/// Whether two actions do the same thing, whatever they're called.
+pub fn Action.same(a: Action, b: Action) -> bool { a.kind == b.kind && a.code == b.code && a.target == b.target && a.steps == b.steps }
+/// Keys that differ between what's edited and what's on the pad, in reading order.
+/// A profile the pad doesn't have yet is compared with the first one, which is what its apps use now.
+pub fn State.changes(s: State) -> Vec<Change> {
+    let out: Vec<Change> = []
+    for p in 0..s.doc.profiles.len() {
+        let old = s.live.find_profile(s.doc.profiles[p].id) ?? 0
+        for l in 0..LAYERS { for k in 0..SLOTS {
+            let was = s.live.profiles[old].layers[l].slots[k]
+            let now = s.doc.profiles[p].layers[l].slots[k]
+            if !was.same(now) { out.push(Change { profile: p, layer: l, slot: k, was: was.clone(), now: now.clone() }) }
+        } }
+    }
+    out
+}
+/// How many changes wait for Put on pad: changed keys, and profiles that were deleted.
+pub fn State.waiting(s: State) -> u64 {
+    let n = s.changes().len()
+    for p in s.live.profiles { if s.doc.find_profile(p.id).is_none() { n += 1 } }
+    n
+}
+
+/// Gives a slot something to do. Several of these in a row on the same slot are one step.
+pub fn State.assign(mut s: State, profile: u64, layer: u64, slot: u64, move a: Action) {
+    let place = "${slot_words(slot)} (${s.doc.profiles[profile].layers[layer].name})"
+    let what = if a.kind is .None { "Cleared $place" } else { "Put ${a.title()} on $place" }
+    s.edit_as(.You, "", "slot $profile $layer $slot", what) { mut d => d.put_action(profile, layer, slot, a.clone()) }
+}
+pub fn State.swap_slots(mut s: State, profile: u64, layer: u64, from: u64, to: u64) {
+    let a = s.doc.profiles[profile].layers[layer].slots[from].clone()
+    let b = s.doc.profiles[profile].layers[layer].slots[to].clone()
+    s.edit(.You, "", "Swapped ${a.title()} and ${b.title()} on ${s.doc.profiles[profile].layers[layer].name}") { mut d =>
+        d.put_action(profile, layer, from, b.clone())
+        d.put_action(profile, layer, to, a.clone())
+    }
+}
+pub fn State.copy_slot(mut s: State, profile: u64, layer: u64, slot: u64) { s.clip = .Some(s.doc.profiles[profile].layers[layer].slots[slot].clone()) }
+/// Puts what `copy_slot` took on a slot. Nothing happens when nothing was copied.
+pub fn State.paste_slot(mut s: State, profile: u64, layer: u64, slot: u64) { if s.clip.clone() is .Some(a) { s.assign(profile, layer, slot, a.clone()) } }
+pub fn State.rename_layer(mut s: State, profile: u64, layer: u64, name: str) {
+    s.edit_as(.You, "", "layer name $profile $layer", "Named layer ${layer + 1} $name") { mut d => d.profiles[profile].layers[layer].name = name.clone() }
+}
+pub fn State.clear_layer(mut s: State, profile: u64, layer: u64) {
+    s.edit(.You, "", "Cleared ${s.doc.profiles[profile].layers[layer].name}") { mut d => for k in 0..SLOTS { d.put_action(profile, layer, k, Action {}) } }
+}
+
+/// A layer for a new profile: empty, but what only the pad can do well comes along.
+pub fn Layer.emptied(l: Layer) -> Layer { Layer { name: l.name.clone(), slots: [if a.kind.pad_only() || a.just_modifier() { a.clone() } else { Action {} } for a in l.slots] } }
+/// Adds an empty profile for these apps and selects it.
+pub fn State.add_profile(mut s: State, name: str, apps: [str]) {
+    s.edit(.You, "", "Added the profile $name") { mut d =>
+        let id = d.take_id()
+        d.leave_apps(apps)
+        d.profiles.push(Profile { id, name: name.clone(), apps: apps.to_vec(), layers: [l.emptied() for l in d.profiles[0].layers] })
+    }
+    s.profile = s.doc.profiles.len() - 1
+}
+/// Adds a copy of a profile, used by no app yet, and selects it.
+pub fn State.duplicate_profile(mut s: State, profile: u64) {
+    s.edit(.You, "", "Copied the profile ${s.doc.profiles[profile].name}") { mut d =>
+        let id = d.take_id()
+        let copy = Profile { id, name: "${d.profiles[profile].name} copy", apps: [], ..d.profiles[profile].clone() }
+        d.profiles.push(move copy)
+    }
+    s.profile = s.doc.profiles.len() - 1
+}
+/// Deletes a profile. The first one stays: it's used when no other fits.
+pub fn State.delete_profile(mut s: State, profile: u64) {
+    if profile == 0 { return }
+    s.edit(.You, "", "Deleted the profile ${s.doc.profiles[profile].name}") { mut d => let _ = d.profiles.try_remove(profile) }
+}
+pub fn State.rename_profile(mut s: State, profile: u64, name: str) {
+    let id = s.doc.profiles[profile].id
+    s.edit_as(.You, "", "profile name $id", "Named a profile $name") { mut d => d.profiles[profile].name = name.clone() }
+}
+/// Which apps use a profile. An app belongs to one profile, so the others let go of it.
+pub fn State.set_apps(mut s: State, profile: u64, apps: [str]) {
+    if profile == 0 { return }
+    s.edit(.You, "", "Changed the apps for ${s.doc.profiles[profile].name}") { mut d =>
+        d.leave_apps(apps)
+        d.profiles[profile].apps = apps.to_vec()
+    }
+}
+/// Takes these apps out of every profile.
+pub fn Doc.leave_apps(mut d: Doc, apps: [str]) { for p in mut d.profiles { p.apps.retain { a => !listed(apps, a) } } }
+
+/// Saves the look on show under a new name and shows that one.
+pub fn State.save_look(mut s: State, name: str) {
+    let p = s.profile
+    s.edit(.You, "", "Saved the caps look $name") { mut d =>
+        d.keep_look_keys(p)
+        let id = d.take_id()
+        let copy = Look { id, name: name.clone(), ..d.looks[d.look_index()].clone() }
+        d.looks.push(move copy)
+        d.look = id
+    }
+}
+pub fn State.rename_look(mut s: State, id: u32, name: str) { s.edit_as(.You, "", "look $id", "Named a caps look $name") { mut d => for l in mut d.looks { if l.id == id { l.name = name.clone() } } } }
+pub fn State.delete_look(mut s: State, id: u32) {
+    if s.doc.looks.len() < 2 { return }
+    let p = s.profile
+    s.edit(.You, "", "Deleted a caps look") { mut d =>
+        if d.look == id { for l in d.looks.clone() { if l.id != id { d.show_look(p, l.id); break } } }
+        d.looks.retain { l => l.id != id }
+    }
+}
+/// Keys whose cap on the pad isn't the one in the look on show.
+pub fn State.caps_to_swap(s: State) -> Vec<u64> {
+    let look = s.doc.looks[s.doc.look_index()]
+    [i for i in 0..KEYS if look.caps[i].color != s.doc.caps_on_pad[i].color || look.caps[i].icon != s.doc.caps_on_pad[i].icon]
+}
+/// Remembers that these keys now have the caps of the look on show.
+pub fn State.caps_swapped(mut s: State, keys: [u64]) {
+    s.edit(.You, "", if keys.len() == 1 { "Swapped a cap" } else { "Swapped ${keys.len()} caps" }) { mut d =>
+        let l = d.look_index()
+        for k in keys { let c = d.looks[l].caps[k].clone(); d.caps_on_pad[k] = move c }
+    }
+}
+pub fn State.delete_set(mut s: State, id: u32) { s.edit(.You, "", "Removed a keyset") { mut d => d.sets.retain { k => k.id != id } } }
+
+/// Changes the lights. The pad shows them at once; `State.keep_lights` saves them on it. `what` is "Changed the edge brightness".
+pub fn State.set_lights(mut s: State, l: Lights, what: str) { s.edit(.You, "", what) { mut d => d.lights = l } }
+/// Saves the lights on show as a look.
+pub fn State.save_light_look(mut s: State, name: str, note: str) {
+    s.edit(.You, "", "Saved the light look $name") { mut d => let id = d.take_id(); d.light_looks.push(LightLook { id, name: name.clone(), note: note.clone(), lights: d.lights }) }
+}
+
+priv fn listed(apps: [str], a: str) -> bool { for x in apps { if x == a { return true } }; false }
+/// `slot_name` inside a sentence: "row 2, key 2", "the knob, turned left".
+priv fn slot_words(slot: u64) -> str {
+    let n = slot_name(slot)
+    if slot < KEYS { n.replace("Row", "row") } else if slot == MARK_TOUCH { "the $n" } else { "the ${n.replace("Roller", "roller").replace("Knob", "knob")}" }
+}

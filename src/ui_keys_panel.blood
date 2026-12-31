@@ -1,0 +1,359 @@
+/// The right side of the Keys tab: what the selected key or dial does, and how to change it.
+namespace keytray
+
+priv fn dial_name(slot: u64) -> str { if dial_of(slot) is .Some(d) && d[2] == KNOB_PRESS { "Knob" } else { "Roller" } }
+priv fn turn_name(slot: u64) -> str {
+    match slot { KNOB_LEFT => "Turn left", KNOB_RIGHT => "Turn right", ROLLER_UP => "Roll up", ROLLER_DOWN => "Roll down", _ => "Press" }
+}
+
+/// Where the slot is and what it was, in as many words as fit.
+priv fn State.slot_line(s: State) -> str {
+    let layer = brief(s.on_show().name)
+    let wide = s.room() == .Wide
+    if dial_of(s.slot) is .Some(_) { return "${if dial_name(s.slot) == "Knob" { "Top right" } else { "Top left" }} on $layer" }
+    let was = match s.was(s.slot) {
+        .Some(a) => if a.kind == .None { "It did nothing." } else if a.kind == .Keys { "It was ${brief(a.title())}, ${code_text(a.code)}." } else { "It was ${brief(a.title())}." }
+        .None => ""
+    }
+    let line = if was.is_empty() { "${slot_name(s.slot)} on $layer" } else if wide { "${slot_name(s.slot)} on $layer. $was" } else { was }
+    line.replace("….", "…")
+}
+
+pub fn keys_panel(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let wide = s.room() == .Wide
+    v.col("panel", ui.Box { w: .Fixed { pt: s.panel_w() }, h: .Fill, gap: if wide { 20.0 } else { 16.0 }, style: v.style(ui.Style { bg: .Some(p.surface), pad: if wide { ui.Insets.all(20.0) } else { ui.Insets.all(16.0) } }) }) { mut v =>
+        panel_head(s, mut v, p)
+        if dial_of(s.slot) is .Some(d) { dial_rows(s, mut v, p, d) } else { does_row(s, mut v, p) }
+        permission(s, mut v, p)
+        panel_choices(s, mut v, p)
+        rule(mut v, "rule", p)
+        panel_foot(s, mut v, p)
+    }
+}
+
+/// Name, place, and the icon to change.
+priv fn panel_head(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let a = s.at(s.slot)
+    let dial = dial_of(s.slot) is .Some(_)
+    let size: f32 = if s.room() == .Wide { 22.0 } else { 20.0 }
+    let title = if dial { dial_name(s.slot) } else { a.title() }
+    v.col("head", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+        if s.keys_ui.naming == .Slot { rename_field(s, mut v, p) } else {
+            v.row("title", ui.Box { w: .Fill, h: .Fixed { pt: 26.0 }, gap: 6.0, align: .Center }) { mut v =>
+                say(mut v, "t", title, Ink { size, face: FACE_BOLD, color: p.ink })
+                v.describe_heading()
+                if a.kind != .None && !dial {
+                    icon_button(mut v, "name", "pencil-simple", 26.0, 15.0, Pal { ink: p.muted, ..p }, .Keys(.Rename(.Slot)))
+                    v.describe_label("Change the label")
+                    icon_button(mut v, "icon", "palette", 26.0, 16.0, Pal { ink: p.muted, ..p }, .Keys(.Open(.Icons)))
+                    v.describe_label("Change the icon")
+                }
+            }
+        }
+        para(mut v, "where", s.slot_line(), Ink { color: p.muted })
+    }
+}
+
+/// What the key does as key caps or as its icon, and Record keys.
+priv fn does_row(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let a = s.at(s.slot)
+    v.row("does", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 8.0, align: .Center }) { mut v =>
+        if s.keys_ui.recording {
+            v.row("listen", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.ink), border_w: 1.5, radius: 8.0, pad: ui.Insets { left: 12.0, right: 4.0 } }) }) { mut v =>
+                icon(mut v, "i", "record", 16.0, p.bad)
+                v.text_box("t", "Press the keys now", .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_MEDIUM) }))
+                v.describe_live_polite()
+                button(mut v, "x", if s.room() == .Wide { "Escape cancels" } else { "Cancel" }, Btn { h: 32.0, kind: .Quiet }, p, .Keys(.StopRecording))
+            }
+            return
+        }
+        match a.kind {
+            .None => say(mut v, "none", "Pick something below", Ink { color: p.muted })
+            .Keys => key_boxes(mut v, "keys", a.code, p)
+            _ => {
+                v.row("box", ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0 }) }) { mut v => action_icon(mut v, "i", a, 22.0, p.ink) }
+                v.text_box("what", kind_text(a), .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(13.0, FACE_TEXT) }))
+            }
+        }
+        if a.kind is .None | .Keys { spring_gap(mut v, "g") }
+        button(mut v, "record", if s.room() == .Mid { "Record" } else { "Record keys" }, Btn { icon: "record" }, p, .Keys(.Record))
+    }
+}
+
+/// What kind of thing an action does.
+priv fn kind_text(a: Action) -> str {
+    match a.kind {
+        .None => ""
+        .Keys => "Presses keys"
+        .Media => "Media key"
+        .Layer => if a.code >= 16u32 { "While you hold it" } else { "Goes to a layer" }
+        .Open => "Opens it"
+        .Web => "Opens a website"
+        .Shortcut => "Runs a shortcut"
+        .Text => "Types text"
+        .Mic => "Mute or unmute"
+        .Profile => "Switches profile"
+        .Peek => "Shows every key"
+        .Steps => if a.steps.len() == 1 { "1 step" } else { "${a.steps.len()} steps" }
+        .Raw => "Set outside Keytray"
+    }
+}
+
+/// Turn left, turn right, press.
+priv fn dial_rows(s: State, mut v: ui.View<Msg>, p: Pal, d: [u64; 3]) {
+    v.col("moves", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        for i in 0..3u64 {
+            let slot = d[i]
+            let a = s.at(slot)
+            let on = s.slot == slot
+            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 60.0 }, gap: 14.0, align: .Center, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.wash(0.04) }), border: .Some(if on { p.ink } else { p.line }), border_w: if on { 1.5 } else { 1.0 }, radius: 10.0, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+                icon(mut v, "i", turn_icon(slot), 24.0, p.ink)
+                v.col("w", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+                    say(mut v, "how", turn_name(slot), Ink { size: 12.0, color: p.muted })
+                    v.text_box("what", a.title(), .Fill, .Fixed { pt: 21.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(15.0, FACE_BOLD) }))
+                }
+                match a.kind {
+                    .None => say(mut v, "c", "Choose", Ink { face: FACE_BOLD, color: p.ink })
+                    .Keys => shortcut(mut v, "k", a.code, 14.0, p.ink)
+                    _ => {}
+                }
+            }
+            v.on_click(.Keys(.Select(slot)))
+            v.on_right_click(.Keys(.Menu { slot, x: s.w - s.panel_w(), y: s.bar_h() + 110.0 + i.to_f32() * 68.0 }))
+        }
+    }
+}
+
+/// Said only when macOS stops an action from working.
+priv fn permission(s: State, mut v: ui.View<Msg>, p: Pal) {
+    if !s.lacks_permission() { return }
+    v.row("allow", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(p.surface, p.bad, 0.10)), radius: 8.0, pad: ui.Insets { left: 12.0, top: 8.0, right: 8.0, bottom: 8.0 } }) }) { mut v =>
+        para(mut v, "t", "macOS has to allow this first. Press Allow, then turn on Keytray in the list.", Ink { color: p.ink })
+        button(mut v, "b", "Allow", Btn { h: 32.0 }, p, .Keys(.AllowPressing))
+    }
+}
+/// Whether the selected slot needs Keytray to press keys, and macOS doesn't let it yet.
+pub fn State.lacks_permission(s: State) -> bool { !s.may_press && s.needs_pressing(s.at(s.slot)) }
+/// Whether Keytray itself has to press keys to do this. What the pad does alone needs nobody's permission.
+pub fn State.needs_pressing(s: State, a: Action) -> bool {
+    if a.steps.any({ x => x.kind.presses() }) { return true }
+    a.kind.presses() && !s.works_alone()
+}
+/// Whether the pad does what's on the selected slot by itself, on any computer.
+pub fn State.works_alone(s: State) -> bool { s.at(s.slot).on_pad() && s.same_everywhere(s.layer, s.slot) }
+/// Whether a slot does the same in every profile, so it can be stored on the pad itself.
+pub fn State.same_everywhere(s: State, layer: u64, slot: u64) -> bool {
+    let first = s.doc.profiles[0].layers[layer].slots[slot].clone()
+    for q in s.doc.profiles { if !q.layers[layer].slots[slot].same(first) { return false } }
+    true
+}
+
+/// The tabs, the search field and the list: everything to choose from.
+pub fn panel_choices(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let dial = dial_of(s.slot) is .Some(_)
+    let suits = dial && !s.keys_ui.everything && s.keys_ui.adding is .None
+    if s.keys_ui.adding is .Some(i) {
+        v.row("adding", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center }) { mut v =>
+            v.text_box("t", "Choose what step ${i + 1} does", .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_BOLD) }))
+            button(mut v, "x", if i < s.at(s.slot).steps.len() { "Done" } else { "Cancel" }, Btn { h: 32.0 }, p, .Keys(.Close))
+        }
+    }
+    if !suits {
+        tabs(mut v, "tabs", ["Action", "Open", "Text", "Media", "More"], match s.keys_ui.pick { .Action => 0, .Open => 1, .Text => 2, .Media => 3, .More => 4 }, true, p) { i => .Keys(.Pick(match i { 0 => .Action, 1 => .Open, 2 => .Text, 3 => .Media, _ => .More })) }
+    }
+    let writing = s.keys_ui.pick == .Text && !suits && s.keys_ui.search.is_empty()
+    v.col("pick", ui.Box { w: .Fill, h: .Fill, gap: 4.0 }) { mut v =>
+        if !writing {
+            v.row("find", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0 }) { mut v =>
+                field(mut v, "search", if suits { "Search actions" } else if s.keys_ui.pick == .Open { "Search apps and shortcuts" } else if s.keys_ui.pick == .Action { "Search ${figma_actions().len()} Figma actions" } else { "Search everything" }, s.keys_ui.search, "magnifying-glass", p) { move t => .Keys(.Search(t)) }
+                if dial && !s.keys_ui.recording { button(mut v, "record", if s.room() == .Mid { "Record" } else { "Record keys" }, Btn { icon: "record" }, p, .Keys(.Record)) }
+                if dial && s.keys_ui.recording { button(mut v, "stop", "Press the keys", Btn { icon: "record" }, p, .Keys(.StopRecording)) }
+            }
+        }
+        v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: v.style(ui.Style { pad: ui.Insets.zero(), clip_children: true }) }) { mut v =>
+            s.keys_ui.list_id.set(v.scope_id())
+            if writing { text_part(s, mut v, p); return }
+            if suits && s.keys_ui.search.is_empty() {
+                group_head(mut v, "gd", "Works well on a ${if dial_name(s.slot) == "Knob" { "knob" } else { "roller" }}", p)
+                if s.slot == KNOB_PRESS || s.slot == ROLLER_PRESS { offer_rows(s, mut v, p, s.press_offers(), false) } else { offer_rows(s, mut v, p, s.dial_offers(), false) }
+                plain_row(mut v, "more", "dots-three", "Something else", p, .Keys(.Everything(true)))
+                return
+            }
+            if s.keys_ui.search.is_empty() {
+                match s.keys_ui.pick {
+                    .Open => open_part(s, mut v, p)
+                    .More => steps_part(s, mut v, p)
+                    _ => {}
+                }
+            }
+            let offers = s.offers()
+            if offers.is_empty() && !s.keys_ui.search.is_empty() {
+                v.row("none", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { top: 16.0 } }) { mut v => para(mut v, "t", "Nothing is called “${s.keys_ui.search.trim()}”.", Ink { color: p.muted }) }
+            }
+            offer_rows(s, mut v, p, offers, true)
+            if s.keys_ui.pick == .Open && s.apps.is_empty() && s.keys_ui.search.is_empty() { say(mut v, "wait", "Looking for your apps.", Ink { color: p.muted }) }
+            if s.keys_ui.pick == .Action && !s.keys_ui.layout.is_empty() {
+                v.row("layout", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center, pad: ui.Insets { top: 16.0 } }) { mut v =>
+                    icon(mut v, "i", "keyboard", 18.0, p.muted)
+                    para(mut v, "t", "Written for a U.S. keyboard. Your Mac uses ${s.keys_ui.layout}, so some letters differ.", Ink { color: p.muted })
+                    button(mut v, "b", "Change", Btn { kind: .Quiet, h: 32.0 }, p, .Keys(.KeyboardSettings))
+                }
+            }
+        }
+    }
+}
+
+/// Pressing a dial suits one-off things.
+priv fn State.press_offers(s: State) -> Vec<Offer> {
+    let out: Vec<Offer> = []
+    let want: Vec<str> = ["Zoom to fit", "Zoom to 100%", "Hide the panels", "Play or pause", "Mute", "Mute microphone", "Show what keys do"]
+    for list in [figma_actions(), media_actions(), s.own_actions()] { for o in list { if want.contains(o.action.name) { out.push(o.clone()) } } }
+    out
+}
+
+/// A website or a file, before the lists.
+priv fn open_part(s: State, mut v: ui.View<Msg>, p: Pal) {
+    group_head(mut v, "gw", "Website", p)
+    v.row("web", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0 }) { mut v =>
+        v.row("box", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+            icon(mut v, "i", "globe", 16.0, p.muted)
+            v.field("f", "figma.com", s.keys_ui.website, bare_field(mut v, p, 34.0, s.keys_ui.website.is_empty(), FACE_TEXT)) { move t => .Keys(.Website(t)) }
+            v.on_key(.Enter, ui.Mods {}, .Keys(.UseWebsite))
+        }
+        button(mut v, "b", "Use it", Btn { off: web_address(s.keys_ui.website) is .None }, p, .Keys(.UseWebsite))
+    }
+    group_head(mut v, "gf", "File or folder", p)
+    let a = s.at(s.slot)
+    let mine = a.kind == .Open && !a.target.ends_with(".app")
+    v.row("file", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center }) { mut v =>
+        button(mut v, "b", if mine { "Choose another" } else { "Choose a file or folder" }, Btn { icon: "folder-open" }, p, .Keys(.ChooseFile))
+        if mine { v.text_box("n", Action { kind: .Open, target: a.target.clone() }.title(), .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(13.0, FACE_TEXT) })) }
+    }
+}
+
+/// What the key types: one field a line.
+priv fn text_part(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let lines = s.text_here()
+    v.row("say", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { bottom: 10.0 } }) { mut v => para(mut v, "t", "Keytray types this wherever the cursor is. Return adds a line.", Ink { color: p.muted }) }
+    v.col("lines", ui.Box { w: .Fill, h: .Hug, min_h: 140.0, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(12.0, 8.0) }) }) { mut v =>
+        for i in 0..lines.len() {
+            v.row("l$i", ui.Box { w: .Fill, h: .Fixed { pt: 24.0 } }) { mut v =>
+                let f = s.line_field(i, lines[i])
+                v.text_field("f", if i == 0 && lines.len() == 1 { "Kind regards, Ada" } else { "" }, f, bare_field(mut v, p, 24.0, lines[i].is_empty(), FACE_TEXT)) { move t => .Keys(.Line { at: i, change: t }) }
+                v.on_key(.Enter, ui.Mods {}, .Keys(.LineBreak(i)))
+                v.on_key(.Char { ch: 'v' }, ui.Mods { cmd: true }, .Keys(.PasteText(i)))
+                if i > 0 && s.keys_ui.cursor == (Cursor { line: i }) { v.on_key(.Backspace, ui.Mods {}, .Keys(.LineJoin(i))) }
+                if i > 0 { v.on_key(.Up, ui.Mods {}, .Keys(.ToLine(i - 1))) }
+                if i + 1 < lines.len() { v.on_key(.Down, ui.Mods {}, .Keys(.ToLine(i + 1))) }
+            }
+        }
+    }
+}
+
+/// Several steps in a row: the list of them, or a way to start one.
+priv fn steps_part(s: State, mut v: ui.View<Msg>, p: Pal) {
+    group_head(mut v, "gs", "Several steps in a row", p)
+    let a = s.at(s.slot)
+    if a.kind != .Steps { plain_row(mut v, "start", "list-bullets", "Do several things one after another", p, .Keys(.AddStep(0))); return }
+    let n = a.steps.len()
+    v.col("steps", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v => for i in 0..n {
+        if s.keys_ui.at_step == .Some(i) { s.keys_ui.chosen_id.set(v.scope_id().child("s$i")) }
+        let t = a.steps[i]
+        v.col("s$i", ui.Box { w: .Fill, h: .Hug, gap: 4.0, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets { left: 12.0, top: 6.0, right: 6.0, bottom: 6.0 } }) }) { mut v =>
+            v.row("a", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 2.0, align: .Center }) { mut v =>
+                v.row("n", ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 10.0, align: .Center }) { mut v =>
+                    say(mut v, "at", "${i + 1}", Ink { color: p.muted })
+                    action_icon(mut v, "i", step_action(t), 18.0, p.ink)
+                    v.text_box("t", if t.name.is_empty() { step_action(t).title() } else { t.name.clone() }, .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_MEDIUM) }))
+                }
+                v.on_click(.Keys(.AddStep(i)))
+                v.describe_label("Change step ${i + 1}")
+                if i > 0 { icon_button(mut v, "up", "arrow-up", 26.0, 14.0, p, .Keys(.MoveStep { from: i, to: i - 1 })); v.describe_label("Move step ${i + 1} up") }
+                if i + 1 < n { icon_button(mut v, "down", "arrow-down", 26.0, 14.0, p, .Keys(.MoveStep { from: i, to: i + 1 })); v.describe_label("Move step ${i + 1} down") }
+                icon_button(mut v, "x", "x", 26.0, 14.0, p, .Keys(.DropStep(i)))
+                v.describe_label("Remove step ${i + 1}")
+            }
+            if i + 1 < n {
+                v.row("w", ui.Box { w: .Fill, h: .Fixed { pt: 26.0 }, gap: 4.0, align: .Center }) { mut v =>
+                    v.text_box("t", if t.wait_ms == 0u32 { "Then the next at once" } else { "Then wait ${wait_text(t.wait_ms)}" }, .Fill, .Fixed { pt: 18.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, FACE_TEXT) }))
+                    icon_button(mut v, "less", "minus", 26.0, 14.0, p, .Keys(.Wait { step: i, more: false }))
+                    v.describe_label("Wait less")
+                    icon_button(mut v, "more", "plus", 26.0, 14.0, p, .Keys(.Wait { step: i, more: true }))
+                    v.describe_label("Wait longer")
+                }
+            }
+        }
+    } }
+    v.row("add", ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, align: .Center }) { mut v => button(mut v, "b", "Add a step", Btn { icon: "plus" }, p, .Keys(.AddStep(n))) }
+}
+pub fn step_action(t: Step) -> Action { Action { kind: t.kind, code: t.code, target: t.target.clone() } }
+/// "0.5 s" from 500.
+pub fn wait_text(ms: u32) -> str { if ms % 1000u32 == 0u32 { "${ms / 1000u32} s" } else if ms % 100u32 == 0u32 { "${ms / 1000u32}.${ms % 1000u32 / 100u32} s" } else { "${ms / 1000u32}.${ms % 1000u32 / 10u32} s" } }
+
+priv const NEEDS_KEYTRAY: str = "Only works while Keytray is running"
+/// Whether Keytray can do it too. Layers and the pad's own keys only work on the pad.
+pub fn can_try(a: Action) -> bool { !(a.kind is .None | .Layer | .Raw) }
+
+/// Where the action works, and trying or clearing it.
+priv fn panel_foot(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let a = s.at(s.slot)
+    let alone = a.kind == .None || s.works_alone()
+    v.row("foot", ui.Box { w: .Fill, h: .Fixed { pt: if alone { 20.0 } else { 37.0 } }, gap: 10.0, align: .Center }) { mut v =>
+        if a.kind == .None { say(mut v, "t", "Drag an action onto any key", Ink { color: p.muted }); return }
+        icon(mut v, "i", if alone { "keyboard" } else { "laptop" }, 18.0, if alone { p.muted } else { p.ink })
+        if s.keys_ui.countdown > 0u32 { para(mut v, "t", "Go to the app now", Ink { color: p.ink }) }
+        else if alone { v.text_box("t", if s.room() == .Mid { "Any computer" } else { "Works on any computer" }, .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(13.0, FACE_TEXT) })) }
+        else { para(mut v, "t", if s.room() == .Mid { "Needs Keytray running" } else { NEEDS_KEYTRAY }, Ink { color: p.ink }) }
+        if can_try(a) { button(mut v, "try", if s.keys_ui.countdown > 0u32 { "In ${s.keys_ui.countdown}" } else { "Try it" }, Btn { kind: .Quiet, h: 32.0 }, p, .Keys(.Try)) }
+        button(mut v, "clear", "Clear", Btn { kind: .Quiet, h: 32.0 }, p, .Keys(.Clear))
+    }
+}
+
+/// The selected key in a slim window: name, keys, and two buttons.
+pub fn key_strip(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let a = s.at(s.slot)
+    v.col("panel", ui.Box { w: .Fill, h: .Fill, gap: 14.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.all(16.0) }) }) { mut v =>
+        if dial_of(s.slot) is .Some(d) {
+            v.row("turns", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+                for i in 0..3u64 {
+                    let on = s.slot == d[i]
+                    v.col_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 96.0 }, gap: 4.0, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), border: .Some(if on { p.ink } else { p.line }), border_w: if on { 1.5 } else { 1.0 }, radius: 10.0, pad: ui.Insets.xy(10.0, 10.0) }) }) { mut v =>
+                        icon(mut v, "i", turn_icon(d[i]), 20.0, p.ink)
+                        say(mut v, "how", turn_name(d[i]), Ink { size: 12.0, color: p.muted })
+                        v.text_box("what", s.at(d[i]).title(), .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_BOLD) }))
+                    }
+                    v.on_click(.Keys(.Select(d[i])))
+                }
+            }
+        } else {
+            v.row("top", ui.Box { w: .Fill, h: .Fixed { pt: 47.0 }, gap: 8.0, align: .Center }) { mut v =>
+                v.col("head", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v =>
+                    if s.keys_ui.naming == .Slot { rename_field(s, mut v, p) } else { v.text_box("t", a.title(), .Fill, .Fixed { pt: 24.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(20.0, FACE_BOLD) })) }
+                    v.text_box("w", if a.kind != .None && !s.works_alone() { "$NEEDS_KEYTRAY. ${s.slot_line()}" } else { s.slot_line() }, .Fill, .Fixed { pt: 19.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(13.0, FACE_TEXT) }))
+                }
+                if a.kind == .Keys { key_boxes(mut v, "keys", a.code, p) }
+            }
+        }
+        permission(s, mut v, p)
+        v.row("do", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0 }) { mut v =>
+            button(mut v, "choose", "Choose action", Btn { icon: "list", wide: true }, p, .Keys(.Choosing(true)))
+            if s.keys_ui.recording { button(mut v, "stop", "Press the keys now", Btn { icon: "record", wide: true }, p, .Keys(.StopRecording)) }
+            else { button(mut v, "record", "Record keys", Btn { icon: "record", wide: true }, p, .Keys(.Record)) }
+        }
+    }
+}
+
+/// The list over the whole page of a slim window.
+pub fn chooser(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.col("choose", ui.Box { w: .Fill, h: .Fill, gap: 14.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.all(16.0), overlay: true, fade_enter: true }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Keys(.Choosing(false)))
+        v.row("bar", ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center }) { mut v =>
+            v.text_box("t", if dial_of(s.slot) is .Some(_) { "${dial_name(s.slot)}: ${turn_name(s.slot)}" } else { slot_name(s.slot) }, .Fill, .Fixed { pt: 22.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(15.0, FACE_BOLD) }))
+            button(mut v, "x", "Done", Btn { h: 32.0 }, p, .Keys(.Choosing(false)))
+        }
+        permission(s, mut v, p)
+        panel_choices(s, mut v, p)
+        rule(mut v, "rule", p)
+        panel_foot(s, mut v, p)
+    }
+}

@@ -1,0 +1,680 @@
+/// The Keys tab: what's selected, what happens on every click, and where the pieces go.
+/// `ui_keys_side` has the layers, `ui_keys_panel` the right side, `ui_keys_list` the things to choose from and
+/// `ui_keys_menus` everything that floats.
+namespace keytray
+
+@derive(Copy, Eq, Show) pub enum PickTab { Action, Open, Text, Media, More }
+/// What floats over the page. Points are in the window.
+@derive(Copy, Eq, Show) pub enum Popup { None, Profiles, Apps, Icons, Slot { slot: u64, x: f32, y: f32 }, Layer { layer: u64, x: f32, y: f32 } }
+@derive(Copy, Eq, Show) pub enum Naming { None, Layer(u64), Profile, Slot }
+
+/// Something dragged out of the list.
+pub struct Drag { pub action: Action, pub x: f32, pub y: f32, pub from_x: f32, pub from_y: f32, pub moved: bool = false }
+
+pub struct KeysUi {
+    pub pick: PickTab = .Action
+    pub search: str = ""
+    /// The group of the list that comes first: the one with the key's action when it was selected.
+    pub lead: str = ""
+    pub recording: bool = false
+    /// The step the next choice fills. As many as there are steps adds one.
+    pub adding: Option<u64> = .None
+    pub popup: Popup = .None
+    pub naming: Naming = .None
+    /// The name being typed, all of it selected at first.
+    pub draft: ui.TextField = ui.TextField {}
+    /// The profile being named is new, so its apps come next.
+    pub fresh: bool = false
+    pub drag: Option<Drag> = .None
+    pub copied_layer: Vec<Action> = []
+    pub website: str = ""
+    /// The line of typed text that was changed last, and which one that is.
+    pub line: ui.TextField = ui.TextField {}
+    pub line_at: u64 = 0
+    pub cursor: Cursor = Cursor {}
+    pub app_search: str = ""
+    pub all_shortcuts: bool = false
+    /// A dial shows what suits a dial, until everything is asked for.
+    pub everything: bool = false
+    /// In a slim window the list covers the page while choosing.
+    pub choosing: bool = false
+    /// Seconds until "Try it" presses the keys.
+    pub countdown: u32 = 0u32
+    /// The Mac's keyboard layout when it isn't like a U.S. one.
+    pub layout: str = ""
+    /// Bring the chosen row of the list into view once it's drawn, or go to the top when there is none. Counts down over
+    /// a few frames, because what's drawn first may still move.
+    pub reveal: u8 = 0u8
+    /// The step that was just added or moved.
+    pub at_step: Option<u64> = .None
+    /// The list on top and its chosen row, noted while drawing.
+    pub list_id: std.cell.Cell<ui.Id> = no_node()
+    pub chosen_id: std.cell.Cell<ui.Id> = no_node()
+}
+
+pub enum KeysMsg {
+    /// The shortcut from a `recorded` event, 0 when cancelled.
+    Recorded(u32)
+    /// The path from a `chosen` event.
+    Chosen(str)
+    /// From the pad picture: a slot was clicked, dropped on another one, or right-clicked at a point in the window.
+    Select(u64)
+    Swap { from: u64, to: u64 }
+    Menu { slot: u64, x: f32, y: f32 }
+    /// Arrow keys: across, down.
+    Step { x: i64, y: i64 }
+    ToLayer(u64)
+    ToProfile(u64)
+    Record
+    StopRecording
+    Pick(PickTab)
+    Search(str)
+    FindField
+    Give(Action)
+    DragStart { action: Action, x: f32, y: f32 }
+    DragMove { x: f32, y: f32 }
+    DragEnd
+    DragCancel
+    Clear
+    Copy
+    Paste
+    Try
+    Count
+    Open(Popup)
+    Close
+    Rename(Naming)
+    Draft(ui.FieldChange)
+    Named
+    Icon(str)
+    Website(str)
+    UseWebsite
+    ChooseFile
+    Line { at: u64, change: ui.FieldChange }
+    LineBreak(u64)
+    LineJoin(u64)
+    ToLine(u64)
+    PasteText(u64)
+    AllShortcuts
+    Everything(bool)
+    Choosing(bool)
+    AllowPressing
+    KeyboardSettings
+    // Several steps in a row
+    AddStep(u64)
+    DropStep(u64)
+    MoveStep { from: u64, to: u64 }
+    Wait { step: u64, more: bool }
+    // Profiles and layers
+    NewProfile
+    CopyProfile
+    DropProfile
+    AppSearch(str)
+    ProfileApp(str)
+    CopyLayer(u64)
+    PasteLayer(u64)
+    ClearLayer(u64)
+}
+
+/// The waits a step can have, in milliseconds.
+pub const WAITS: [u32; 8] = [0u32, 100u32, 250u32, 500u32, 1000u32, 2000u32, 5000u32, 10000u32]
+
+/// Widths of the side columns.
+pub fn State.side_w(s: State) -> f32 { match s.room() { .Wide => 216.0, .Mid => 108.0, .Slim => 0.0 } }
+pub fn State.panel_w(s: State) -> f32 { match s.room() { .Wide => 352.0, .Mid => 300.0, .Slim => s.w } }
+
+/// The layer being edited.
+pub fn State.on_show(s: State) -> view Layer from { s } { s.doc.profiles[s.profile].layers[s.layer] }
+/// What a slot does on the layer being edited.
+pub fn State.at(s: State, slot: u64) -> Action { s.on_show().slots[slot].clone() }
+/// What it does on the pad now, if that's something else.
+pub fn State.was(s: State, slot: u64) -> Option<Action> {
+    for c in s.changes() { if c.profile == s.profile && c.layer == s.layer && c.slot == slot { return .Some(c.was.clone()) } }
+    .None
+}
+
+/// The three slots of a dial: left or back, right or forward, press. `.None` for a key.
+pub fn dial_of(slot: u64) -> Option<[u64; 3]> {
+    match slot {
+        KNOB_LEFT | KNOB_RIGHT | KNOB_PRESS => .Some([KNOB_LEFT, KNOB_RIGHT, KNOB_PRESS])
+        ROLLER_DOWN | ROLLER_UP | ROLLER_PRESS => .Some([ROLLER_DOWN, ROLLER_UP, ROLLER_PRESS])
+        _ => .None
+    }
+}
+/// The slot meant by a click or a drop on the picture: a dial opens on the turn already chosen, else on turning right.
+priv fn State.meant(s: State, slot: u64) -> u64 {
+    let .Some(d) = dial_of(slot) else { return slot }
+    if (d[0] == s.slot || d[1] == s.slot || d[2] == s.slot) { s.slot } else if slot == d[2] { d[1] } else { slot }
+}
+
+/// The right side of the title bar: what isn't on the pad yet.
+pub fn bar_keys(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let n = s.waiting()
+    let room = s.room()
+    let here = s.link == .Ready
+    // The wide bar says on its left whether the pad is there.
+    let away = match s.link { .Ready => "", .Stuck => "Not answering", .Away => "Not plugged in" }
+    if n == 0 {
+        let words = if here { if room == .Slim { "" } else { "Everything is on the pad" } } else if room == .Wide { "" } else { away }
+        if !words.is_empty() { say(mut v, "c", words, Ink { color: p.muted }) }
+        return
+    }
+    let words = if here { match room { .Wide => "${changes_text(n)} not on the pad yet", .Mid => changes_text(n), .Slim => "" } } else if room == .Wide { "Plug in the pad to put ${changes_text(n)} on it" } else { away }
+    if !words.is_empty() { say(mut v, "c", words, Ink { color: p.muted }) }
+    button(mut v, "u", "Undo", Btn { h: 32.0, off: !s.can_undo() }, p, .Undo)
+    button(mut v, "p", "Put on pad", Btn { h: 32.0, kind: .Main, off: s.link != .Ready }, p, .PutOnPad)
+}
+pub fn changes_text(n: u64) -> str { if n == 1 { "1 change" } else { "$n changes" } }
+
+pub fn draw_keys(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let h = s.body_h()
+    s.keys_ui.list_id.set(ui.Id.none())
+    s.keys_ui.chosen_id.set(ui.Id.none())
+    v.stack("keys", ui.Box { w: .Fill, h: .Fixed { pt: h } }) { mut v =>
+        if s.room() == .Slim {
+            let bottom: f32 = 132.0 + 1.0 + (if dial_of(s.slot) is .Some(_) { 178.0 } else { 129.0 }) + (if s.lacks_permission() { 67.0 } else { 0.0 })
+            v.col("body", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                keys_stage(s, mut v, p, s.w, h - bottom)
+                v.row("layers", ui.Box { w: .Fill, h: .Fixed { pt: 132.0 }, gap: 4.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.xy(12.0, 8.0) }) }) { mut v =>
+                    for i in 0..LAYERS { layer_tile(s, mut v, p, i) }
+                }
+                rule(mut v, "r", p)
+                key_strip(s, mut v, p)
+            }
+            if s.keys_ui.choosing { chooser(s, mut v, p) }
+        } else {
+            v.row("body", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                keys_side(s, mut v, p)
+                keys_stage(s, mut v, p, s.w - s.side_w() - s.panel_w(), h)
+                keys_panel(s, mut v, p)
+            }
+        }
+        keys_popup(s, mut v, p)
+        if s.keys_ui.drag is .Some(d) && d.moved { drag_ghost(s, mut v, p, d) }
+        keys_shortcuts(s, mut v)
+    }
+}
+
+/// The pad with what floats over it.
+priv fn keys_stage(s: State, mut v: ui.View<Msg>, p: Pal, w: f32, h: f32) {
+    let dial = dial_of(s.slot)
+    v.stack("stage", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+        draw_stage(s, mut v, w, h)
+        if s.room() != .Wide {
+            spot(mut v, "profile", 12.0, 12.0) { mut v => profile_pill(s, mut v, p) }
+        }
+        if dial is .Some(d) {
+            let (x, y) = s.stage.spot(d[2]) ?? (w * 0.54, h * 0.3)
+            // As far off as the dial is big in this picture: the key next to it is one step of the grid away.
+            let (nx, ny) = s.stage.spot(if d[2] == KNOB_PRESS { 1 } else { 0 }) ?? (x + h * 0.2, y)
+            let reach = std.f32.sqrt((nx - x) * (nx - x) + (ny - y) * (ny - y)) * 0.6
+            let least: f32 = if s.room() == .Wide { 8.0 } else { 52.0 }
+            let room = std.num.max<f32>(x - reach - 12.0, 60.0)
+            if d[2] == KNOB_PRESS {
+                let top = std.num.max<f32>(y - 18.0, least)
+                v.row("left", ui.Box { w: .Fixed { pt: std.num.max<f32>(x - reach, 1.0) }, h: .Hug, justify: .End, pad: ui.Insets { top } }) { mut v => dial_tag(s, mut v, p, d[0], room) }
+                spot(mut v, "right", x + reach, top) { mut v => dial_tag(s, mut v, p, d[1], std.num.max<f32>(w - x - reach - 12.0, 60.0)) }
+            } else {
+                // A key is right of the roller, so up and down go one above the other on its free side.
+                v.col("left", ui.Box { w: .Fixed { pt: std.num.max<f32>(x - reach, 1.0) }, h: .Hug, gap: 8.0, align: .End, pad: ui.Insets { top: std.num.max<f32>(y - 40.0, least) } }) { mut v =>
+                    dial_tag(s, mut v, p, d[1], room)
+                    dial_tag(s, mut v, p, d[0], room)
+                }
+            }
+        }
+        v.row("foot", ui.Box { w: .Fill, h: .Fill, align: .End, gap: 16.0, pad: ui.Insets { left: 20.0, right: 64.0, bottom: 20.0 } }) { mut v =>
+            if dial is .Some(_) { button(mut v, "back", "Whole pad", Btn { icon: "arrow-left" }, p, .Keys(.Select(0))) }
+            else if s.room() == .Wide {
+                view_bar(s, mut v, p)
+                spring_gap(mut v, "g")
+                if w > 740.0 {
+                    v.row("hint", ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, align: .Center }) { mut v => say(mut v, "t", if w > 860.0 { "Drag to turn the pad. Click a key to change it, hold it to move it." } else { "Drag to turn the pad. Click a key to change it." }, Ink { color: p.muted }) }
+                }
+            }
+        }
+    }
+}
+
+/// Puts one thing at a point of the stack it's in.
+pub fn spot(mut v: ui.View<Msg>, key: str, x: f32, y: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.num.max<f32>(x, 0.0), top: std.num.max<f32>(y, 0.0) } }) { mut v => body(mut v) }
+}
+
+priv fn dial_tag(s: State, mut v: ui.View<Msg>, p: Pal, slot: u64, most: f32) {
+    let a = s.at(slot)
+    let on = s.slot == slot
+    let ink = if on { p.surface } else { p.ink }
+    v.row("tag$slot", ui.Box { w: .Hug, max_w: std.num.min<f32>(most, 220.0), h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(if on { p.ink } else { p.raised }), border: .Some(if on { p.ink } else { p.line }), border_w: 1.0, corners: .Capsule, pad: ui.Insets.xy(14.0, 0.0) }) }) { mut v =>
+        action_icon(mut v, "i", if a.kind == .None { Action { icon: turn_icon(slot) } } else { a.clone() }, 18.0, ink)
+        say(mut v, "t", a.title(), Ink { face: FACE_BOLD, color: ink })
+    }
+    v.on_click(.Keys(.Select(slot)))
+}
+pub fn turn_icon(slot: u64) -> str {
+    match slot { KNOB_LEFT => "arrow-counter-clockwise", KNOB_RIGHT => "arrow-clockwise", ROLLER_UP => "arrow-up", ROLLER_DOWN => "arrow-down", _ => "arrow-line-down" }
+}
+
+priv fn keys_shortcuts(s: State, mut v: ui.View<Msg>) {
+    let none = ui.Mods {}
+    let cmd = ui.Mods { cmd: true }
+    if s.keys_ui.recording { return }
+    if s.keys_ui.drag is .Some(_) { v.key(.Escape, none, .Keys(.DragCancel)); return }
+    if s.keys_ui.popup != .None || s.keys_ui.choosing { return }
+    if s.keys_ui.naming != .None || s.keys_ui.adding is .Some(_) { v.key(.Escape, none, .Keys(.Close)) }
+    else if !s.keys_ui.search.is_empty() { v.key(.Escape, none, .Keys(.Search(""))) }
+    v.key(.Left, none, .Keys(.Step { x: -1, y: 0 }))
+    v.key(.Right, none, .Keys(.Step { x: 1, y: 0 }))
+    v.key(.Up, none, .Keys(.Step { x: 0, y: -1 }))
+    v.key(.Down, none, .Keys(.Step { x: 0, y: 1 }))
+    v.key(.Backspace, none, .Keys(.Clear))
+    v.key(.Delete, none, .Keys(.Clear))
+    v.key(.Char { ch: 'c' }, cmd, .Keys(.Copy))
+    v.key(.Char { ch: 'v' }, cmd, .Keys(.Paste))
+    v.key(.Char { ch: 'f' }, cmd, .Keys(.FindField))
+    v.key(.Char { ch: 'r' }, cmd, .Keys(.Record))
+    let digits = [49u32, 50u32, 51u32, 52u32]
+    for i in 0..LAYERS { v.key(.Char { ch: digits[i] }, cmd, .Keys(.ToLayer(i))) }
+}
+
+/// Slots as they lie on the pad, 4 across. 255 is the smiley.
+priv const GRID: [u64; 16] = [12, 0, 1, 13, 2, 3, 4, 5, 6, 7, 8, 9, 14, 10, 11, 255]
+
+/// Puts an action on a slot of the layer being edited.
+priv fn State.put(mut s: State, slot: u64, move a: Action) {
+    if s.at(slot) == a { return }
+    s.assign(s.profile, s.layer, slot, move a)
+    s.stage.dirty = true
+}
+
+/// Gives a choice to whatever is waiting for one: the next step, or the selected slot.
+priv fn State.give(mut s: State, move a: Action) {
+    if s.keys_ui.adding is .Some(at) {
+        s.keys_ui.adding = .None
+        s.keys_ui.pick = .More
+        s.keys_ui.search = ""
+        if a.kind is .Steps | .None | .Layer | .Raw { return }
+        let now = s.at(s.slot).as_steps()
+        let step = Step { kind: a.kind, name: a.title(), code: a.code, target: a.target.clone() }
+        s.keys_ui.at_step = .Some(at)
+        s.keys_ui.reveal = REVEAL
+        if at < now.steps.len() { step.wait_ms = now.steps[at].wait_ms; now.steps[at] = move step } else { now.steps.push(move step) }
+        s.put(s.slot, move now)
+        return
+    }
+    s.put(s.slot, move a)
+    s.keys_ui.choosing = false
+}
+
+/// Finishes a rename, if there is one.
+priv fn State.finish_name(mut s: State) {
+    let n = s.keys_ui.naming
+    s.keys_ui.naming = .None
+    s.keys_ui.fresh = false
+    let name = s.keys_ui.draft.value.trim()
+    if name.is_empty() { return }
+    match n {
+        .Layer(i) => if name != s.doc.profiles[s.profile].layers[i].name { s.rename_layer(s.profile, i, name) }
+        .Profile => if name != s.doc.profiles[s.profile].name { s.rename_profile(s.profile, name) }
+        .Slot => { let a = s.at(s.slot); a.name = name; s.put(s.slot, move a) }
+        .None => {}
+    }
+}
+
+/// Gets the panel ready for the slot that's selected now.
+priv fn State.ready_panel(mut s: State) {
+    let a = s.at(s.slot)
+    s.keys_ui.pick = tab_of(a.kind)
+    s.keys_ui.website = if a.kind == .Web { a.target.clone() } else { "" }
+    s.keys_ui.search = ""
+    s.keys_ui.adding = .None
+    s.keys_ui.at_step = .None
+    s.keys_ui.reveal = REVEAL
+    s.keys_ui.everything = false
+    s.keys_ui.countdown = 0u32
+    s.keys_ui.lead = ""
+    for o in figma_actions() { if o.action.same(a) { s.keys_ui.lead = o.group.clone(); break } }
+    s.stage.dirty = true
+}
+
+/// The tab that has this kind of action.
+priv fn tab_of(k: Kind) -> PickTab { match k { .None | .Keys | .Raw => .Action, .Open | .Web | .Shortcut => .Open, .Text => .Text, .Media | .Mic => .Media, .Layer | .Profile | .Peek | .Steps => .More } }
+/// The same as several steps. What only the pad can do can't be one.
+priv fn Action.as_steps(a: Action) -> Action {
+    if a.kind == .Steps { return a.clone() }
+    let first: Vec<Step> = if a.kind is .None | .Layer | .Raw { [] } else { [Step { kind: a.kind, name: a.title(), code: a.code, target: a.target.clone() }] }
+    Action { kind: .Steps, name: "Several steps", steps: move first }
+}
+/// Stops choosing a step, and shows them all again.
+priv fn State.leave_step(mut s: State) { if s.keys_ui.adding is .Some(_) { s.keys_ui.adding = .None; s.keys_ui.pick = .More; s.keys_ui.search = "" } }
+
+priv const REVEAL: u8 = 3u8
+/// Scrolls the list on top so its chosen row is in view, once it's drawn. Whether it scrolled.
+pub fn State.reveal(mut s: State, mut w: ui.Scene<Msg>) -> bool {
+    if s.keys_ui.reveal == 0u8 { return false }
+    s.keys_ui.reveal -= 1u8
+    let id = s.keys_ui.list_id.get()
+    let (.Some(list), .Some(room)) = (w.rect_of(id), w.scroll_range_of(id)) else { return false }
+    let by = match w.rect_of(s.keys_ui.chosen_id.get()) {
+        .Some(r) => if r.y >= list.y && r.y + r.h <= list.y + list.h { 0.0 } else { r.y + r.h / 2.0 - list.y - list.h / 2.0 }
+        .None => -100000.0
+    }
+    by != 0.0 && w.eph.scroll_by(id, by, room.most, w.now_ns)
+}
+
+// Where the fields are, for moving the cursor into them.
+priv fn page_id() -> ui.Id { ui.key("root").child("page").child("keys") }
+priv fn State.panel_id(s: State) -> ui.Id { if s.room() == .Slim { page_id().child("choose") } else { page_id().child("body").child("panel") } }
+priv fn State.line_id(s: State, at: u64) -> ui.Id { s.panel_id().child("pick").child("list").child("lines").child("l$at").child("f") }
+
+pub fn on_keys(mut s: State, move m: KeysMsg, mut c: ui.Cmds<Msg>) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    if s.keys_ui.recording && !(m is .Recorded(_) | .Count) { s.keys_ui.recording = false; Mac.record(false) }
+    if s.keys_ui.naming != .None && !(m is .Draft(_) | .Close | .Named | .Count) { s.finish_name() }
+    match move m {
+        .Recorded(code) => {
+            s.keys_ui.recording = false
+            if code != 0u32 { s.give(named(code)) }
+        }
+        .Chosen(path) => s.give(Action { kind: .Open, target: path.clone() })
+        .Select(n) => {
+            if n >= SLOTS { s.layer = (s.layer + 1) % LAYERS } else { s.slot = s.meant(n) }
+            s.keys_ui.popup = .None
+            s.ready_panel()
+        }
+        .Swap { from, to } => {
+            let (a, b) = (s.meant(from), s.meant(to))
+            if a >= SLOTS || b >= SLOTS || a == b { return }
+            s.swap_slots(s.profile, s.layer, a, b)
+            s.slot = b
+            s.ready_panel()
+        }
+        .Menu { slot, x, y } => {
+            if slot >= SLOTS { return }
+            s.slot = s.meant(slot)
+            s.ready_panel()
+            s.keys_ui.popup = .Slot { slot: s.slot, x, y }
+        }
+        .Step { x, y } => {
+            let here = dial_of(s.slot) is .Some(d) && d[2] == KNOB_PRESS
+            let me = if here { KNOB_PRESS } else if dial_of(s.slot) is .Some(_) { ROLLER_PRESS } else { s.slot }
+            let at: i64 = 0
+            for i in 0..16u64 { if GRID[i] == me { at = i.to_i64() } }
+            let to = GRID[(std.num.clamp<i64>(at / 4 + y, 0, 3) * 4 + std.num.clamp<i64>(at % 4 + x, 0, 3)).to_u64()]
+            if to < SLOTS && to != me { s.slot = s.meant(to); s.ready_panel() }
+        }
+        .ToLayer(i) => { s.layer = i; s.keys_ui.popup = .None; s.ready_panel() }
+        .ToProfile(i) => { s.profile = i; s.keys_ui.popup = .None; s.ready_panel() }
+        .Record => { s.keys_ui.recording = true; Mac.record(true); s.keys_ui.layout = keyboard_layout() }
+        .StopRecording => {}
+        .Pick(t) => { s.keys_ui.pick = t; s.keys_ui.reveal = REVEAL }
+        .Search(t) => { s.keys_ui.search = move t; s.keys_ui.reveal = REVEAL }
+        .FindField => {
+            if s.room() == .Slim { s.keys_ui.choosing = true }
+            if s.keys_ui.pick == .Text { s.keys_ui.pick = .Action }
+            c.focus(s.panel_id().child("pick").child("find").child("search").child("f"))
+        }
+        .Give(a) => s.give(move a)
+        .DragStart { action, x, y } => s.keys_ui.drag = .Some(Drag { action: move action, x, y, from_x: x, from_y: y })
+        .DragMove { x, y } => {
+            let .Some(d) = s.keys_ui.drag else { return }
+            let far = d.moved || (x - d.from_x).abs() + (y - d.from_y).abs() > 5.0
+            s.keys_ui.drag = .Some(Drag { action: d.action.clone(), x, y, from_x: d.from_x, from_y: d.from_y, moved: far })
+            if far { let _ = drag_over(mut s, x, y) }
+        }
+        .DragEnd => {
+            let .Some(d) = s.keys_ui.drag else { return }
+            let a = d.action.clone()
+            let (moved, x, y) = (d.moved, d.x, d.y)
+            s.keys_ui.drag = .None
+            if !moved { s.give(move a); return }
+            let hit = drag_over(mut s, x, y)
+            s.stage.hover = .None
+            if hit is .Some(n) && n < SLOTS {
+                s.slot = s.meant(n)
+                s.keys_ui.adding = .None
+                s.put(s.slot, move a)
+                s.ready_panel()
+            }
+        }
+        .DragCancel => { s.keys_ui.drag = .None; s.stage.hover = .None; s.stage.dirty = true }
+        .Clear => { s.keys_ui.popup = .None; s.put(s.slot, Action {}); s.ready_panel() }
+        .Copy => { s.keys_ui.popup = .None; s.copy_slot(s.profile, s.layer, s.slot) }
+        .Paste => { s.keys_ui.popup = .None; s.paste_slot(s.profile, s.layer, s.slot); s.ready_panel() }
+        .Try => {
+            s.keys_ui.popup = .None
+            let a = s.at(s.slot)
+            if types(a) { s.keys_ui.countdown = 3u32; c.after(std.time.millis(1000), .Keys(.Count)) } else { s.try_action(a, mut c) }
+        }
+        .Count => {
+            if s.keys_ui.countdown == 0u32 { return }
+            s.keys_ui.countdown -= 1u32
+            if s.keys_ui.countdown == 0u32 { let a = s.at(s.slot); s.try_action(a, mut c) } else { c.after(std.time.millis(1000), .Keys(.Count)) }
+        }
+        .Open(w) => {
+            s.keys_ui.popup = w
+            s.keys_ui.reveal = REVEAL
+            if w == .Apps { s.keys_ui.app_search = ""; Mac.list(0u32) }
+        }
+        .Close => {
+            if s.keys_ui.popup != .None { s.keys_ui.popup = .None } else if s.keys_ui.naming != .None { s.keys_ui.naming = .None } else if s.keys_ui.adding is .Some(_) { s.leave_step() } else { s.keys_ui.choosing = false }
+        }
+        .Rename(n) => {
+            s.keys_ui.popup = .None
+            s.keys_ui.naming = n
+            s.keys_ui.draft.set(match n { .Layer(i) => s.doc.profiles[s.profile].layers[i].name.clone(), .Profile => s.doc.profiles[s.profile].name.clone(), .Slot => s.at(s.slot).title(), .None => "" })
+            s.keys_ui.draft.select_all()
+            let side = page_id().child("body").child("side")
+            c.focus(match n {
+                .Layer(i) => side.child("layer$i").child("words").child("name").child("f")
+                .Slot => s.panel_id().child("head").child("name").child("f")
+                _ => page_id().child("rename").child("at").child("box").child("name").child("f")
+            })
+        }
+        .Draft(t) => { let _ = s.keys_ui.draft.apply_change(t) }
+        .Named => {
+            let fresh = s.keys_ui.fresh
+            s.finish_name()
+            if fresh { c.send(.Keys(.Open(.Apps))) }
+        }
+        .Icon(n) => { s.keys_ui.popup = .None; let a = s.at(s.slot); a.icon = move n; s.put(s.slot, move a) }
+        .Website(t) => s.keys_ui.website = move t
+        .UseWebsite => { if web_address(s.keys_ui.website) is .Some(w) { s.give(Action { kind: .Web, target: w.clone() }) } }
+        .ChooseFile => Mac.choose_file()
+        .Line { at, change } => {
+            let l = s.text_here()
+            if at >= l.len() { return }
+            let f = s.line_field(at, l[at])
+            let _ = f.apply_change(change)
+            if f.value != ui.field_single_line(l[at]) { l[at] = f.value.clone(); s.write(l) }
+            s.keys_ui.cursor = Cursor { line: at, from: f.selection.start(), to: f.selection.end() }
+            s.keys_ui.line = move f
+            s.keys_ui.line_at = at
+        }
+        .LineBreak(at) => {
+            let l = s.text_here()
+            if at >= l.len() { return }
+            let (before, after) = s.around(at, l[at])
+            l[at] = before
+            l.insert(at + 1, after.clone()) ?? return
+            s.write(l)
+            s.to_line(at + 1, after, 0)
+            c.focus(s.line_id(at + 1))
+        }
+        .LineJoin(at) => {
+            let l = s.text_here()
+            if at == 0 || at >= l.len() { return }
+            let more = l.remove(at) ?? return
+            let caret = l[at - 1].len()
+            l[at - 1].push(more)
+            s.write(l)
+            s.to_line(at - 1, l[at - 1], caret)
+            c.focus(s.line_id(at - 1))
+        }
+        .ToLine(at) => {
+            let l = s.text_here()
+            if at >= l.len() { return }
+            s.to_line(at, l[at], l[at].len())
+            c.focus(s.line_id(at))
+        }
+        .PasteText(at) => {
+            let room: Vec<u8> = Vec.filled<u8>(65536, 0u8)
+            let n = Mac.pasted(mut room.items.slice_mut(0, 65536))
+            let more = std.text.from_utf8_slice(room.view_of()[0..n]) ?? ""
+            let l = s.text_here()
+            if more.is_empty() || at >= l.len() { return }
+            let (before, after) = s.around(at, l[at])
+            let new = "$before${more.replace("\r\n", "\n").replace("\r", "\n")}".split("\n")
+            let last = at + new.len() - 1
+            let caret = new[new.len() - 1].len()
+            new[new.len() - 1].push(after)
+            let _ = l.remove(at) ?? return
+            for i in 0..new.len() { l.insert(at + i, new[i].clone()) ?? return }
+            s.write(l)
+            s.to_line(last, l[last], caret)
+            c.focus(s.line_id(last))
+        }
+        .AllShortcuts => s.keys_ui.all_shortcuts = true
+        .Everything(on) => { s.keys_ui.everything = on; s.keys_ui.search = ""; s.keys_ui.reveal = REVEAL }
+        .Choosing(on) => { s.leave_step(); s.keys_ui.choosing = on; s.keys_ui.search = ""; s.keys_ui.reveal = REVEAL }
+        .AllowPressing => s.may_press = Mac.may_press(true)
+        .KeyboardSettings => Mac.run(5u32, 0u32, std.bytes.of_str("x-apple.systempreferences:com.apple.Keyboard-Settings.extension"), 0u32)
+        .AddStep(at) => {
+            // Starting from a key that already does something keeps that as the first step.
+            let a = s.at(s.slot).as_steps()
+            let starts = s.at(s.slot).kind != .Steps && !a.steps.is_empty()
+            s.keys_ui.adding = if starts { .None } else { .Some(at) }
+            s.keys_ui.search = ""
+            s.keys_ui.reveal = REVEAL
+            s.keys_ui.pick = if starts { .More } else if at < a.steps.len() { tab_of(a.steps[at].kind) } else { .Action }
+            s.keys_ui.website = if at < a.steps.len() && a.steps[at].kind == .Web { a.steps[at].target.clone() } else { "" }
+            if starts { s.put(s.slot, move a) }
+        }
+        .DropStep(at) => { let a = s.at(s.slot); if at < a.steps.len() { let _ = a.steps.remove(at) ?? return; s.put(s.slot, move a) } }
+        .MoveStep { from, to } => { let a = s.at(s.slot); if from < a.steps.len() && to < a.steps.len() { let x = a.steps.remove(from) ?? return; a.steps.insert(to, move x) ?? return; s.put(s.slot, move a); s.keys_ui.at_step = .Some(to); s.keys_ui.reveal = REVEAL } }
+        .Wait { step, more } => {
+            let a = s.at(s.slot)
+            if step >= a.steps.len() { return }
+            let i: u64 = 0
+            while i + 1 < WAITS.len() && WAITS[i] < a.steps[step].wait_ms { i += 1 }
+            a.steps[step].wait_ms = WAITS[if more { std.num.min<u64>(i + 1, WAITS.len() - 1) } else if i > 0 { i - 1 } else { 0 }]
+            s.put(s.slot, move a)
+        }
+        .NewProfile => { s.add_profile("New profile", []); s.layer = 0; s.ready_panel(); s.keys_ui.fresh = true; c.send(.Keys(.Rename(.Profile))) }
+        .CopyProfile => { s.duplicate_profile(s.profile); s.ready_panel(); s.keys_ui.fresh = true; c.send(.Keys(.Rename(.Profile))) }
+        .DropProfile => {
+            s.keys_ui.popup = .None
+            if s.profile == 0 { return }
+            s.delete_profile(s.profile)
+            s.profile = 0
+            s.ready_panel()
+        }
+        .AppSearch(t) => s.keys_ui.app_search = move t
+        .ProfileApp(b) => {
+            let apps = s.doc.profiles[s.profile].apps.clone()
+            if apps.contains(b) { apps.retain { x => x != b } } else { apps.push(b.clone()) }
+            s.set_apps(s.profile, apps)
+        }
+        .CopyLayer(i) => { s.keys_ui.popup = .None; s.keys_ui.copied_layer = s.doc.profiles[s.profile].layers[i].slots.clone() }
+        .PasteLayer(i) => { s.keys_ui.popup = .None; if s.keys_ui.copied_layer.len() == SLOTS { s.fill_layer(s.profile, i, s.keys_ui.copied_layer.clone()); s.ready_panel() } }
+        .ClearLayer(i) => { s.keys_ui.popup = .None; s.clear_layer(s.profile, i); s.ready_panel() }
+    }
+}
+
+/// The Mac's keyboard layout when it isn't like a U.S. one.
+pub fn keyboard_layout() -> str needs { Mac } {
+    let b = [0u8; 128]
+    let n = Mac.layout(mut b)
+    std.bytes.to_str(b[0..n]) ?? ""
+}
+
+/// Puts a copied layer over one, as one step.
+priv fn State.fill_layer(mut s: State, profile: u64, layer: u64, slots: Vec<Action>) {
+    s.edit(.You, "", "Pasted a layer onto ${s.doc.profiles[profile].layers[layer].name}") { mut d => for k in 0..SLOTS { d.put_action(profile, layer, k, slots[k].clone()) } }
+}
+/// The lines being written: what the key types, or the step being chosen.
+pub fn State.text_here(s: State) -> Vec<str> {
+    let a = s.at(s.slot)
+    let .Some(i) = s.keys_ui.adding else { return text_lines(a) }
+    if i < a.steps.len() { text_lines(step_action(a.steps[i])) } else { [""] }
+}
+/// The field for one of those lines. The one with the cursor remembers where it is.
+pub fn State.line_field(s: State, at: u64, text: str) -> ui.TextField {
+    if at == s.keys_ui.line_at && s.keys_ui.line.value == ui.field_single_line(text) { return s.keys_ui.line.clone() }
+    let f = ui.TextField {}
+    f.set(text)
+    f
+}
+priv fn State.to_line(mut s: State, at: u64, text: str, caret: u64) {
+    s.keys_ui.line_at = at
+    s.keys_ui.line.set(text)
+    s.keys_ui.line.select(caret, caret)
+    s.keys_ui.cursor = Cursor { line: at, from: caret, to: caret }
+}
+/// The line of typed text the cursor is in, and what's selected there.
+@derive(Copy, Eq)
+pub struct Cursor {
+    pub line: u64 = 0
+    pub from: u64 = 0
+    pub to: u64 = 0
+}
+
+/// Notes where the cursor is in the typed text, which only the window knows. True when it moved.
+pub fn State.note_cursor(mut s: State, w: ui.Scene<Msg>) -> bool {
+    let .Some(c) = w.eph.caret else { return false }
+    for i in 0..s.text_here().len() {
+        if s.line_id(i) != c.field { continue }
+        let (a, b) = if w.eph.selection is .Some(x) && x.field == c.field { (x.anchor.to_u64(), x.head.to_u64()) } else { (c.at.to_u64(), c.at.to_u64()) }
+        let was = s.keys_ui.cursor
+        s.keys_ui.cursor = Cursor { line: i, from: std.num.min(a, b), to: std.num.max(a, b) }
+        return s.keys_ui.cursor != was
+    }
+    false
+}
+/// What's before and after the cursor in a line, without what's selected.
+pub fn State.around(s: State, at: u64, line: str) -> (str, str) {
+    let t = ui.field_single_line(line)
+    let c = s.keys_ui.cursor
+    if c.line != at || c.to > t.len() { return (t, "") }
+    (t[0..c.from].clone(), t[c.to..].clone())
+}
+/// Writes the text a key or a step types.
+priv fn State.write(mut s: State, lines: Vec<str>) {
+    if s.keys_ui.adding is .Some(i) {
+        let a = s.at(s.slot).as_steps()
+        let step = Step { kind: .Text, target: std.text.join(lines, "\n") }
+        if i < a.steps.len() { step.wait_ms = a.steps[i].wait_ms; a.steps[i] = move step } else { a.steps.push(move step) }
+        s.put(s.slot, move a)
+        return
+    }
+    let now = s.at(s.slot)
+    let a = if now.kind == .Text { move now } else { Action { kind: .Text } }
+    a.target = std.text.join(lines, "\n")
+    s.put(s.slot, move a)
+}
+/// The lines a key types; one empty line for a key that does something else.
+pub fn text_lines(a: Action) -> Vec<str> { if a.kind == .Text { a.target.split("\n") } else { [""] } }
+
+/// A name cut to fit in a sentence.
+pub fn brief(name: str) -> str { if name.len() <= 30 { name.clone() } else { "${name[0..name.floor_char_boundary(28)].trim()}…" } }
+
+/// Whether an action presses keys in the app in front, so trying it needs a moment to go there.
+pub fn types(a: Action) -> bool {
+    if a.kind is .Keys | .Text { return true }
+    for x in a.steps { if x.kind is .Keys | .Text { return true } }
+    false
+}
+
+/// A typed address as a full one, or `.None` when it can't be one.
+pub fn web_address(text: str) -> Option<str> {
+    let t = text.trim()
+    if t.is_empty() || std.text.split_whitespace(t).len() != 1 { return .None }
+    let low = std.text.ascii_lower_str(t)
+    if t.contains("://") { return if low.starts_with("://") || t.ends_with("://") || NOT_WEB.to_vec().contains(low.split("://")[0]) { .None } else { .Some(t) } }
+    if low.starts_with("mailto:") || low.starts_with("tel:") { return .Some(t) }
+    let here = low.starts_with("localhost") || low.starts_with("127.0.0.1")
+    if !here && !t.contains(".") || t.starts_with("/") || t.starts_with(".") || t.starts_with("~") { return .None }
+    // What's left with a colon has a port, or is something like javascript: that isn't an address.
+    let host = t.split("/")[0].split(":")
+    if host.len() > 1 { let port: Option<u64> = try std.num.parse_u64(host[1]); if port is .None { return .None } }
+    .Some(if here { "http://$t" } else { "https://$t" })
+}
+/// Links that open files, run code or mount disks. `kt_web_url` in `native/act.m` refuses them again when a key is pressed.
+priv const NOT_WEB: [str; 17] = ["file", "javascript", "vbscript", "data", "blob", "about", "applescript", "smb", "afp", "nfs", "ftp", "ftps", "sftp", "cifs", "ssh", "telnet", "x-man-page"]

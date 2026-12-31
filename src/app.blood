@@ -1,0 +1,268 @@
+/// Keytray's state, messages and main loop.
+namespace keytray
+
+@derive(Copy, Eq, Show) pub enum WinId { Main, Peek }
+@derive(Copy, Eq, Show) pub enum Tab { Keys, Caps, Lights, Agent }
+
+pub enum Msg {
+    Tick
+    /// Nothing new, but something had to wait: `State.settle` runs after every message.
+    Settle
+    Woke
+    Sized(ui.WindowInfo)
+    Close
+    Quit
+    Go(Tab)
+    Undo
+    Redo
+    PutOnPad
+    CloseNotice
+    UseFix
+    /// A quiet moment after a change: save it.
+    Save
+    /// Hides the picture of the keys, if nothing showed it again since.
+    HidePeek(u64)
+    /// The wait between two steps of a key is over.
+    NextStep
+    Stage(StageMsg)
+    /// A slot was clicked on the 3D pad: 0 to 18, or 19 for the smiley.
+    Picked(u64)
+    /// A cap was clicked in the bag, 0 to 44.
+    PickedCap(u64)
+    /// Something was dragged from one place to another: a slot, or 100 and up for a cap in the bag.
+    Dropped { from: u64, to: u64 }
+    Keys(KeysMsg)
+    Caps(CapsMsg)
+    Lights(LightsMsg)
+    Agent(AgentMsg)
+    First(FirstMsg)
+}
+
+pub struct State {
+    /// What's being edited.
+    pub doc: Doc = Doc.fresh()
+    /// What's on the pad, and what key presses run.
+    pub live: Doc = Doc.fresh()
+    pub prefs: Prefs = Prefs {}
+    pub history: Vec<Entry> = []
+    pub proposal: Option<Proposal> = .None
+    pub link: Link = .Away
+    pub tab: Tab = .Keys
+    /// Index into `doc.profiles`, and the layer and slot being edited.
+    pub profile: u64 = 0
+    pub layer: u64 = 0
+    pub slot: u64 = 3
+    pub dark: bool = false
+    pub w: f32 = 1280.0
+    pub h: f32 = 820.0
+    pub open: bool = true
+    pub peek: bool = false
+    /// Where the picture of the keys goes, from the bottom left of the screens.
+    pub peek_at: Option<ui.app.Point> = .None
+    pub first: bool = false
+    pub fd: i32 = -1
+    /// Installed apps and macOS Shortcuts, from the `apps` and `shortcuts` events.
+    pub apps: Vec<AppInfo> = []
+    pub shortcuts: Vec<str> = []
+    /// Bundle id of the app in front, and the layer the pad was last seen on.
+    pub front: str = ""
+    pub pad_layer: u64 = 0
+    /// Index into `live.profiles` of the one key presses run, and the id it's held on, or 0 to follow the app in front.
+    pub active: u64 = 0
+    pub pinned: u32 = 0u32
+    /// Slots held down right now, for showing them pressed.
+    pub pressed: Vec<u64> = []
+    /// Whether macOS lets Keytray press keys (Accessibility).
+    pub may_press: bool = false
+    /// One plain line about something that went wrong, shown under the title bar. Empty for none.
+    pub notice: str = ""
+    /// The button that helps with `notice`.
+    pub fix: Fix = .None
+    /// Agents connected right now, by name.
+    pub agents: Vec<str> = []
+    /// Unix milliseconds when the current message arrived.
+    pub now: i64 = 0
+    /// Goes up with every change to `doc`; `edited_at` is when the last one was.
+    pub rev: u64 = 0
+    pub edited_at: i64 = 0
+    pub done: Vec<Moment> = []
+    pub undone: Vec<Moment> = []
+    /// Words shown over the peek, such as "Microphone off". Empty for none.
+    pub peek_note: str = ""
+    /// What Copy took, for Paste.
+    pub clip: Option<Action> = .None
+    pub inner: Inner = Inner {}
+    /// Room for events from `Mac.next`.
+    pub events: Vec<u8> = []
+    pub stage: Stage = Stage {}
+    /// Lists that should scroll to something in them: the list, then what.
+    pub reach: Vec<(ui.Id, ui.Id)> = []
+    pub keys_ui: KeysUi = KeysUi {}
+    pub caps_ui: CapsUi = CapsUi {}
+    pub lights_ui: LightsUi = LightsUi {}
+    pub agent_ui: AgentUi = AgentUi {}
+    pub first_ui: FirstUi = FirstUi {}
+}
+
+/// Lights is always dark, so the light shows.
+pub fn State.is_dark(s: State) -> bool { s.dark || (s.tab == .Lights && !s.first) }
+
+/// How much width there is: `Wide` as in the 1440 designs, `Mid` as at 960, `Slim` as at 440.
+@derive(Copy, Eq, Show) pub enum Room { Wide, Mid, Slim }
+pub fn State.room(s: State) -> Room { if s.w >= 1060.0 { .Wide } else if s.w >= 720.0 { .Mid } else { .Slim } }
+/// Height of the title bar, and what's left under it.
+pub fn State.bar_h(s: State) -> f32 { if s.room() == .Slim { 100.0 } else { 56.0 } }
+pub fn State.body_h(s: State) -> f32 { std.num.max<f32>(s.h - s.bar_h(), 1.0) }
+
+pub fn draw(id: WinId, s: State, mut v: ui.View<Msg>) {
+    if id == .Peek { draw_peek(s, mut v, Pal.of(s.dark)); return }
+    let p = Pal.of(s.is_dark())
+    v.stack("root", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(p.ground) }) }) { mut v =>
+        v.col("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            if s.first { draw_first(s, mut v, p); return }
+            draw_bar(s, mut v, p)
+            match s.tab {
+                .Keys => draw_keys(s, mut v, p)
+                .Caps => draw_caps(s, mut v, p)
+                .Lights => draw_lights(s, mut v, p)
+                .Agent => draw_agent(s, mut v, p)
+            }
+        }
+        draw_carried(s, mut v, p)
+        if s.agent_ui.settings { draw_app_settings(s, mut v, p) }
+        if !s.notice.is_empty() { draw_notice(s, mut v, p) }
+        if !s.first {
+            v.key(.Char { ch: 'z' }, ui.Mods { cmd: true }, .Undo)
+            v.key(.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true }, .Redo)
+            v.key(.Char { ch: ',' }, ui.Mods { cmd: true }, .Agent(.Settings(true)))
+        }
+    }
+}
+
+/// The title bar. Its right side belongs to the tab on show.
+pub fn draw_bar(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let room = s.room()
+    let slim = room == .Slim
+    let h: f32 = if slim { 52.0 } else { 56.0 }
+    let line = ui.Box { w: .Fill, h: .Fixed { pt: h }, align: .Center }
+    let names = ["Keys", "Caps", "Lights", if s.proposal is .Some(q) { "Agent · ${q.asks.len()}" } else { "Agent" }]
+    let on: u64 = match s.tab { .Keys => 0, .Caps => 1, .Lights => 2, .Agent => 3 }
+    v.stack("bar", ui.Box { w: .Fill, h: .Fixed { pt: s.bar_h() }, style: v.style(ui.Style { bg: .Some(p.surface) }) }) { mut v =>
+        if room == .Wide {
+            v.row("l", ui.Box { gap: 8.0, pad: ui.Insets { left: 92.0 }, ..line }) { mut v =>
+                let c = match s.link { .Ready => p.good, .Stuck => p.bad, .Away => p.muted }
+                dot(mut v, "d", 8.0, if s.link == .Away { p.clear } else { c }, c)
+                say(mut v, "n", "Creator Micro", Ink { face: FACE_BOLD, color: p.ink })
+                say(mut v, "s", match s.link { .Ready => "Connected", .Stuck => "Not answering", .Away => "Not plugged in" }, Ink { color: p.muted })
+            }
+        }
+        if slim {
+            v.row("m", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 16.0, top: 52.0, right: 16.0 } }) { mut v =>
+                tabs(mut v, "tabs", names, on, true, p) { i => .Go(match i { 0 => .Keys, 1 => .Caps, 2 => .Lights, _ => .Agent }) }
+            }
+        } else {
+            v.row("m", ui.Box { justify: if room == .Wide { .Center } else { .Start }, pad: ui.Insets { left: if room == .Wide { 0.0 } else { 112.0 } }, ..line }) { mut v =>
+                tabs(mut v, "tabs", names, on, false, p) { i => .Go(match i { 0 => .Keys, 1 => .Caps, 2 => .Lights, _ => .Agent }) }
+            }
+        }
+        v.row("r", ui.Box { gap: if slim { 8.0 } else { 12.0 }, justify: .End, pad: ui.Insets { right: if slim { 16.0 } else { 20.0 } }, ..line }) { mut v =>
+            match s.tab {
+                .Caps => bar_caps(s, mut v, p)
+                .Lights => bar_lights(s, mut v, p)
+                .Agent => bar_agent(s, mut v, p)
+                _ => bar_keys(s, mut v, p)
+            }
+        }
+        if !slim { v.col("e", ui.Box { w: .Fill, h: .Fill, justify: .End }) { mut v => rule(mut v, "edge", p) } }
+    }
+}
+
+/// The line about something that went wrong, over the top of the page until it's closed.
+priv fn draw_notice(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.row("notice", ui.Box { w: .Fill, h: .Hug, justify: .Center, pad: ui.Insets { left: 16.0, top: s.bar_h() + 12.0, right: 16.0 }, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+        v.row("n", ui.Box { w: .Fill, max_w: 560.0, h: .Hug, gap: 10.0, align: .Center, style: v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(p.raised), border: .Some(p.bad), border_w: 1.0, radius: 10.0, pad: ui.Insets { left: 14.0, top: 8.0, right: 8.0, bottom: 8.0 }, shadow_blur: 24.0, shadow_dy: 6.0, shadow_alpha: 0.18, fade_enter: true, fade_exit: true }) }) { mut v =>
+            icon(mut v, "i", "warning-circle", 18.0, p.bad)
+            para(mut v, "t", s.notice, Ink { color: p.ink })
+            if s.fix != .None { button(mut v, "fix", s.fix.label(), Btn { h: 32.0 }, p, .UseFix) }
+            icon_button(mut v, "x", "x", 28.0, 14.0, p, .CloseNotice)
+        }
+    }
+}
+
+/// Everything that happens, happens here.
+pub fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    if !(m is .Tick | .Settle) { s.stage.dirty = true }
+    s.now = now_ms()
+    match move m {
+        .Tick => on_stage(mut s, .Tick, mut c)
+        .Settle => {}
+        .Woke => { let room = std.mem.take(mut s.events); s.on_events(mut room, mut c); s.events = move room }
+        .Sized(i) => { s.w = i.w; s.h = i.h; s.stage.away = !i.focused }
+        .Close => s.close_window()
+        .Quit => { s.goodbye(); c.quit() }
+        .Go(t) => { if s.tab == .Lights && t != .Lights { s.leave_lights() }; s.tab = t; s.stage.dirty = true; if t == .Agent { s.show_suggestion() }; s.reach_chosen() }
+        .Undo => s.undo()
+        .Redo => s.redo()
+        .PutOnPad => { let _ = s.put_on_pad() }
+        .CloseNotice => { s.notice = ""; s.fix = .None }
+        .UseFix => s.use_fix()
+        .Save => s.save_soon()
+        .HidePeek(n) => s.hide_peek(n)
+        .NextStep => s.go_on(mut c)
+        .Stage(m) => on_stage(mut s, move m, mut c)
+        .Picked(n) => { if s.tab == .Caps { on_caps(mut s, .Pad(n), mut c) } else if s.tab == .Keys { on_keys(mut s, .Select(n), mut c) } }
+        .PickedCap(n) => on_caps(mut s, .Bag(n), mut c)
+        .Dropped { from, to } => { if s.tab == .Caps { on_caps(mut s, .Drop { from, to }, mut c) } else if s.tab == .Keys { on_keys(mut s, .Swap { from, to }, mut c) } }
+        .Keys(m) => on_keys(mut s, move m, mut c)
+        .Caps(m) => on_caps(mut s, move m, mut c)
+        .Lights(m) => on_lights(mut s, move m, mut c)
+        .Agent(m) => on_agent(mut s, move m, mut c)
+        .First(m) => on_first(mut s, move m, mut c)
+    }
+    s.settle()
+    s.aim_peek()
+}
+
+/// Scrolls the lists in this tab to what's chosen, for when it's out of view.
+pub fn State.reach_chosen(mut s: State) { match s.tab { .Caps => s.reach_look(), .Lights => s.reach_lights(), _ => {} } }
+/// Scrolls the lists in `reach` once they're drawn. True when one moved.
+pub fn State.scroll_there(mut s: State, mut w: ui.Scene<Msg>) -> bool {
+    let moved = s.reveal(mut w)
+    if s.note_cursor(w) { moved = true }
+    let later: Vec<(ui.Id, ui.Id)> = []
+    for (list, item) in std.mem.take(mut s.reach) {
+        let (.Some(l), .Some(r), .Some(room)) = (w.rect_of(list), w.rect_of(item), w.scroll_range_of(list)) else { if w.rect_of(list) is .None { later.push((list, item)) }; continue }
+        if r.y >= l.y && r.y + r.h <= l.y + l.h { continue }
+        if w.eph.scroll_by(list, r.y + r.h / 2.0 - l.y - l.h / 2.0, room.most, w.now_ns) { moved = true }
+    }
+    s.reach = move later
+    if moved { w.invalidate() }
+    moved
+}
+
+/// Which windows and timers exist right now.
+pub fn shell(s: State, mut sh: ui.app.Shell<WinId, Msg>) {
+    // Hidden instead of gone while closed: without a window Blood looks for events 250 times a second.
+    sh.window_with(.Main, "Keytray", ui.app.WindowSpec { kind: .Standard { visible: s.open, initial_size: ui.Size { w: 1280.0, h: 820.0 }, min: .Some(ui.Size { w: 420.0, h: 640.0 }), toolbar: .Unified {}, close: .Ask }, theme: if s.is_dark() { .Dark } else { .Light }, capacity: 1024u64 })
+    sh.on_close(.Close)
+    sh.on_change { i => .Sized(i) }
+    sh.on_quit(.Quit)
+    if s.peek {
+        sh.window_with(.Peek, "Keys", ui.app.WindowSpec { kind: .OverlayHud { size: ui.Size { w: PEEK_W, h: PEEK_H }, origin: s.peek_at, ignores_mouse: true }, theme: if s.dark { .Dark } else { .Light } })
+    }
+    if s.fd >= 0 { sh.fd(s.fd, .Woke) }
+    if s.inner.unsaved { sh.every("save", std.time.millis(200), .Save) }
+    if s.lights_wait() { sh.every("lights", std.time.millis(LIGHTS_MS), .Settle) }
+    if s.stage.moving && s.open { sh.every("tick", std.time.millis(if s.stage.glides { 8 } else if s.tab == .Lights { 33 } else { 66 }), .Tick) }
+}
+
+/// Fonts by `FACE_*`.
+pub fn fonts(assets: str) -> ui.app.FontSet {
+    let f = ui.app.FontSet.new()
+    f.add(FACE_TEXT, "$assets/fonts/Geist-Regular.ttf")
+    f.add(FACE_MEDIUM, "$assets/fonts/Geist-Medium.ttf")
+    f.add(FACE_BOLD, "$assets/fonts/Geist-SemiBold.ttf")
+    f.add(FACE_CODE, "$assets/fonts/GeistMono-Regular.ttf")
+    f.add(FACE_ICON, "$assets/fonts/Keytray-Icons.ttf")
+    f
+}

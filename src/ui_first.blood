@@ -1,0 +1,266 @@
+/// The first run: plug in, found, and not answering.
+namespace keytray
+
+pub struct FirstUi {
+    /// Which of the four starts is picked.
+    pub choice: u64 = 0
+    /// When the pad was backed up, 0 before that.
+    pub saved_at: i64 = 0
+    /// What's running that could be holding the pad: Karabiner, Logi Options+, and a browser by name.
+    pub karabiner: bool = false
+    pub logi: bool = false
+    pub browser: str = ""
+    pub at_login: bool = false
+}
+pub enum FirstMsg {
+    Choose(u64)
+    Continue
+    ShowFile
+    /// Looks around without the pad.
+    Skip
+    Retry
+    /// Opens an app or a folder, or a page of System Settings.
+    Open(str)
+    Visit(str)
+}
+
+const CHOICES: [(str, str); 4] = [
+    ("What’s on it now", "4 layers. You’ll see every key before you change one."),
+    ("The Figma set", "Tools, arranging and components on three layers."),
+    ("Let Claude set it up", "Needs Claude Code or Claude Desktop on this Mac."),
+    ("Nothing", "Four empty layers. The smiley still switches between them."),
+]
+const BLACK_INK: u32 = 0x17171Au32
+
+pub fn draw_first(s: State, mut v: ui.View<Msg>, p: Pal) {
+    if s.link == .Away { draw_plug(s, mut v); return }
+    let room = s.room()
+    let slim = room == .Slim
+    let side: f32 = if room == .Wide { std.num.min<f32>(560.0, s.w * 0.48) } else { 460.0 }
+    let pad: f32 = if slim { 20.0 } else if room == .Wide { 56.0 } else { 36.0 }
+    if slim {
+        let h = s.h * 0.34
+        draw_stage(s, mut v, s.w, h)
+        v.col("rest", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(p.surface) }) }) { mut v => first_side(s, mut v, p, pad) }
+        return
+    }
+    v.row("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        draw_stage(s, mut v, std.num.max<f32>(s.w - side, 1.0), s.h)
+        v.col("rest", ui.Box { w: .Fixed { pt: side }, h: .Fill, style: v.style(ui.Style { bg: .Some(p.surface) }) }) { mut v => first_side(s, mut v, p, pad) }
+    }
+}
+
+/// Whether the window is too low for everything, so the button to go on stays at the bottom.
+priv fn State.pins_go(s: State) -> bool { s.room() == .Slim || s.h < 800.0 }
+
+priv fn first_side(s: State, mut v: ui.View<Msg>, p: Pal, pad: f32) {
+    let slim = s.room() == .Slim
+    let pins = s.pins_go()
+    let edge = ui.Insets { left: pad, top: if slim { 24.0 } else { std.num.min<f32>(96.0, s.h * 0.107) }, right: pad, bottom: if pins { 24.0 } else { 38.0 } }
+    v.scroll("side", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+        v.col("in", ui.Box { w: .Fill, h: .Hug, min_h: if pins { 0.0 } else { s.h }, gap: 28.0, pad: edge }) { mut v => if s.link == .Stuck { draw_stuck(s, mut v, p) } else { draw_found(s, mut v, p) } }
+    }
+    if pins {
+        rule(mut v, "rule", p)
+        v.row("foot", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(pad, 16.0) }) { mut v => go_button(s, mut v, p) }
+    }
+}
+/// The one button to go on. It says so when it writes on the pad.
+priv fn go_button(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let (label, msg): (str, FirstMsg) = if s.link == .Stuck { ("Try again", .Retry) } else { (if s.first_ui.choice is 1 | 3 { "Put on pad" } else { "Continue" }, .Continue) }
+    button(mut v, "go", label, Btn { kind: .Main, wide: true, h: 44.0 }, p, .First(move msg))
+}
+
+// ---- plug in ----
+
+priv fn draw_plug(s: State, mut v: ui.View<Msg>) {
+    let ink = rgb(BLACK_INK)
+    let slim = s.room() == .Slim
+    // The design is 1440 by 900; the drawing keeps its place in it and shrinks with the window.
+    let k = if slim { (s.w - 40.0) / 660.0 } else { std.num.min<f32>(s.w / 1440.0, s.h / 900.0) }
+    let left: f32 = if slim { 24.0 } else { 72.0 * k }
+    let words = if slim { s.w - 48.0 } else { std.num.min<f32>(500.0, 650.0 * k - left - 24.0) }
+    let title: f32 = if slim { 44.0 } else { std.num.max<f32>(72.0 * k, 44.0) }
+    v.stack("plug", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(rgb(0xFFC800u32)), clip_children: true }) }) { mut v =>
+        let x = if slim { 20.0 } else { s.w - 790.0 * k }
+        let y = if slim { std.num.max<f32>(s.h - 560.0 * k, 520.0) } else { (s.h - 588.0 * k) / 2.0 }
+        draw_lid(mut v, x, y, k, if slim { 440.0 } else { 0.0 }, ink)
+        put(mut v, "words", left, if slim { 56.0 } else { std.num.max<f32>(s.h * 0.211, 60.0) }) { mut v =>
+            v.col("c", ui.Box { w: .Fixed { pt: words }, gap: if slim { 14.0 } else { 24.0 } }) { mut v =>
+                v.col("t", ui.Box { w: .Fill }) { mut v =>
+                    for t in ["Plug in your", "Creator Micro"] { lines(mut v, t, t, 1.0, Ink { size: title, face: FACE_BOLD, color: ink }) }
+                }
+                let size: f32 = if slim { 15.0 } else { std.num.max<f32>(18.0 * k, 15.0) }
+                lines(mut v, "a", "Keep your fingers off the roller while you plug it in. Holding it down erases the pad.", 1.5, Ink { size, face: FACE_BOLD, color: ink })
+                lines(mut v, "b", "Use a USB-C cable that carries data. One that only charges lights the pad up, and nothing else works.", 1.5, Ink { size, color: ink })
+                v.row("w", ui.Box { w: .Fill, gap: 10.0, align: .Center, pad: ui.Insets { top: if slim { 0.0 } else { 8.0 } } }) { mut v =>
+                    icon(mut v, "i", "usb", 22.0, ink)
+                    say(mut v, "t", "Waiting for the pad", Ink { size: 16.0, face: FACE_BOLD, color: ink })
+                }
+                para(mut v, "l", "Lights on, but still waiting? Try another cable.", Ink { size: 15.0, color: ink })
+                // On a narrow window the drawing takes the bottom.
+                if slim { v.row("skip", ui.Box { w: .Hug }) { mut v => skip_plug(mut v, ink, 0.0) } }
+            }
+        }
+        if !slim { v.col("skip", ui.Box { w: .Hug, h: .Fill, justify: .End, pad: ui.Insets { left: left - 8.0, bottom: 40.0 * k } }) { mut v => skip_plug(mut v, ink, 8.0) } }
+    }
+}
+priv fn skip_plug(mut v: ui.View<Msg>, ink: ui.Color, side: f32) {
+    v.row("s", ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(rgb(0xFFC800u32)), hover_bg: .Some(rgb(0xF0BC00u32)), radius: 8.0, pad: ui.Insets.xy(side, 0.0) }) }) { mut v =>
+        say(mut v, "t", "Look around without it", Ink { size: 14.0, face: FACE_BOLD, color: ink })
+        icon(mut v, "i", "arrow-right", 16.0, ink)
+    }
+    v.on_click(.First(.Skip))
+}
+
+/// Wrapped text with its lines `pitch` times its size apart.
+priv fn lines(mut v: ui.View<Msg>, key: str, text: str, pitch: f32, i: Ink) {
+    v.text_box(key, text, .Fill, .Hug, v.style(ui.Style { color: .Some(i.color), font: ui.Font { line_height: i.size * pitch, trim_line_height: false, ..ui.Font.sized(i.size, i.face) } }))
+}
+/// Places something at a point of a stack.
+priv fn put(mut v: ui.View<Msg>, key: str, x: f32, y: f32, body: |mut ui.View<Msg>| -> ()) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.num.max<f32>(x, 0.0), top: std.num.max<f32>(y, 0.0) } }) { mut v => body(mut v) }
+}
+
+priv fn shape(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, r: f32, line: f32, ink: ui.Color, fill: Option<ui.Color>) {
+    put(mut v, key, x, y) { mut v => v.rect("b", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { bg: fill, border: .Some(ink), border_w: line, radius: r }) }) }
+}
+
+@derive(Copy) priv struct Lid { x: f32, y: f32, u: f32, line: f32, ink: ui.Color }
+/// A rounded square around a point of the drawing, `r` from the middle to the side.
+priv fn Lid.ring(l: Lid, mut v: ui.View<Msg>, key: str, cx: f32, cy: f32, r: f32, c: f32) {
+    shape(mut v, key, l.x + (cx - r) * l.u, l.y + (cy - r) * l.u, 2.0 * r * l.u, 2.0 * r * l.u, c * l.u, l.line, l.ink, .None)
+}
+
+/// The drawing from the lid of the box at `x`, `y`: 660 wide at `k` 1, with its cable and the roller pointed out.
+priv fn draw_lid(mut v: ui.View<Msg>, x: f32, y: f32, k: f32, top: f32, ink: ui.Color) {
+    let u = 660.0 / 108.0 * k
+    let line = std.num.max<f32>(5.5 * k, 2.0)
+    let yellow: Option<ui.Color> = .Some(rgb(0xFFC800u32))
+    // The cable runs off the top of the window, or stops below the words when they sit above the pad.
+    shape(mut v, "cable", x + 313.0 * k, top, 34.0 * k, y - 40.0 * k - top, 0.0, line, ink, yellow)
+    put(mut v, "off", x + 313.0 * k + line, top) { mut v => v.rect("b", ui.Box { w: .Fixed { pt: 34.0 * k - 2.0 * line }, h: .Fixed { pt: line + 1.0 }, style: v.style(ui.Style { bg: yellow }) }) }
+    shape(mut v, "plug-end", x + 294.0 * k, y - 96.0 * k, 72.0 * k, 96.0 * k, 12.0 * k, line, ink, yellow)
+    let l = Lid { x, y, u, line, ink }
+    l.ring(mut v, "case", 54.0, 54.0, 53.4, 14.0)
+    l.ring(mut v, "plate", 54.0, 54.0, 46.0, 6.0)
+    for i in 0..16u64 {
+        let cx = 54.0 + ((i % 4u64).to_f32() - 1.5) * 18.0
+        let cy = 54.0 + ((i / 4u64).to_f32() - 1.5) * 18.0
+        match i { 0 => l.ring(mut v, "s$i", cx, cy, 6.5, 1.5), 3 => l.ring(mut v, "s$i", cx, cy, 8.5, 8.5), 12 | 15 => l.ring(mut v, "s$i", cx, cy, 5.5, 5.5), _ => { l.ring(mut v, "s$i", cx, cy, 8.0, 4.0); l.ring(mut v, "d$i", cx, cy, 6.0, 6.0) } }
+    }
+    for i in 0..4u64 { l.ring(mut v, "h$i", if i % 2u64 == 0u64 { 13.0 } else { 95.0 }, if i < 2u64 { 13.0 } else { 95.0 }, 2.0, 2.0) }
+    for i in 0..5u64 { shape(mut v, "r$i", x + 134.0 * k, y + (138.0 + i.to_f32() * 13.0) * k, 62.0 * k, std.num.max<f32>(3.5 * k, 1.5), 0.0, 0.0, ink, .Some(ink)) }
+    shape(mut v, "point", x + 163.0 * k, y - 44.0 * k, std.num.max<f32>(3.0 * k, 1.5), 172.0 * k, 0.0, 0.0, ink, .Some(ink))
+    let size = std.num.max<f32>(18.0 * k, 13.0)
+    put(mut v, "name", x + 94.0 * k, y - 50.0 * k - size * 1.42) { mut v => v.text_box("t", "The roller", .Fixed { pt: 142.0 * k }, .Hug, v.style(ui.Style { color: .Some(ink), font: ui.Font.aligned(size, FACE_BOLD, .Center) })) }
+}
+
+// ---- found ----
+
+priv fn draw_found(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.col("w", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+        para(mut v, "t", "There it is", Ink { size: if s.room() == .Wide { 44.0 } else { 34.0 }, face: FACE_BOLD, color: p.ink })
+        para(mut v, "d", if s.first_ui.saved_at > 0 { "Everything on it is saved, so you can always go back. What should it start with?" } else { "What should it start with?" }, Ink { size: 16.0, color: p.muted })
+    }
+    v.col("o", ui.Box { w: .Fill, gap: 10.0 }) { mut v =>
+        for i in 0..CHOICES.len() {
+            let on = i == s.first_ui.choice
+            v.row_ix(i, ui.Box { w: .Fill, h: .Hug, gap: 14.0, align: .Start, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.raised.with_alpha(0.5) }), border: .Some(if on { p.ink } else { p.line }), border_w: if on { 1.5 } else { 1.0 }, radius: 10.0, pad: ui.Insets.xy(16.0, 14.0) }) }) { mut v =>
+                v.rect("r", ui.Box { w: .Fixed { pt: 20.0 }, h: .Fixed { pt: 20.0 }, style: v.style(ui.Style { bg: .Some(p.clear), border: .Some(if on { p.ink } else { p.muted }), border_w: if on { 6.0 } else { 1.5 }, corners: .Circle }) })
+                v.col("t", ui.Box { w: .Fill, gap: 2.0 }) { mut v =>
+                    para(mut v, "a", CHOICES[i].0, Ink { size: 15.0, face: FACE_BOLD, color: p.ink })
+                    para(mut v, "b", CHOICES[i].1, Ink { color: p.muted })
+                }
+            }
+            v.on_click(.First(.Choose(i)))
+            v.describe_click_label("${CHOICES[i].0}. ${CHOICES[i].1}${if on { " Chosen." } else { "" }}")
+        }
+    }
+    if !s.pins_go() { go_button(s, mut v, p) }
+    spring_gap(mut v, "gap")
+    if s.first_ui.saved_at > 0 {
+        v.row("saved", ui.Box { w: .Fill, gap: 10.0, align: .Center }) { mut v =>
+            icon(mut v, "i", "archive", 18.0, p.muted)
+            let when = when_text(s.first_ui.saved_at, s.now, s.agent_ui.zone)
+            para(mut v, "t", "Saved ${if when.contains(":") { "today, $when" } else { when }}. Restore it any time in History.", Ink { color: p.muted })
+            link(mut v, "l", "Show file", "", p, .First(.ShowFile))
+        }
+    }
+}
+
+// ---- not answering ----
+
+priv fn draw_stuck(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let f = s.first_ui
+    v.col("w", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
+        para(mut v, "t", "Your Mac sees the pad, but it isn’t answering", Ink { size: if s.room() == .Wide { 34.0 } else { 28.0 }, face: FACE_BOLD, color: p.ink })
+        para(mut v, "d", "It’s usually one of these.", Ink { size: 16.0, color: p.muted })
+    }
+    v.col("c", ui.Box { w: .Fill }) { mut v =>
+        if f.karabiner { cause(mut v, "k", "warning-circle", "Karabiner-Elements is running", "It takes over keyboards. Turn it off for the Creator Micro, or quit it.", "Open it", true, p, .First(.Open("/Applications/Karabiner-Elements.app"))) }
+        if f.logi { cause(mut v, "l", "warning-circle", "Logi Options+ is running", "It can hold on to keyboards too. Quit it, then try again.", "Open it", true, p, .First(.Open("/Applications/logioptionsplus.app"))) }
+        cause(mut v, "b", "browser", if f.browser.is_empty() { "A browser tab may be holding the pad" } else { "A ${f.browser} tab may be holding the pad" }, "Close any tab with VIA or a keyboard editor in it.", "", false, p, .First(.Retry))
+        cause(mut v, "m", "shield-check", "macOS may be blocking Keytray", "Look under Input Monitoring in Privacy & Security.", "Open Settings", false, p, .First(.Visit("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")))
+        if !f.karabiner && !f.logi { cause(mut v, "u", "usb", "The pad may be stuck itself", "Unplug it and plug it back in. Keep your fingers off the roller: holding it down erases the pad.", "", false, p, .First(.Retry)) }
+    }
+    if !s.pins_go() { go_button(s, mut v, p) }
+    v.row("skip", ui.Box { w: .Fill, justify: .Center }) { mut v => link(mut v, "l", "Look around without it", "", p, .First(.Skip)) }
+}
+
+priv fn cause(mut v: ui.View<Msg>, key: str, glyph: str, title: str, about: str, act: str, bad: bool, p: Pal, move msg: Msg) {
+    if key != "k" { rule(mut v, "r-$key", p) }
+    v.row(key, ui.Box { w: .Fill, h: .Hug, gap: 16.0, align: .Start, pad: ui.Insets.xy(0.0, 18.0) }) { mut v =>
+        icon(mut v, "i", glyph, 24.0, if bad { p.bad } else { p.ink })
+        v.col("t", ui.Box { w: .Fill, gap: 4.0 }) { mut v =>
+            para(mut v, "a", title, Ink { size: 15.0, face: FACE_BOLD, color: p.ink })
+            para(mut v, "b", about, Ink { color: p.muted })
+        }
+        if !act.is_empty() { button(mut v, "go", act, Btn { h: 32.0 }, p, move msg) }
+    }
+}
+
+// ---- what happens ----
+
+const BROWSERS: [(str, str); 9] = [("Google Chrome.app", "Chrome"), ("Microsoft Edge.app", "Edge"), ("Arc.app", "Arc"), ("Brave Browser.app", "Brave"), ("Dia.app", "Dia"), ("Comet.app", "Comet"), ("Vivaldi.app", "Vivaldi"), ("Opera.app", "Opera"), ("Chromium.app", "Chromium")]
+
+priv fn is_running(part: str) -> bool needs { Mac } { Mac.running(std.bytes.of_str(part)) }
+/// Looks for programs known to hold on to keyboards.
+priv fn State.look_for_culprits(mut s: State) needs { Mac } {
+    s.first_ui.karabiner = is_running("Karabiner-Elements")
+    s.first_ui.logi = is_running("logioptionsplus")
+    s.first_ui.browser = ""
+    for (part, name) in BROWSERS { if s.first_ui.browser.is_empty() && is_running(part) { s.first_ui.browser = name.clone() } }
+}
+
+/// Call after `s.link` changed, so the first run moves on, and shows what's wrong when the pad stops answering.
+pub fn State.link_changed(mut s: State, was: Link) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    match s.link {
+        .Stuck => { s.look_for_culprits(); s.first = true }
+        .Ready => {
+            s.first = !s.prefs.first_run_done
+            s.first_ui.saved_at = if s.backups().get_view(0) is .Some(b) { b.at } else { 0 }
+        }
+        .Away => if s.prefs.first_run_done { s.first = false }
+    }
+    s.stage.dirty = true
+}
+
+/// Leaves the first run and remembers it.
+priv fn State.first_done(mut s: State) { s.first = false; s.prefs.first_run_done = true; s.tab = .Keys; s.stage.dirty = true }
+
+pub fn on_first(mut s: State, move m: FirstMsg, mut c: ui.Cmds<Msg>) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    match move m {
+        .Choose(i) => { s.first_ui.choice = i; s.stage.dirty = true }
+        .Continue => {
+            let ok = s.start_with(match s.first_ui.choice { 1 => .Figma, 3 => .Nothing, _ => .AsItIs })
+            if ok { let claude = s.first_ui.choice == 2; s.first_done(); if claude { s.tab = .Agent; s.agent_ui.connect = true } }
+        }
+        .ShowFile => Mac.run(4u32, 0u32, std.bytes.of_str(s.backup_folder()), 0u32)
+        // Without the pad this isn't the end of the first run: plugging it in later still offers a start.
+        .Skip => { s.first = false; s.tab = .Keys; s.stage.dirty = true }
+        .Retry => { s.look_for_culprits(); s.connect() }
+        .Open(path) => Mac.run(4u32, 0u32, std.bytes.of_str(path), 0u32)
+        .Visit(page) => Mac.run(5u32, 0u32, std.bytes.of_str(page), 0u32)
+    }
+}

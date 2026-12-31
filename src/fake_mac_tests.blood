@@ -1,0 +1,142 @@
+/// A made-up Mac with a pad in memory, for tests: it answers VIA like the real one, counts writes, and can fail.
+namespace keytray
+
+pub struct FakeMac {
+    pub state: i32 = 2
+    pub version: u8 = 12u8
+    pub keys: Vec<u32> = []
+    pub dials: Vec<u32> = []
+    pub shown: Lights = Lights {}
+    pub saved: Lights = Lights {}
+    /// Every question in order, 32 bytes each.
+    pub asked: Vec<Vec<u8>> = []
+    /// Key and dial writes, and light saves.
+    pub writes: u64 = 0
+    pub light_saves: u64 = 0
+    /// Stops answering when `writes` gets here, for `silent` questions.
+    pub break_at: Option<u64> = .None
+    pub silent: u64 = 0
+    /// Answers this write but doesn't do it.
+    pub forget_at: Option<u64> = .None
+    pub may_press: bool = true
+    pub triggers: Vec<u32> = []
+    /// What was run: "4 0 /Applications/Figma.app 0".
+    pub ran: Vec<str> = []
+    pub held: Vec<str> = []
+    pub menu: str = ""
+    pub replies: Vec<str> = []
+}
+pub service FakeControl {
+    fn get() -> FakeMac;
+    fn set(m: FakeMac);
+}
+pub layer Mac.Fake: Mac, FakeControl {
+    let m: std.sync.Shared<std.sync.Mutex<FakeMac>> = std.sync.Shared.new_mutex<FakeMac>(pad_today())
+    fn get() -> FakeMac { std.sync.Shared.with_mutex<FakeMac, FakeMac>(m, |mut m: FakeMac| -> FakeMac { m.clone() }) }
+    fn set(n: FakeMac) { std.sync.Shared.with_mutex<FakeMac, ()>(m, |mut m: FakeMac| { m = n.clone() }) }
+    fn pad_ask(q: [u8], mut answer: [u8]) -> i32 {
+        let a = std.sync.Shared.with_mutex<FakeMac, Vec<u8>>(m, |mut m: FakeMac| -> Vec<u8> { m.answer(q) })
+        for i in 0..a.len() { answer[i] = a[i] }
+        if a.is_empty() { -1 } else { 0 }
+    }
+    fn pad_state() -> i32 { std.sync.Shared.with_mutex<FakeMac, i32>(m, |mut m: FakeMac| -> i32 { m.state }) }
+    fn triggers(pairs: [u32]) -> u32 { std.sync.Shared.with_mutex<FakeMac, u32>(m, |mut m: FakeMac| -> u32 { m.triggers = pairs.to_vec(); pairs.len().to_u32() / 2u32 }) }
+    fn run(kind: u32, code: u32, target: [u8], wait_ms: u32) { let t = std.bytes.to_str(target) ?? "?"; std.sync.Shared.with_mutex<FakeMac, ()>(m, |mut m: FakeMac| { m.ran.push("$kind $code $t $wait_ms") }) }
+    fn hold(code: u32, down: bool) { std.sync.Shared.with_mutex<FakeMac, ()>(m, |mut m: FakeMac| { m.held.push("$code ${if down { "down" } else { "up" }}") }) }
+    fn may_press(_ask: bool) -> bool { std.sync.Shared.with_mutex<FakeMac, bool>(m, |mut m: FakeMac| -> bool { m.may_press }) }
+    fn menu(items: [u8]) { let t = std.bytes.to_str(items) ?? "?"; std.sync.Shared.with_mutex<FakeMac, ()>(m, |mut m: FakeMac| { m.menu = t.clone() }) }
+    fn reply(_id: u32, json: [u8]) { let t = std.bytes.to_str(json) ?? "?"; std.sync.Shared.with_mutex<FakeMac, ()>(m, |mut m: FakeMac| { m.replies.push(t.clone()) }) }
+    fn start(_assets: [u8], _home: [u8]) -> i32 { 3 }
+    fn assets(mut _out: [u8]) -> u64 { 0 }
+    fn quiet() -> bool { false }
+    fn next(mut _out: [u8]) -> u64 { 0 }
+    fn pad_watch(_on: bool) {}
+    fn list(_what: u32) {}
+    fn record(_on: bool) {}
+    fn copy(_text: [u8]) {}
+    fn choose_file() {}
+    fn pasted(mut out: [u8]) -> u64 { let b = "One\r\ntwo"; for i in 0..b.len() { out[i] = b.byte(i) }; b.len() }
+    fn screen(mut _out: [f32]) {}
+    fn layout(mut _out: [u8]) -> u64 { 0 }
+    fn at_login(_set: u32) -> bool { false }
+    fn is_dark() -> bool { false }
+    fn front(_dock: bool) {}
+    fn running(_part: [u8]) -> bool { false }
+    fn self_path(mut _out: [u8]) -> u64 { 0 }
+    fn call(_json: [u8], _start: bool, mut _out: [u8]) -> u64 { 0 }
+    fn no_input(_ms: u32) -> bool { true }
+}
+/// The owner's pad as it was read before Keytray first touched it.
+pub fn pad_today() -> FakeMac {
+    let row = [226u32, 227u32, 0u32, 0u32, 25u32, 3086u32, 9u32, 2088u32, 15u32, 23u32, 19u32, 524u32, 30752u32, 516u32, 1028u32]
+    let m = FakeMac { shown: Lights { edge: Zone { bright: 255u8, effect: 5u8, speed: 3u8, hue: 14u8, sat: 235u8 }, keys: Zone { bright: 255u8, effect: 8u8, speed: 255u8, hue: 220u8, sat: 8u8 }, layer: 5u8 } }
+    for l in 0..4u32 {
+        for c in row { m.keys.push(c) }
+        m.keys.push(0x5200u32 + (l + 1u32) % 4u32)
+        for c in [2093u32, 2094u32, 2077u32, 2589u32] { m.dials.push(c) }
+    }
+    m.saved = m.shown
+    m
+}
+/// The 32-byte answer, or nothing when it doesn't answer.
+priv fn FakeMac.answer(mut m: FakeMac, q: [u8]) -> Vec<u8> {
+    m.asked.push(q.to_vec())
+    if m.state != 2 { return [] }
+    if m.break_at is .Some(n) { if m.writes >= n && m.silent > 0 { m.silent -= 1; return [] } }
+    let a = q.to_vec()
+    match q[0] {
+        0x01u8 => a[2] = m.version
+        0x11u8 => a[1] = 4u8
+        0x0Du8 => { a[1] = 3u8; a[2] = 55u8 }
+        0x0Eu8 => {}
+        0x12u8 => {
+            let at = (q[1].to_u64() << 8 | q[2].to_u64()) / 2
+            for k in 0..q[3].to_u64() / 2 { a[4 + k * 2] = (m.keys[at + k] >> 8u32).to_u8(); a[5 + k * 2] = (m.keys[at + k] & 0xFFu32).to_u8() }
+        }
+        0x14u8 => { let c = m.dials[q[1].to_u64() * 4 + q[2].to_u64() * 2 + q[3].to_u64()]; a[4] = (c >> 8u32).to_u8(); a[5] = (c & 0xFFu32).to_u8() }
+        0x05u8 | 0x15u8 => {
+            let c = q[4].to_u32() << 8u32 | q[5].to_u32()
+            let forget = m.forget_at == .Some(m.writes)
+            m.writes += 1
+            if !forget { if q[0] == 0x05u8 { m.keys[q[1].to_u64() * 16 + q[2].to_u64() * 4 + q[3].to_u64()] = c } else { m.dials[q[1].to_u64() * 4 + q[2].to_u64() * 2 + q[3].to_u64()] = c } }
+        }
+        0x07u8 => {
+            if q[1] == 0u8 { m.shown.layer = q[3] } else if q[1] == 2u8 { m.shown.edge = zone_set(m.shown.edge, q) } else { m.shown.keys = zone_set(m.shown.keys, q) }
+        }
+        0x08u8 => {
+            let z = if q[1] == 2u8 { m.shown.edge } else { m.shown.keys }
+            if q[1] == 0u8 { a[3] = m.shown.layer } else { match q[2] { 1u8 => a[3] = z.bright, 2u8 => a[3] = z.effect, 3u8 => a[3] = z.speed, _ => { a[3] = z.hue; a[4] = z.sat } } }
+        }
+        0x09u8 => { m.light_saves += 1; if q[1] == 0u8 { m.saved.layer = m.shown.layer } else if q[1] == 2u8 { m.saved.edge = m.shown.edge } else { m.saved.keys = m.shown.keys } }
+        _ => a[0] = 0xFFu8
+    }
+    a
+}
+/// Like the real pad: a group that is off only listens to its effect, a breathing edge ignores brightness, a
+/// rainbow around it ignores hue, and the brightness of the keys is rounded.
+priv fn zone_set(z: Zone, q: [u8]) -> Zone {
+    if q[2] == 2u8 { return Zone { effect: q[3], ..z } }
+    if z.effect == 0u8 || q[1] == 2u8 && q[2] == 1u8 && z.effect >= 2u8 && z.effect <= 5u8 { return z }
+    if q[1] == 3u8 && q[2] == 1u8 { return Zone { bright: (q[3].to_u32() * 253u32 / 255u32).to_u8(), ..z } }
+    if q[1] == 2u8 && q[2] == 4u8 && z.effect >= 6u8 && z.effect <= 14u8 { return Zone { sat: q[4], ..z } }
+    match q[2] { 1u8 => Zone { bright: q[3], ..z }, 3u8 => Zone { speed: q[3], ..z }, _ => Zone { hue: q[3], sat: q[4], ..z } }
+}
+/// Unplugs the pad and plugs it back in: lights go back to the saved ones.
+pub fn replug(mut s: State) needs { Mac, FakeControl, std.sys.Fs, std.sys.Clock } {
+    let m = FakeControl.get()
+    FakeControl.set(FakeMac { state: 0, shown: m.saved, ..m })
+    s.connect()
+    FakeControl.set(FakeMac { state: 2, ..FakeControl.get() })
+    s.connect()
+}
+/// A state that saves in memory, with the first run behind it and the owner's pad plugged in as it is.
+pub fn ready_state() -> State needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let s = State {}
+    s.start("/k")
+    s.connect()
+    let _ = s.start_with(.AsItIs)
+    s.prefs.first_run_done = true
+    s.first = false
+    s.settle()
+    s
+}

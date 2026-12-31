@@ -1,0 +1,113 @@
+/// Saving to and loading from `~/Library/Application Support/Keytray`.
+namespace keytray
+
+@derive(std.Json) priv struct Lines { lines: Vec<Entry> = [] }
+
+/// The folder everything is saved in. `KEYTRAY_HOME` replaces it, for tests.
+pub fn home_folder() -> str needs { std.sys.Env } {
+    std.sys.Env.var("KEYTRAY_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/Library/Application Support/Keytray"
+}
+
+/// Reads everything saved in `folder` and keeps saving there. A file that can't be read is moved aside and reported.
+pub fn State.load(mut s: State, folder: str) needs { std.sys.Fs, std.sys.Clock } {
+    s.inner.folder = folder.clone()
+    s.now = now_ms()
+    try { std.sys.Fs.make_dir_all("$folder/Backups")? } catch { std.sys.IoError { .. } => s.cannot_save() }
+    let prefs = s.read_saved<Prefs>("prefs.json", "started with the usual settings")
+    if s.read_saved<Lines>("history.json", "started History again") is .Some(h) { s.history = h.lines.clone() }
+    // What was being edited and what's on the pad stand in for each other. Connecting corrects the second.
+    let live = s.read_saved<Doc>("on-pad.json", "will look at the pad again")
+    let doc = s.read_saved<Doc>("keys.json", if live.is_some() { "went back to the keys last put on the pad" } else { "started with empty keys" })
+    let known = live.is_some() && doc.is_some()
+    if doc is .Some(d) { s.doc = d.clone().normalized() }
+    if live is .Some(d) { s.live = d.clone().normalized(); if doc.is_none() { s.doc = s.live.clone() } } else if doc.is_some() { s.live = s.doc.clone() }
+    if prefs is .Some(p) { s.prefs = p.clone() } else if known { s.prefs.first_run_done = true }
+    // Every backup has its line in History, also when that file was lost.
+    for b in s.backups() {
+        s.inner.backed_up = true
+        if s.history.any({ e => e.backup == b.file }) { continue }
+        let at = s.history.find_index({ e => e.at > b.at }) ?? s.history.len()
+        s.history.insert(at, Entry { who: .Keytray, what: BACKED_UP, at: b.at, backup: b.file.clone() }) ?? ()
+    }
+    s.inner.seen_prefs = s.prefs.clone()
+    s.inner.seen_lines = s.history.len()
+    s.first = !s.prefs.first_run_done
+}
+/// `then` says what Keytray does without the file.
+priv fn State.read_saved<T: std.Json>(mut s: State, name: str, then: str) -> Option<T> needs { std.sys.Fs, std.sys.Clock } {
+    let path = "${s.inner.folder}/$name"
+    if !(std.sys.Fs.exists(path) ?? false) { return .None }
+    let text = std.sys.Fs.read(path) catch { std.sys.IoError { .. } => {
+        s.say_problem("Keytray couldn't open $name, so it won't save over it. Check the Keytray folder in Application Support.", .None)
+        s.inner.folder = ""
+        return .None
+    } }
+    match try std.json.decode_bytes<T>(text) {
+        .Ok(v) => .Some(v)
+        .Err(_) => {
+            let aside = "${name.replace(".json", "")} that couldn't be read, ${stamp()}.json"
+            let moved = try { std.sys.Fs.rename(path, "${s.inner.folder}/$aside")?; true } catch { std.sys.IoError { .. } => false }
+            if !moved { s.inner.folder = "" }
+            s.say_problem("Keytray couldn't read $name, so it $then. The old one is still in its folder${if moved { ", as $aside" } else { "" }}.", .None)
+            .None
+        }
+    }
+}
+
+/// Saves whatever changed since the last time.
+pub fn State.save(mut s: State) needs { std.sys.Fs } {
+    if s.inner.folder.is_empty() { return }
+    let texts: Vec<str> = [std.json.encode(s.doc), std.json.encode(s.live), std.json.encode(s.prefs), std.json.encode(Lines { lines: s.history.clone() })]
+    let names = ["keys.json", "on-pad.json", "prefs.json", "history.json"]
+    let failed = false
+    for i in 0..texts.len() {
+        if i < s.inner.saved.len() && s.inner.saved[i] == texts[i] { continue }
+        try { std.sys.Fs.write("${s.inner.folder}/${names[i]}", std.bytes.of_str(texts[i]))? } catch { std.sys.IoError { .. } => failed = true }
+    }
+    if failed { s.cannot_save() } else { s.inner.saved = move texts }
+}
+priv fn State.cannot_save(mut s: State) { s.say_problem("Keytray can't save to its folder in Application Support. Check that the disk isn't full.", .None) }
+
+/// The line in History for a backup.
+pub const BACKED_UP: str = "Backed up the pad as it was"
+/// A saved copy of the pad: `file` is what `restore` takes.
+@derive(Eq) pub struct Backup { pub file: str, pub at: i64 }
+/// What's in a backup: every code, and the profiles that went with them, when Keytray had put them there.
+@derive(Eq, std.Json) pub struct Saved { pub at: i64 = 0, pub pad: PadImage = PadImage {}, pub profiles: Vec<Profile> = [] }
+
+/// The folder backups are in, for showing it in Finder.
+pub fn State.backup_folder(s: State) -> str { "${s.inner.folder}/Backups" }
+/// Backups, newest first. It reads every file, so keep the answer.
+pub fn State.backups(s: State) -> Vec<Backup> needs { std.sys.Fs } {
+    if s.inner.folder.is_empty() { return [] }
+    let out: Vec<Backup> = []
+    for f in std.sys.Fs.list(s.backup_folder()) ?? [] { if f.name.ends_with(".json") { if s.read_backup(f.name) is .Some(b) { out.push(Backup { file: f.name.clone(), at: b.at }) } } }
+    out.sort_by { a, b => b.at.cmp(a.at) }
+    out
+}
+pub fn State.read_backup(s: State, file: str) -> Option<Saved> needs { std.sys.Fs } {
+    if file.contains("/") { return .None }
+    let text = std.sys.Fs.read("${s.backup_folder()}/$file") catch { std.sys.IoError { .. } => return .None }
+    match try std.json.decode_bytes<Saved>(text) { .Ok(b) => if b.pad.keys.len() == 64 && b.pad.dials.len() == 16 { .Some(b) } else { .None }, .Err(_) => .None }
+}
+/// Saves a backup and returns its file name.
+pub fn State.write_backup(mut s: State, b: Saved) -> Option<str> needs { std.sys.Fs, std.sys.Clock } {
+    if s.inner.folder.is_empty() { return .None }
+    let at = stamp()
+    let file = "$at.json"
+    let n: u64 = 2
+    while std.sys.Fs.exists("${s.backup_folder()}/$file") ?? false { file = "$at $n.json"; n += 1 }
+    let text = std.json.encode(b)
+    try { std.sys.Fs.make_dir_all(s.backup_folder())?; std.sys.Fs.write("${s.backup_folder()}/$file", std.bytes.of_str(text))? } catch { std.sys.IoError { .. } => return .None }
+    // Read it back: a backup that can't be read is worse than none.
+    if s.read_backup(file) is .Some(r) { if r == b { return .Some(file) } }
+    .None
+}
+
+/// Unix milliseconds.
+pub fn now_ms() -> i64 needs { std.sys.Clock } { std.sys.Clock.wall().ns / 1000000 }
+/// The local date and time for a file name: "2026-12-31 13.31.05".
+priv fn stamp() -> str needs { std.sys.Clock } {
+    let t = std.sys.Clock.wall()
+    std.time.format_civil(std.time.local(t) ?? std.time.utc(t), "%Y-%m-%d %H.%M.%S")
+}

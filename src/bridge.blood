@@ -1,0 +1,178 @@
+/// The native half: `native/kt.h` has the C side and says what every call does.
+namespace keytray
+
+/// macOS work and the pad's USB connection. Everything here returns at once unless noted.
+pub shareable service Mac default Mac.Live {
+    /// Starts the background threads. The result is a file descriptor that becomes readable when
+    /// `next` has something. Call once. -1 on failure, -2 when Keytray is already running (it was brought to the front).
+    fn start(assets: [u8], home: [u8]) -> i32;
+    /// The folder with the fonts and models, from Keytray.app or from the source folder. Its length.
+    fn assets(mut out: [u8]) -> u64;
+    /// Whether an agent or macOS at login opened Keytray, so no window should open by itself.
+    fn quiet() -> bool;
+    /// Copies the next event into `out` as `kind` or `kind text`. 0 when there are none. Up to 1 MiB (1048576 bytes)
+    /// when an agent asks for a lot; give it that much room once and keep it.
+    fn next(mut out: [u8]) -> u64;
+    /// One 32-byte question to the pad and its 32-byte answer. Waits up to 250 ms. 0 when it answered.
+    fn pad_ask(ask: [u8], mut answer: [u8]) -> i32;
+    /// 0 no pad, 1 found but not opened, 2 ready.
+    fn pad_state() -> i32;
+    /// Reports key presses as `matrix` events while on.
+    fn pad_watch(on: bool);
+    /// Replaces every hidden shortcut: pairs of QMK keycode, trigger id. The count that worked.
+    fn triggers(pairs: [u32]) -> u32;
+    /// Queues one step. Steps run in order on their own thread.
+    fn run(kind: u32, code: u32, target: [u8], wait_ms: u32);
+    /// Presses a `Keys` code and keeps it down, repeating like a keyboard, until `down` is false. For a hidden shortcut
+    /// held on the pad: `true` on `hot`, `false` on `hotup`.
+    fn hold(code: u32, down: bool);
+    /// Whether Keytray may press keys for the user. `ask` opens the macOS prompt.
+    fn may_press(ask: bool) -> bool;
+    /// Asks for a list; it arrives as an event: 0 apps, 1 shortcuts.
+    fn list(what: u32);
+    /// Rewrites the menu bar menu, one item a line.
+    fn menu(items: [u8]);
+    /// Sends the next shortcut the user presses as a `recorded` event instead of doing it.
+    fn record(on: bool);
+    fn copy(text: [u8]);
+    /// Answers the request an `ask` event brought.
+    fn reply(id: u32, json: [u8]);
+    /// 0 reads, 1 turns on, 2 turns off opening at login. Returns whether it's on.
+    fn at_login(set: u32) -> bool;
+    fn is_dark() -> bool;
+    /// Asks for a file, folder or app in a macOS panel. The answer is a `chosen PATH` event.
+    fn choose_file();
+    /// The text on the clipboard. Its length, or 0.
+    fn pasted(mut out: [u8]) -> u64;
+    /// Where the screen with the pointer has room: x, y from the bottom, width, height.
+    fn screen(mut out: [f32]);
+    /// The name of the Mac's keyboard layout when its letters aren't where a U.S. keyboard has them, else nothing.
+    fn layout(mut out: [u8]) -> u64;
+    /// `true` shows the Dock icon and brings Keytray to the front. `false` takes the icon away, for when the last window closes.
+    fn front(dock: bool);
+    /// Whether a program with this in its path is running, such as `logioptionsplus`.
+    fn running(part: [u8]) -> bool;
+    /// The path of this program, for the command that connects an agent. Its length.
+    fn self_path(mut out: [u8]) -> u64;
+    /// For `keytray --mcp`: sends one line to the running app and waits for its answer. With `start` it opens
+    /// the app if it isn't running, else it gives up at once. The connection stays open between calls, so the app
+    /// gets `gone CLIENT` when this process ends (CLIENT is `"client"` in the last line). The answer's length, or 0.
+    fn call(json: [u8], start: bool, mut out: [u8]) -> u64;
+    /// Waits, and says whether nothing arrived on standard input in that time.
+    fn no_input(ms: u32) -> bool;
+}
+/// The real Mac.
+pub layer Mac.Live: Mac needs { MacSys } {
+    fn start(assets: [u8], home: [u8]) -> i32 { MacSys.start(assets, home) }
+    fn assets(mut out: [u8]) -> u64 { MacSys.assets(mut out) }
+    fn quiet() -> bool { MacSys.quiet() }
+    fn next(mut out: [u8]) -> u64 { MacSys.next(mut out) }
+    fn pad_ask(ask: [u8], mut answer: [u8]) -> i32 { MacSys.pad_ask(ask, mut answer) }
+    fn pad_state() -> i32 { MacSys.pad_state() }
+    fn pad_watch(on: bool) { MacSys.pad_watch(on) }
+    fn triggers(pairs: [u32]) -> u32 { MacSys.triggers(pairs) }
+    fn run(kind: u32, code: u32, target: [u8], wait_ms: u32) { MacSys.run(kind, code, target, wait_ms) }
+    fn hold(code: u32, down: bool) { MacSys.hold(code, down) }
+    fn may_press(ask: bool) -> bool { MacSys.may_press(ask) }
+    fn list(what: u32) { MacSys.list(what) }
+    fn menu(items: [u8]) { MacSys.menu(items) }
+    fn record(on: bool) { MacSys.record(on) }
+    fn copy(text: [u8]) { MacSys.copy(text) }
+    fn reply(id: u32, json: [u8]) { MacSys.reply(id, json) }
+    fn at_login(set: u32) -> bool { MacSys.at_login(set) }
+    fn is_dark() -> bool { MacSys.is_dark() }
+    fn choose_file() { MacSys.choose_file() }
+    fn pasted(mut out: [u8]) -> u64 { MacSys.pasted(mut out) }
+    fn screen(mut out: [f32]) { MacSys.screen(mut out) }
+    fn layout(mut out: [u8]) -> u64 { MacSys.layout(mut out) }
+    fn front(dock: bool) { MacSys.front(dock) }
+    fn running(part: [u8]) -> bool { MacSys.running(part) }
+    fn self_path(mut out: [u8]) -> u64 { MacSys.self_path(mut out) }
+    fn call(json: [u8], start: bool, mut out: [u8]) -> u64 { MacSys.call(json, start, mut out) }
+    fn no_input(ms: u32) -> bool { MacSys.no_input(ms) }
+}
+/// The C functions themselves. Everything else goes through `Mac`, so tests can stand in for it.
+pub shareable extern service MacSys {
+    fn start(assets: [u8], home: [u8]) -> i32 = "kt_start"
+    fn assets(mut out: [u8]) -> u64 = "kt_assets"
+    fn quiet() -> bool = "kt_quiet"
+    fn next(mut out: [u8]) -> u64 = "kt_next"
+    fn pad_ask(ask: [u8], mut answer: [u8]) -> i32 = "kt_pad_ask"
+    fn pad_state() -> i32 = "kt_pad_state"
+    fn pad_watch(on: bool) = "kt_pad_watch"
+    fn triggers(pairs: [u32]) -> u32 = "kt_triggers"
+    fn run(kind: u32, code: u32, target: [u8], wait_ms: u32) = "kt_run"
+    fn hold(code: u32, down: bool) = "kt_hold"
+    fn may_press(ask: bool) -> bool = "kt_may_press"
+    fn list(what: u32) = "kt_list"
+    fn menu(items: [u8]) = "kt_menu"
+    fn record(on: bool) = "kt_record"
+    fn copy(text: [u8]) = "kt_copy"
+    fn reply(id: u32, json: [u8]) = "kt_reply"
+    fn at_login(set: u32) -> bool = "kt_at_login"
+    fn is_dark() -> bool = "kt_is_dark"
+    fn choose_file() = "kt_choose_file"
+    fn pasted(mut out: [u8]) -> u64 = "kt_pasted"
+    fn screen(mut out: [f32]) = "kt_screen"
+    fn layout(mut out: [u8]) -> u64 = "kt_layout"
+    fn front(dock: bool) = "kt_front"
+    fn running(part: [u8]) -> bool = "kt_running"
+    fn self_path(mut out: [u8]) -> u64 = "kt_self"
+    fn call(json: [u8], start: bool, mut out: [u8]) -> u64 = "kt_call"
+    fn no_input(ms: u32) -> bool = "kt_no_input"
+}
+
+/// The 3D pad.
+pub shareable extern service Scene {
+    /// Loads the models. 0 when it worked.
+    fn open(assets: [u8]) -> i32 = "kt_scene_open"
+    /// Sets how one part looks. `part` is `cap-1`.. `cap-12`, `slot-1`.. `slot-45`, or `knob`. `look` has one
+    /// `name=value` a line: `color=#D92A2A`, `icon=move`, `app=/Applications/Safari.app`, `label=Move`, `ring=#FFC800`,
+    /// `outline=1` for a dark line inside the ring. Remembers what it painted; whether anything changed.
+    fn paint(part: [u8], look: [u8]) -> bool = "kt_scene_paint"
+    /// Draws `view` (0 the pad, 1 the bag of caps) and returns its Metal texture, or 0.
+    fn draw(view: u32, shot: Shot, w: u32, h: u32) -> u64 = "kt_scene_draw"
+    /// What's under a point, 0 to 1 from the top left: a slot (0 to 18), 19 the smiley, 100 to 144 a cap in the bag,
+    /// -1 nothing.
+    fn pick(view: u32, shot: Shot, w: u32, h: u32, x: f32, y: f32) -> i32 = "kt_scene_pick"
+    /// Where a slot shows up, 0 to 1 from the top left, so labels can sit next to it. false when it's out of view.
+    fn place(view: u32, shot: Shot, w: u32, h: u32, slot: u32, mut xy: [f32]) -> bool = "kt_scene_place"
+}
+
+/// One moment of the 3D view. Same layout as `kt_shot` in `native/kt.h`.
+@repr(C) @derive(Copy, Eq) pub struct Shot {
+    /// Camera: turn and tilt in degrees, distance and target in centimetres, lens in millimetres.
+    pub yaw: f32 = -12.0
+    pub pitch: f32 = 60.0
+    pub dist: f32 = 40.0
+    pub lens: f32 = 85.0
+    pub tx: f32 = 0.0
+    pub ty: f32 = 0.0
+    pub tz: f32 = -0.6
+    /// 0 a bright desk, 1 a dark room.
+    pub dark: f32 = 0.0
+    /// 0 to 1 per key: off the pad, and pressed.
+    pub lift: [f32; 12] = [0.0f32; 12]
+    pub press: [f32; 12] = [0.0f32; 12]
+    /// Degrees, forward and clockwise, and 0 to 1 pressed.
+    pub knob: f32 = 0.0
+    pub roller: f32 = 0.0
+    pub knob_press: f32 = 0.0
+    pub roller_press: f32 = 0.0
+    /// brightness, effect, speed, hue, saturation: 0 to 1 except effect.
+    pub edge: [f32; 5] = [0.0f32; 5]
+    pub keys: [f32; 5] = [0.0f32; 5]
+    /// Brightness of the layer lights, and the layer they show, 0 to 3.
+    pub leds: f32 = 0.4
+    pub layer: f32 = 0.0
+    /// Seconds, for moving light effects.
+    pub time: f32 = 0.0
+    pub cable: f32 = 1.0
+    /// Slot under the pointer and the one being edited, or -1.
+    pub hover: f32 = -1.0
+    pub selected: f32 = -1.0
+    /// 1 when the pad and the bag lie on one desk, the bag's picture right under the pad's.
+    pub shared: f32 = 0.0
+    /// Per cap in the bag: 0 there, 1 taken out, -1 held up.
+    pub taken: [f32; 45] = [0.0f32; 45]
+}

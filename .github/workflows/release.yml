@@ -1,0 +1,93 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  # Builds the app as a trial, and publishes nothing.
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+
+jobs:
+  build:
+    name: Keytray for macOS
+    if: github.repository == 'Maadlou/keytray'
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      KEYTRAY_PAD: "off"
+    steps:
+      # The app's build number is the number of commits.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+
+      - name: Match the tag to main, the version and the changelog
+        if: github.ref_type == 'tag'
+        run: |
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main
+          version="${GITHUB_REF_NAME#v}"
+          grep -qxF "    version: \"$version\"" package.blood
+          grep -qxF "## $version" CHANGELOG.md
+
+      - uses: ./.github/actions/setup-blood
+
+      - name: Check
+        run: |
+          blood check
+          blood test
+          scripts/test-native.sh
+          scripts/test-mcp.sh
+
+      - name: Build the app
+        env:
+          KEYTRAY_SIGN: "-"
+        run: scripts/bundle.sh
+
+      - name: Package
+        run: scripts/package.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keytray-macos-arm64
+          path: build/release/*
+          if-no-files-found: error
+          retention-days: 14
+
+  publish:
+    name: Publish the release
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: keytray-macos-arm64
+          path: release
+
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          (cd release && sha256sum --check SHA256SUMS.txt)
+          # The notes are this version's section of the changelog.
+          awk -v heading="## ${GITHUB_REF_NAME#v}" '/^## / { take = ($0 == heading); next } take' CHANGELOG.md > notes.md
+          if ! grep -q '[^[:space:]]' notes.md; then
+            echo "::error::CHANGELOG.md has no notes for $GITHUB_REF_NAME"
+            exit 1
+          fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "Keytray $GITHUB_REF_NAME" \
+            --notes-file notes.md release/*

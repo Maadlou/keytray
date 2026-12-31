@@ -1,0 +1,991 @@
+/// The Caps tab: keysets, looks, the swap guide and adding a keyset.
+namespace keytray
+
+@derive(Copy, Eq, Show) pub enum CapsMode { Looks, Swaps, Add }
+
+pub struct CapsUi {
+    pub mode: CapsMode = .Looks
+    /// `Keyset.id` whose caps are in the bag; 0 is the first one.
+    pub set: u32 = 0u32
+    /// Key 0 to 11 whose cap is off, waiting for another.
+    pub key: Option<u64> = .None
+    /// Cap in the bag that's held up, waiting for a key.
+    pub cap: Option<u64> = .None
+    /// New name for the look on show, while it's being typed.
+    pub naming: Option<str> = .None
+    /// Whether the list of keysets is open in a narrow window.
+    pub sets_open: bool = false
+    /// Keys swapped so far in the guide, for look `done_look`.
+    pub done: Vec<u64> = []
+    pub done_look: u32 = 0u32
+    pub form: SetForm = SetForm {}
+}
+
+/// A keyset being added or changed.
+pub struct SetForm {
+    /// `Keyset.id`, or 0 for a new one.
+    pub id: u32 = 0u32
+    pub cross: bool = false
+    pub name: str = ""
+    pub inks: Vec<InkRow> = []
+    /// The colour whose picker is open.
+    pub open: Option<u64> = .None
+    /// What's typed in the hex field.
+    pub hex: str = ""
+}
+pub struct InkRow {
+    pub color: Hsv
+    /// What's printed on it, for sets an agent added.
+    pub icon: str = ""
+    pub name: str
+    pub count: u64
+    /// The colour it had before, so looks can follow. `.None` for a new one.
+    pub was: Option<u32> = .None
+}
+
+pub enum CapsMsg {
+    /// From the 3D views, numbered as in `Msg.Picked`, `Msg.PickedCap` and `Msg.Dropped`.
+    Pad(u64)
+    Bag(u64)
+    Drop { from: u64, to: u64 }
+    /// Goes to Keys to choose what the key whose cap is off does.
+    Edit
+    /// Makes the keys do what their caps say.
+    Fit
+    /// An arrow key: columns and rows to move by.
+    Step { x: i64, y: i64 }
+    /// Return: from the lifted key to the bag, then onto the key.
+    Take
+    PutDown
+    Set(u32)
+    Sets(bool)
+    Look(u32)
+    Knob(u32)
+    Copy
+    Rename
+    Name(str)
+    Named
+    DropLook
+    Swaps
+    Next
+    Stop
+    AllDone
+    Add
+    EditSet
+    DropSet
+    Cross(bool)
+    SetName(str)
+    More { row: u64, up: bool }
+    AddInk
+    DropInk(u64)
+    Pick(u64)
+    Mix { color: Hsv, done: bool }
+    Hex(str)
+    InkName(str)
+    Save
+}
+
+pub const BAG_SIZE: u64 = 45
+
+// Which cap is which.
+
+/// Whether two caps look the same, so either will do.
+pub fn Cap.like(a: Cap, b: Cap) -> bool { a.color == b.color && a.icon == b.icon }
+
+/// "red cap", "arrow cap".
+priv fn Cap.words(c: Cap) -> str {
+    let n = if !c.icon.is_empty() && !printed_name(c.icon).is_empty() { printed_name(c.icon) } else if c.name.is_empty() { ink_name(c.color) } else { c.name.clone() }
+    if c.icon == "cap-mark" { "Figma cap" } else { "${n.lower()} cap" }
+}
+
+/// How many like `c` are in `list`.
+priv fn how_many(list: [Cap], c: Cap) -> u64 {
+    let n: u64 = 0
+    for x in list { if x.like(c) { n += 1 } }
+    n
+}
+priv fn Doc.owned(d: Doc, c: Cap) -> u64 {
+    let n: u64 = 0
+    for x in d.sets { n += how_many(x.caps, c) }
+    n
+}
+
+/// One cap the user owns: indexes into `sets` and into its caps.
+@derive(Copy, Eq, Show) pub struct Owned { pub set: u64, pub at: u64 }
+
+/// Which owned cap each of `caps` is, each used once. Its own keyset goes first. `.None` when there aren't enough.
+pub fn Doc.allot(d: Doc, caps: [Cap]) -> Vec<Option<Owned>> {
+    let used: Vec<Owned> = []
+    let out: Vec<Option<Owned>> = []
+    for c in caps {
+        let best: Option<Owned> = .None
+        for s in 0..d.sets.len() {
+            if best is .Some(_) && d.sets[s].id != c.set { continue }
+            for i in 0..d.sets[s].caps.len() {
+                let o = Owned { set: s, at: i }
+                if d.sets[s].caps[i].like(c) && !used.contains(o) { best = .Some(o); break }
+            }
+        }
+        if best is .Some(o) { used.push(o) }
+        out.push(best)
+    }
+    out
+}
+
+/// The caps of the look on show.
+pub fn State.look_caps(s: State) -> Vec<Cap> { if s.doc.looks.is_empty() { s.doc.caps_on_pad.clone() } else { s.doc.looks[s.doc.look_index()].caps.clone() } }
+priv fn State.set_ix(s: State) -> u64 {
+    for i in 0..s.doc.sets.len() { if s.doc.sets[i].id == s.caps_ui.set { return i } }
+    0
+}
+
+/// The next one: the first whose new cap isn't still on another key.
+pub fn State.swap_key(s: State) -> Option<u64> {
+    let left = s.caps_to_swap()
+    let want = s.look_caps()
+    for k in left { if s.taken_from(k, want[k]) is .None { return .Some(k) } }
+    if left.is_empty() { .None } else { .Some(left[0]) }
+}
+/// The key the cap for `key` has to come off, when no other one is left.
+pub fn State.taken_from(s: State, key: u64, c: Cap) -> Option<u64> {
+    let have = s.doc.caps_on_pad.view_of()
+    let spare = s.doc.owned(c)
+    for i in 0..have.len() { if i != key && have[i].like(c) { if spare > 0 { spare -= 1 } } }
+    if spare > 0 || s.doc.owned(c) == 0 { return .None }
+    for i in s.caps_to_swap() { if i != key && have[i].like(c) { return .Some(i) } }
+    .None
+}
+pub fn State.done_count(s: State) -> u64 { if s.caps_ui.done_look == s.doc.look { s.caps_ui.done.len() } else { 0 } }
+
+// What the 3D views show in this tab.
+
+/// The caps on the 3D pad, `KEYS` long.
+pub fn State.pad_caps(s: State) -> Vec<Cap> {
+    if s.tab == .Caps && s.caps_ui.mode == .Swaps { return s.doc.caps_on_pad.clone() }
+    if s.tab != .Caps || s.caps_ui.mode != .Add { return s.look_caps() }
+    // The rarest colour goes to the outer keys first, so two of ten look deliberate.
+    let out = s.doc.caps_on_pad.clone()
+    let ink = s.caps_ui.form.caps(0u32)
+    ink.sort_by({ a, b => std.Ord.cmp(how_many(s.caps_ui.form.caps(0u32), a), how_many(s.caps_ui.form.caps(0u32), b)) })
+    let order: [u64; 12] = [0, 11, 1, 10, 2, 9, 5, 6, 3, 8, 4, 7]
+    for i in 0..std.num.min(ink.len(), out.len()) { out[order[i]] = ink[i].clone() }
+    out
+}
+/// The caps in the bag, in slot order. At most 45.
+pub fn State.bag_caps(s: State) -> Vec<Cap> { if s.doc.sets.is_empty() { [] } else { s.doc.sets[s.set_ix()].caps.clone() } }
+/// Per slot in the bag: 0 there, 1 on the pad so its slot is empty, -1 held up. Slots after the last cap are empty.
+pub fn State.bag_taken(s: State) -> [f32; 45] {
+    let out = [1.0f32; 45]
+    for i in 0..std.num.min(s.bag_caps().len(), BAG_SIZE) { out[i] = 0.0 }
+    let set = s.set_ix()
+    let caps = s.pad_caps()
+    let up = s.lifted_key()
+    if s.caps_ui.mode == .Swaps && up is .Some(k) { caps[k] = s.look_caps()[k].clone() }
+    let at = s.doc.allot(caps)
+    for i in 0..at.len() {
+        if at[i] is .Some(o) && o.set == set && o.at < BAG_SIZE { out[o.at] = if up == .Some(i) { -1.0 } else { 1.0 } }
+    }
+    if s.caps_ui.cap is .Some(i) && i < BAG_SIZE { out[i] = -1.0 }
+    out
+}
+/// The key whose cap is lifted off the 3D pad.
+pub fn State.lifted_key(s: State) -> Option<u64> {
+    if s.tab != .Caps { return .None }
+    match s.caps_ui.mode { .Looks => s.caps_ui.key, .Swaps => s.swap_key(), .Add => .None }
+}
+/// Knob colour, 0xRRGGBB.
+pub fn State.knob_color(s: State) -> u32 { if s.doc.looks.is_empty() { BLACK } else { s.doc.looks[s.doc.look_index()].knob } }
+
+// What's worth saying about a look.
+
+/// Icon and text, worked out from what the user owns, what the keys do and what's on the pad.
+pub fn State.look_notes(s: State) -> Vec<(str, str)> {
+    let out: Vec<(str, str)> = []
+    let caps = s.look_caps()
+    let layer = s.doc.profiles[std.num.min(s.profile, s.doc.profiles.len() - 1)].layers[0].slots.view_of()
+    let icons: u64 = 0
+    let good: u64 = 0
+    let odd = ""
+    for i in 0..caps.len() {
+        if caps[i].icon.is_empty() { continue }
+        icons += 1
+        let a = layer[i]
+        if a.fits(caps[i].icon) { good += 1 } else if odd.is_empty() {
+            odd = "${slot_name(i)} shows ${printed_name(caps[i].icon)} but ${if a.kind == .None { "does nothing yet" } else { "does ${a.title()}" }}."
+        }
+    }
+    if icons > 0 && good == icons { out.push(("check", if icons == 1 { "The icon matches what its key does." } else { "All $icons icons match what their keys do." })) }
+    if good < icons { out.push(("info", "$good of $icons icons match what their keys do. $odd")) }
+
+    let idle: u64 = 0
+    for i in 0..KEYS { if layer[i].kind == .None { idle += 1 } }
+    if idle > 0 { out.push(("info", if idle == 1 { "1 key does nothing yet." } else { "$idle keys do nothing yet." })) }
+
+    let at = s.doc.allot(caps)
+    for i in 0..caps.len() {
+        let c = caps[i]
+        if how_many(caps[0..i], c) > 0 { continue }
+        let from: Vec<u64> = Vec.filled(s.doc.sets.len(), 0u64)
+        let short: u64 = 0
+        for j in i..caps.len() { if caps[j].like(c) { match at[j] { .Some(o) => from[o.set] += 1, .None => short += 1 } } }
+        let words = c.words()
+        if short > 0 {
+            let own = s.doc.owned(c)
+            out.push(("warning-circle", if own == 0 { "There’s no $words in your keysets. This look needs $short." } else { "You own $own of the $words. This look needs ${own + short}." }))
+        }
+        let parts: Vec<str> = []
+        for k in 0..from.len() {
+            if from[k] == 0 { continue }
+            let n = from[k]
+            let what = if parts.is_empty() { "$n $words${if n == 1 { "" } else { "s" }}" } else { "$n" }
+            parts.push("$what ${set_words(s.doc.sets[k])}")
+        }
+        if parts.len() > 1 { out.push(("info", "Uses ${std.text.join(parts, " and ")}.")) }
+    }
+
+    let n = s.caps_to_swap().len()
+    out.push(("hand", if n == 0 { "This is what you last said is on the pad." } else if n == 1 { "1 cap differs from what you last said is on the pad." } else { "$n caps differ from what you last said is on the pad." }))
+    out
+}
+priv fn set_words(k: Keyset) -> str { match k.id { BAG_SET => "from the bag", PAD_SET => "that came on the pad", _ => "from ${k.name}" } }
+
+/// "30 icons, 15 plain".
+priv fn Keyset.count_words(k: Keyset) -> str {
+    let icons: u64 = 0
+    for c in k.caps { if !c.icon.is_empty() { icons += 1 } }
+    let n = k.caps.len()
+    if icons == 0 { if n == 1 { "1 plain cap" } else { "$n plain caps" } } else if icons == n { "$n icons" } else { "$icons icons, ${n - icons} plain" }
+}
+/// Its colours without repeats: greys first, then from red through purple to green.
+priv fn Keyset.colors(k: Keyset) -> Vec<u32> {
+    let out: Vec<u32> = []
+    for c in k.caps { if !out.contains(c.color) { out.push(c.color) } }
+    out.sort_by_key({ c => let h = Hsv.of(c)
+        if h.s < 0.12 { 0i64 } else { 720 - (if h.h < 15.0 { h.h + 360.0 } else { h.h }).to_i64() } })
+    out
+}
+
+// Changing things.
+
+priv fn State.change_look(mut s: State, what: str, change: |mut Look| -> ()) {
+    let i = s.doc.look_index()
+    s.edit(.You, "", what) { mut d => if i < d.looks.len() { change(mut d.looks[i]) } }
+    s.stage.dirty = true
+}
+
+/// Puts cap `cap` of the keyset in the bag on `key`. A cap that's on another key swaps places with this one. A printed
+/// cap makes the key do what it says; under a plain one it keeps what it did, or gets something when it did nothing.
+pub fn State.place_cap(mut s: State, cap: u64, key: u64) {
+    let set = s.set_ix()
+    if key >= KEYS || s.doc.sets.is_empty() || cap >= s.doc.sets[set].caps.len() { return }
+    let caps = s.look_caps()
+    let at = s.doc.allot(caps)
+    let new = s.doc.sets[set].caps[cap].clone()
+    let from = at.find_index({ o => o == .Some(Owned { set, at: cap }) })
+    s.caps_ui.key = .None
+    s.caps_ui.cap = .None
+    if from == .Some(key) { s.stage.dirty = true; return }
+    let what = "Put the ${new.words()} on ${slot_name(key).lower()}"
+    let p = s.profile
+    s.edit(.You, "", what) { mut d => d.put_cap(p, key, new.clone(), from) }
+    s.stage.dirty = true
+}
+
+/// Says the cap for `key` is on the pad now.
+pub fn State.swapped(mut s: State, key: u64) {
+    if s.caps_ui.done_look != s.doc.look { s.caps_ui.done = []; s.caps_ui.done_look = s.doc.look }
+    s.caps_ui.done.push(key)
+    s.caps_swapped([key])
+    if s.caps_to_swap().is_empty() { s.caps_ui.mode = .Looks; s.caps_ui.done = [] }
+    s.show_swap()
+}
+/// Puts the keyset that holds the next cap in the bag, so it can be held up.
+pub fn State.show_swap(mut s: State) {
+    s.stage.dirty = true
+    let .Some(k) = s.swap_key() else { return }
+    let caps = s.doc.caps_on_pad.clone()
+    caps[k] = s.look_caps()[k].clone()
+    if s.doc.allot(caps)[k] is .Some(o) { s.caps_ui.set = s.doc.sets[o.set].id }
+}
+
+priv fn InkRow.cap(r: InkRow, id: u32) -> Cap { Cap { color: r.color.hex(), icon: r.icon.clone(), name: r.name.clone(), set: id } }
+/// The caps a form stands for.
+priv fn SetForm.caps(f: SetForm, id: u32) -> Vec<Cap> {
+    let out: Vec<Cap> = []
+    for r in f.inks { for _ in 0..r.count { out.push(r.cap(id)) } }
+    out
+}
+priv fn SetForm.total(f: SetForm) -> u64 { let n: u64 = 0
+    for r in f.inks { n += r.count }
+    n }
+/// The name, or one made from the colours: "Lime and bone".
+priv fn SetForm.title(f: SetForm) -> str {
+    if !f.name.trim().is_empty() { return f.name.trim().clone() }
+    let names = [if i == 0 { f.inks[i].name.clone() } else { f.inks[i].name.lower() } for i in 0..f.inks.len()]
+    match names.len() { 0 => "My keyset", 1 => names[0].clone(), 2 => "${names[0]} and ${names[1]}", _ => "${names[0]}, ${names[1]} and more" }
+}
+priv fn SetForm.ready(f: SetForm) -> bool { !f.cross && f.total() > 0 }
+
+/// Whether every key does something, and what its cap says.
+priv fn State.keys_fit(s: State) -> bool { s.doc.fitted_keys(s.profile) == s.doc.top_keys(s.profile) }
+
+/// Saves the form as a keyset. Looks that used a colour of it follow when that colour changed.
+pub fn State.save_set(mut s: State) {
+    if !s.caps_ui.form.ready() { return }
+    let f = std.mem.replace(mut s.caps_ui.form, SetForm {})
+    let id = if f.id == 0u32 { s.doc.next_id } else { f.id }
+    let new = Keyset { id, name: f.title(), caps: f.caps(id) }
+    let what = if f.id == 0u32 { "Added the keyset ${new.name}" } else { "Changed the keyset ${new.name}" }
+    s.edit(.You, "", what) { mut d =>
+        if f.id == 0u32 { d.next_id += 1u32; d.sets.push(new.clone()); return }
+        for x in mut d.sets { if x.id == id { x = new.clone() } }
+        for r in f.inks {
+            let .Some(was) = r.was else { continue }
+            let c = r.cap(id)
+            for l in mut d.looks { for x in mut l.caps { if x.set == id && x.color == was && x.icon == r.icon { x = c.clone() } } }
+            for x in mut d.caps_on_pad { if x.set == id && x.color == was && x.icon == r.icon { x = c.clone() } }
+        }
+    }
+    s.caps_ui.set = id
+    s.caps_ui.mode = .Looks
+    s.reach_look()
+    s.stage.dirty = true
+}
+
+pub fn on_caps(mut s: State, move m: CapsMsg, mut c: ui.Cmds<Msg>) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    let looks = s.caps_ui.mode == .Looks
+    match move m {
+        .Pad(k) => {
+            if !looks || k >= KEYS { return }
+            if s.caps_ui.cap is .Some(i) { s.place_cap(i, k) } else { s.caps_ui.key = if s.caps_ui.key == .Some(k) { .None } else { .Some(k) } }
+        }
+        .Bag(i) => {
+            if !looks || i >= s.bag_caps().len() { return }
+            if s.caps_ui.key is .Some(k) { s.place_cap(i, k) } else { s.caps_ui.cap = if s.caps_ui.cap == .Some(i) { .None } else { .Some(i) } }
+        }
+        .Drop { from, to } => { if looks && from >= 100 && to < KEYS { s.place_cap(from - 100, to) } else if looks && from < KEYS && to < KEYS && from != to {
+            let p = s.profile
+            s.edit(.You, "", "Swapped the caps on ${slot_name(from).lower()} and ${slot_name(to).lower()}") { mut d => d.put_cap(p, to, Cap {}, .Some(from)) }
+            s.caps_ui.key = .None
+        } }
+        .Edit => {
+            let .Some(k) = s.caps_ui.key else { return }
+            s.caps_ui.key = .None
+            s.caps_ui.cap = .None
+            s.layer = 0
+            s.slot = k
+            c.send(.Go(.Keys))
+        }
+        .Fit => s.fit_keys()
+        .Step { x, y } => {
+            if s.caps_ui.cap is .Some(i) { s.caps_ui.cap = .Some(step_in(i, 9, s.bag_caps().len(), x, y)) } else { s.caps_ui.key = .Some(step_key(s.caps_ui.key, x, y)) }
+        }
+        .Take => {
+            if s.caps_ui.key is .Some(k) { if s.caps_ui.cap is .Some(i) { s.place_cap(i, k) } else if !s.bag_caps().is_empty() { s.caps_ui.cap = .Some(0) } }
+        }
+        .PutDown => { if s.caps_ui.naming is .Some(_) { s.caps_ui.naming = .None } else if s.caps_ui.cap is .Some(_) { s.caps_ui.cap = .None } else { s.caps_ui.key = .None } }
+        .Set(id) => { s.caps_ui.set = id; s.caps_ui.cap = .None; s.caps_ui.sets_open = false }
+        .Sets(on) => { s.caps_ui.sets_open = on; s.reach_look() }
+        .Look(id) => {
+            s.caps_ui.naming = .None
+            s.caps_ui.key = .None
+            s.caps_ui.cap = .None
+            if id == s.doc.look { return }
+            let name = ""
+            for l in s.doc.looks { if l.id == id { name = l.name.clone() } }
+            let p = s.profile
+            s.edit(.You, "", "Changed the look to $name") { mut d => d.show_look(p, id) }
+        }
+        .Knob(color) => s.change_look("Changed the knob colour") { mut l => l.knob = color }
+        .Copy => {
+            let name = "${s.doc.looks[s.doc.look_index()].name} copy"
+            s.save_look(name)
+            s.caps_ui.naming = .Some(name)
+            c.focus(name_field(s))
+            let right = ui.key("root").child("page").child("caps").child("right")
+            if s.room() == .Slim { s.reach.push((right, right.child("n"))) } else { s.reach_look() }
+        }
+        .Rename => { s.caps_ui.naming = .Some(s.doc.looks[s.doc.look_index()].name.clone()); c.focus(name_field(s)) }
+        .Name(t) => s.caps_ui.naming = .Some(move t)
+        .Named => {
+            let .Some(t) = std.mem.replace(mut s.caps_ui.naming, .None) else { return }
+            let name = t.trim()
+            if !name.is_empty() { s.rename_look(s.doc.look, name) }
+        }
+        .DropLook => s.delete_look(s.doc.look)
+        .Swaps => { s.caps_ui.mode = .Swaps; s.caps_ui.key = .None; s.caps_ui.cap = .None; s.show_swap() }
+        .Next => { if s.swap_key() is .Some(k) { s.swapped(k) } else { s.caps_ui.mode = .Looks } }
+        .Stop => s.caps_ui.mode = .Looks
+        .AllDone => {
+            s.caps_swapped(s.caps_to_swap())
+            s.caps_ui.done = []
+            s.caps_ui.mode = .Looks
+        }
+        .Add => { s.caps_ui.mode = .Add; s.caps_ui.key = .None; s.caps_ui.cap = .None; s.caps_ui.form = SetForm { inks: [InkRow { color: Hsv.of(0xEFE9DCu32), name: ink_name(0xEFE9DCu32), count: KEYS }] } }
+        .EditSet => {
+            let k = s.doc.sets[s.set_ix()].clone()
+            let f = SetForm { id: k.id, name: k.name.clone() }
+            for x in k.caps {
+                let at = f.inks.find_index({ r => r.was == .Some(x.color) && r.icon == x.icon })
+                if at is .Some(i) { f.inks[i].count += 1 } else { f.inks.push(InkRow { color: Hsv.of(x.color), icon: x.icon.clone(), name: if x.name.is_empty() { ink_name(x.color) } else { x.name.clone() }, count: 1, was: .Some(x.color) }) }
+            }
+            s.caps_ui.form = move f
+            s.caps_ui.mode = .Add
+        }
+        .DropSet => {
+            let i = s.set_ix()
+            let id = s.doc.sets[i].id
+            if id < 100u32 { return }
+            s.delete_set(id)
+            s.caps_ui.set = 0u32
+        }
+        .Cross(on) => s.caps_ui.form.cross = on
+        .SetName(t) => s.caps_ui.form.name = move t
+        .More { row, up } => {
+            let total = s.caps_ui.form.total()
+            if up && total < BAG_SIZE { s.caps_ui.form.inks[row].count += 1 }
+            if !up && s.caps_ui.form.inks[row].count > 1 { s.caps_ui.form.inks[row].count -= 1 }
+        }
+        .AddInk => {
+            let tries: [u32; 6] = [0xC6F135u32, 0xF07A2Bu32, 0x29B8DCu32, 0xE05773u32, 0x844AC6u32, 0x292928u32]
+            let new = tries[s.caps_ui.form.inks.len() % 6]
+            s.caps_ui.form.inks.push(InkRow { color: Hsv.of(new), name: ink_name(new), count: 1 })
+            s.caps_ui.form.open = .Some(s.caps_ui.form.inks.len() - 1)
+            s.caps_ui.form.hex = hex_text(new)
+            s.reach_ink()
+        }
+        .DropInk(i) => { let _ = s.caps_ui.form.inks.remove(i) catch { _ => return }; s.caps_ui.form.open = .None }
+        .Pick(i) => {
+            s.caps_ui.form.open = if s.caps_ui.form.open == .Some(i) { .None } else { .Some(i) }
+            s.caps_ui.form.hex = hex_text(s.caps_ui.form.inks[i].color.hex())
+            s.reach_ink()
+        }
+        .Mix { color, done: _ } => { s.caps_ui.form.hex = hex_text(color.hex()); s.recolor(color) }
+        .Hex(t) => { if hex_parse(t) is .Some(x) { s.recolor(Hsv.of(x)) }
+            s.caps_ui.form.hex = move t }
+        .InkName(t) => { if s.caps_ui.form.open is .Some(i) { s.caps_ui.form.inks[i].name = move t } }
+        .Save => s.save_set()
+    }
+    s.stage.dirty = true
+}
+
+/// Scrolls the form to the open colour.
+priv fn State.reach_ink(mut s: State) {
+    let .Some(i) = s.caps_ui.form.open else { return }
+    let form = ui.key("root").child("page").child("caps").child("left").child("form")
+    s.reach.push((form, form.child("inks").child("list").child("edit").index(i)))
+}
+
+/// Gives the open colour a new value, and a new name unless the user typed one.
+priv fn State.recolor(mut s: State, color: Hsv) {
+    let .Some(i) = s.caps_ui.form.open else { return }
+    let r = s.caps_ui.form.inks[i]
+    if r.name == ink_name(r.color.hex()) { s.caps_ui.form.inks[i].name = ink_name(color.hex()) }
+    s.caps_ui.form.inks[i].color = color
+}
+
+/// Moves by an arrow key in a list laid out `cols` across.
+priv fn step_in(i: u64, cols: i64, n: u64, x: i64, y: i64) -> u64 {
+    let to = i.to_i64() + x + y * cols
+    if to < 0 || to >= n.to_i64() { i } else { to.to_u64() }
+}
+/// The key next to `from` on the pad.
+priv fn step_key(from: Option<u64>, x: i64, y: i64) -> u64 {
+    let .Some(k) = from else { return 0 }
+    let spot: u64 = if k < 2 { k + 1 } else if k < 10 { k + 2 } else { k + 3 }
+    let col = (spot % 4).to_i64() + x
+    let row = (spot / 4).to_i64() + y
+    if col < 0 || col > 3 || row < 0 || row > 3 { return k }
+    let to = spot_slot((row * 4 + col).to_u64())
+    if to < KEYS { to } else { k }
+}
+
+/// The right side of the title bar in this tab.
+pub fn bar_caps(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let slim = s.room() == .Slim
+    match s.caps_ui.mode {
+        .Looks => {
+            button(mut v, "u", "Undo", Btn { h: 32.0, off: !s.can_undo() }, p, .Undo)
+            if !s.caps_to_swap().is_empty() { button(mut v, "s", if slim { "Show the swaps" } else { "Show me the swaps" }, Btn { h: 32.0, kind: .Main }, p, .Caps(.Swaps)) }
+        }
+        .Swaps => {
+            button(mut v, "x", "Stop", Btn { h: 32.0 }, p, .Caps(.Stop))
+            button(mut v, "n", if s.caps_to_swap().len() > 1 { "Next cap" } else { "Done" }, Btn { h: 32.0, kind: .Main }, p, .Caps(.Next))
+        }
+        .Add => {
+            let f = s.caps_ui.form
+            let n = f.total()
+            button(mut v, "x", "Cancel", Btn { h: 32.0 }, p, .Caps(.Stop))
+            button(mut v, "a", if f.id != 0u32 { "Save keyset" } else if n == 1 { "Add 1 cap" } else { "Add $n caps" }, Btn { h: 32.0, kind: .Main, off: !f.ready() }, p, .Caps(.Save))
+        }
+    }
+}
+
+pub fn draw_caps(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let h = s.body_h()
+    let room = s.room()
+    let mode = s.caps_ui.mode
+    if mode == .Looks {
+        v.key(.Left, ui.Mods {}, .Caps(.Step { x: -1, y: 0 }))
+        v.key(.Right, ui.Mods {}, .Caps(.Step { x: 1, y: 0 }))
+        v.key(.Up, ui.Mods {}, .Caps(.Step { x: 0, y: -1 }))
+        v.key(.Down, ui.Mods {}, .Caps(.Step { x: 0, y: 1 }))
+        v.key(.Escape, ui.Mods {}, .Caps(.PutDown))
+        if s.caps_ui.key is .Some(_) { v.key(.Enter, ui.Mods {}, .Caps(.Take)) }
+    } else { v.key(.Escape, ui.Mods {}, .Caps(.Stop)) }
+
+    if room == .Slim { draw_slim(s, mut v, p); return }
+    let wide = room == .Wide
+    let right: f32 = if wide { 352.0 } else { 300.0 }
+    let left: f32 = match mode { .Looks => if wide { 216.0 } else { 180.0 }, .Swaps => 0.0, .Add => if wide { 520.0 } else { 440.0 } }
+    let side = v.style(ui.Style { bg: .Some(p.surface) })
+    v.row("caps", ui.Box { w: .Fill, h: .Fixed { pt: h } }) { mut v =>
+        match mode {
+            .Looks => v.col("left", ui.Box { w: .Fixed { pt: left }, h: .Fill, style: side }) { mut v => draw_sets(s, mut v, p) }
+            .Swaps => {}
+            .Add => v.col("left", ui.Box { w: .Fixed { pt: left }, h: .Fill, style: side }) { mut v => draw_form(s, mut v, p, left - 80.0) }
+        }
+        let w = s.w - left - (if mode == .Add { 0.0 } else { right })
+        if mode == .Add { draw_stage(s, mut v, w, h); return }
+        let bag = (h * 0.365).to_i64().to_f32()
+        v.col("stage", ui.Box { w: .Fixed { pt: w }, h: .Fill }) { mut v => draw_pad(s, mut v, p, w, h - bag); draw_bag(s, mut v, w, bag) }
+        v.col("right", ui.Box { w: .Fixed { pt: right }, h: .Fill, gap: 16.0, style: side, pad: ui.Insets.all(20.0) }) { mut v =>
+            if mode == .Swaps { draw_swap(s, mut v, p) } else { draw_looks(s, mut v, p, right - 40.0) }
+        }
+    }
+}
+
+/// What a key does on the first layer, the one the printed caps are about.
+pub fn State.cap_action(s: State, k: u64) -> Action { s.doc.profiles[std.num.min(s.profile, s.doc.profiles.len() - 1)].layers[0].slots[k].clone() }
+priv fn State.key_does(s: State, k: u64) -> str { let a = s.cap_action(k)
+    if a.kind == .None { "This key does nothing yet" } else { "This key does ${a.title()}" } }
+
+/// The 3D pad with a word about what to do on top.
+priv fn draw_pad(s: State, mut v: ui.View<Msg>, p: Pal, w: f32, h: f32) {
+    v.stack("pad", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h } }) { mut v =>
+        draw_stage(s, mut v, w, h)
+        if s.caps_ui.mode != .Looks { return }
+        let hint = match (s.caps_ui.key, s.caps_ui.cap) {
+            (.None, .None) => "Click a cap to take it off, or drag one up from the bag."
+            (.None, .Some(i)) => if i < s.bag_caps().len() && s.bag_caps()[i].icon.is_empty() { "A plain cap shows what its key does. Click the key it goes on." } else { "Now click the key it goes on. It will do what the icon says." }
+            (.Some(_), .None) => "Now click a cap in the bag."
+            (.Some(_), .Some(_)) => "Press Return to put it on."
+        }
+        v.row("hint", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: 20.0, top: 14.0 } }) { mut v =>
+            say(mut v, "t", hint, Ink { size: 12.0, color: p.muted })
+            v.describe_live_polite()
+        }
+        let .Some(k) = s.caps_ui.key else { return }
+        let a = s.cap_action(k)
+        // Beside the cap when there's room, else under the hint.
+        let (x, y) = if w < 700.0 { (-54.0f32, 116.0f32) } else { s.stage.spot(k) ?? (w * 0.62, 150.0) }
+        v.row("does", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.f32.clamp(x + 70.0, 16.0, std.f32.max(w - 300.0, 16.0)), top: std.f32.max(y - 76.0, 40.0) } }) { mut v =>
+            v.row("b", ui.Box { w: .Hug, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 10.0, pad: ui.Insets { left: 12.0, right: 5.0 } }) }) { mut v =>
+                if a.kind != .None { action_icon(mut v, "i", a, 18.0, p.ink) }
+                say(mut v, "t", s.key_does(k), Ink { face: FACE_BOLD, color: p.ink })
+                button(mut v, "e", if a.kind == .None { "Choose" } else { "Change" }, Btn { h: 26.0 }, p, .Caps(.Edit))
+            }
+        }
+    }
+}
+
+/// Text you can click, with an icon before it.
+pub fn text_button(mut v: ui.View<Msg>, key: str, glyph: str, size: f32, label: str, p: Pal, move msg: Msg) {
+    v.row(key, ui.Box { w: .Hug, h: .Fixed { pt: 28.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { hover_opacity: .Some(0.65) }) }) { mut v =>
+        icon(mut v, "i", glyph, size, p.ink)
+        say(mut v, "t", label, Ink { face: FACE_BOLD, color: p.ink })
+    }
+    v.on_click(move msg)
+}
+
+/// A line with an icon in front, for what's worth knowing.
+pub fn note_line(mut v: ui.View<Msg>, i: u64, glyph: str, size: f32, text: str, k: Ink, p: Pal) {
+    v.row_at("note", i, ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+        icon(mut v, "i", glyph, size, p.muted)
+        para(mut v, "t", text, k)
+    }
+}
+
+priv fn draw_sets(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.scroll("sets", ui.Box { w: .Fill, h: .Fill, gap: 4.0, style: v.style(ui.Style { pad: ui.Insets { left: 12.0, top: 20.0, right: 12.0, bottom: 12.0 } }) }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, pad: ui.Insets { left: 8.0 } }) { mut v => say(mut v, "t", "Your keysets", Ink { size: 15.0, face: FACE_BOLD, color: p.ink }) }
+        set_list(s, mut v, p)
+    }
+    v.row("foot", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 20.0, top: 8.0, right: 20.0, bottom: 16.0 } }) { mut v =>
+        note_line(mut v, 0, "eye", 20.0, "A cap with an icon makes its key do that. A plain cap shows what its key does.", Ink { size: 12.0, color: p.muted }, p)
+    }
+}
+
+priv fn set_list(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let on = s.set_ix()
+    for i in 0..s.doc.sets.len() {
+        let k = s.doc.sets[i]
+        v.col_at("set", i, ui.Box { w: .Fill, h: .Hug, gap: 8.0, style: v.style(ui.Style { bg: .Some(if i == on { p.raised } else { p.clear }), hover_bg: .Some(if i == on { p.raised } else { p.ink.with_alpha(0.04) }), border: .Some(if i == on { p.ink } else { p.clear }), border_w: 1.5, radius: 10.0, pad: ui.Insets.all(12.0) }) }) { mut v =>
+            v.row("n", ui.Box { w: .Fill, h: .Fixed { pt: 20.0 }, align: .Center }) { mut v =>
+                para(mut v, "t", k.name, Ink { size: 14.0, face: FACE_BOLD, color: p.ink })
+                if i == on && k.id >= 100u32 {
+                    icon_button(mut v, "e", "pencil-simple", 24.0, 15.0, p, .Caps(.EditSet))
+                    v.describe_click_label("Change this keyset")
+                    icon_button(mut v, "d", "trash", 24.0, 15.0, p, .Caps(.DropSet))
+                    v.describe_click_label("Delete this keyset")
+                }
+            }
+            v.row("c", ui.Box { w: .Fill, h: .Hug, gap: 3.0, align: .Center }) { mut v =>
+                let inks = k.colors()
+                for j in 0..std.num.min(inks.len(), 8u64) { v.rect("$j", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: v.style(ui.Style { bg: .Some(rgb(inks[j])), radius: 4.0, border: .Some(p.ink.with_alpha(0.12)), border_w: 1.0 }) }) }
+            }
+            say(mut v, "d", k.count_words(), Ink { size: 12.0, color: p.muted })
+        }
+        v.on_click(.Caps(.Set(k.id)))
+    }
+    v.row("add", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(12.0, 7.0) }) { mut v => text_button(mut v, "b", "plus", 16.0, "Add a keyset", p, .Caps(.Add)) }
+}
+
+/// A look as the drawing from the box lid.
+priv fn look_spots(l: Look) -> [Spot; 16] {
+    let out = [Spot {}; 16]
+    for i in 0..16u64 {
+        let k = spot_slot(i)
+        out[i] = Spot { fill: if k < l.caps.len() { .Some(rgb(l.caps[k].color)) } else if k == KNOB_PRESS { .Some(rgb(l.knob)) } else if k == ROLLER_PRESS { .Some(rgb(BLACK)) } else { .None } }
+    }
+    out
+}
+
+/// The drawing with what every key does in the look on it: what's printed on its cap, or its action under a plain one.
+priv fn look_pic(s: State, mut v: ui.View<Msg>, l: Look, size: f32, p: Pal) {
+    let u = size / 108.0
+    let keys = s.doc.look_keys(std.num.min(s.profile, s.doc.profiles.len() - 1), l.id)
+    v.stack("p", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } }) { mut v =>
+        lid(mut v, "lid", size, p.ink, look_spots(l))
+        for i in 0..16u64 {
+            let k = spot_slot(i)
+            if k >= KEYS || l.caps[k].icon.is_empty() && keys[k].kind == .None { continue }
+            let ink = cap_ink(l.caps[k].color)
+            v.row_at("g", i, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: (21.5 + (i % 4u64).to_f32() * 18.0) * u, top: (21.5 + (i / 4u64).to_f32() * 18.0) * u } }) { mut v =>
+                if l.caps[k].icon.is_empty() { action_icon(mut v, "i", keys[k], 11.0 * u, ink) } else { icon(mut v, "i", l.caps[k].icon, 11.0 * u, ink) }
+            }
+        }
+    }
+}
+/// What shows up on a cap of this colour.
+pub fn cap_ink(color: u32) -> ui.Color { rgb(if ui.tokens.relative_luminance(color) > 0.3 { 0x17171Au32 } else { 0xFFFFFFu32 }) }
+
+/// Every look, `cols` across in `w` points.
+priv fn look_grid(s: State, mut v: ui.View<Msg>, p: Pal, w: f32, cols: u64) {
+    let gap: f32 = if cols > 2 { 8.0 } else { 12.0 }
+    let side = (w - gap * (cols - 1).to_f32()) / cols.to_f32()
+    let small = cols > 2
+    let n = s.doc.looks.len()
+    for r in 0..(n + cols - 1) / cols {
+        v.row_at("looks", r, ui.Box { w: .Fill, h: .Hug, gap }) { mut v =>
+            for i in r * cols..std.num.min((r + 1) * cols, n) {
+                let l = s.doc.looks[i]
+                let on = l.id == s.doc.look
+                v.col_ix(i, ui.Box { w: .Fixed { pt: side }, h: .Hug, gap: if small { 6.0 } else { 8.0 } }) { mut v =>
+                    v.row("pic", ui.Box { w: .Fill, h: .Fixed { pt: side }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.ground }), hover_bg: .Some(p.raised), border: .Some(if on { p.ink } else { p.clear }), border_w: 1.5, radius: 10.0 }) }) { mut v =>
+                        look_pic(s, mut v, l, side * 0.8133, p)
+                    }
+                    v.on_click(.Caps(.Look(l.id)))
+                    v.describe_label("The look ${l.name}")
+                    v.describe_radio(on)
+                    if on && !small { look_name(s, mut v, p) } else {
+                        v.row("n", ui.Box { w: .Fill, h: .Fixed { pt: 20.0 }, align: .Center }) { mut v => para(mut v, "t", l.name, Ink { size: if small { 12.0 } else { 13.0 }, face: if on { FACE_BOLD } else { FACE_TEXT }, color: p.ink }) }
+                    }
+                }
+            }
+        }
+    }
+}
+/// The name of the look on show, with what renames and deletes it.
+priv fn look_name(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.row("n", ui.Box { w: .Fill, h: .Fixed { pt: 20.0 }, align: .Center }) { mut v =>
+        if s.caps_ui.naming is .Some(t) { name_box(mut v, t, p); return }
+        para(mut v, "t", s.doc.looks[s.doc.look_index()].name, Ink { face: FACE_BOLD, color: p.ink })
+        icon_button(mut v, "e", "pencil-simple", 22.0, 14.0, p, .Caps(.Rename))
+        v.describe_click_label("Rename this look")
+        if s.doc.looks.len() > 1 {
+            icon_button(mut v, "d", "trash", 22.0, 14.0, p, .Caps(.DropLook))
+            v.describe_click_label("Delete this look")
+        }
+    }
+}
+priv fn name_box(mut v: ui.View<Msg>, t: str, p: Pal) {
+    v.field("name", "Name", t, ui.FieldSpec { h: .Fixed { pt: 20.0 }, style: v.style(ui.Style { color: .Some(p.ink), bg: .Some(p.raised), border: .Some(p.ink), border_w: 1.0, radius: 4.0, font: ui.Font.sized(13.0, FACE_TEXT) }) }) { move x => .Caps(.Name(move x)) }
+    v.on_key(.Enter, ui.Mods {}, .Caps(.Named))
+    icon_button(mut v, "ok", "check", 22.0, 14.0, p, .Caps(.Named))
+    v.describe_click_label("Keep this name")
+}
+/// Where `name_box` is, so typing can start at once.
+pub fn name_field(s: State) -> ui.Id {
+    let right = ui.key("root").child("page").child("caps").child("right")
+    if s.room() == .Slim { return right.child("n").child("name") }
+    let i = s.doc.look_index()
+    right.child("list").child("looks").index(i / 2).index(i).child("n").child("name")
+}
+/// Scrolls the lists to the look on show and the keyset in the bag.
+pub fn State.reach_look(mut s: State) {
+    let page = ui.key("root").child("page").child("caps")
+    let slim = s.room() == .Slim
+    let i = s.doc.look_index()
+    let looks = if slim { page.child("right") } else { page.child("right").child("list") }
+    s.reach.push((looks, looks.child("looks").index(i / (if slim { 4 } else { 2 })).index(i)))
+    let sets = if slim { page.child("sets") } else { page.child("left").child("sets") }
+    if !slim || s.caps_ui.sets_open { s.reach.push((sets, sets.child("set").index(s.set_ix()))) }
+}
+
+priv fn draw_looks(s: State, mut v: ui.View<Msg>, p: Pal, w: f32) {
+    v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, align: .Center }) { mut v =>
+        para(mut v, "t", "Looks", Ink { size: 22.0, face: FACE_BOLD, color: p.ink })
+        text_button(mut v, "new", "plus", 14.0, "Save as new", p, .Caps(.Copy))
+    }
+    // In a low window the notes scroll with the rest, so the looks keep their room.
+    let low = s.body_h() < (if s.keys_fit() { 740.0 } else { 900.0 })
+    v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 14.0 }) { mut v =>
+        look_grid(s, mut v, p, w, 2)
+        rule(mut v, "r", p)
+        draw_knob(s, mut v, p)
+        if low { rule(mut v, "r2", p); draw_notes(s, mut v, p) }
+    }
+    if !low { rule(mut v, "r2", p); draw_notes(s, mut v, p) }
+}
+
+priv fn draw_knob(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let names = ["Black", "White", "Clear", "Orange", "Atomic purple"]
+    let inks: [u32; 5] = [BLACK, 0xF4F4F6u32, 0xDDE6ECu32, 0xF07A2Bu32, 0x7E5BC2u32]
+    v.row("knob", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, gap: 6.0, align: .Center }) { mut v =>
+        para(mut v, "t", "Knob", Ink { color: p.ink })
+        for i in 0..5u64 {
+            ink_dot(mut v, i, 28.0, rgb(inks[i]), s.knob_color() == inks[i], p, .Caps(.Knob(inks[i])))
+            v.describe_label(names[i])
+        }
+    }
+}
+
+/// A round colour to pick, with a ring when it's the one.
+pub fn ink_dot(mut v: ui.View<Msg>, i: u64, size: f32, fill: ui.Color, on: bool, p: Pal, move msg: Msg) {
+    v.row_at("ink", i, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, align: .Center, justify: .Center, style: v.style(ui.Style { corners: .Circle, bg: .Some(p.clear), hover_bg: .Some(p.ink.with_alpha(0.1)), border: .Some(if on { p.ink } else { p.clear }), border_w: if size > 30.0 { 2.0 } else { 1.5 } }) }) { mut v =>
+        dot(mut v, "c", (size * 0.7).to_i64().to_f32(), fill, p.line)
+    }
+    v.on_click(move msg)
+    v.describe_radio(on)
+}
+
+priv fn draw_notes(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let notes = s.look_notes()
+    v.col("notes", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        for i in 0..notes.len() { note_line(mut v, i, notes[i].0, 18.0, notes[i].1, Ink { color: p.ink }, p) }
+        if !s.keys_fit() { button(mut v, "fit", "Set up these keys", Btn { wide: true }, p, .Caps(.Fit)) }
+        if !s.caps_to_swap().is_empty() { button(mut v, "all", "I’ve already swapped them", Btn { wide: true }, p, .Caps(.AllDone)) }
+    }
+}
+
+/// A cap seen from above.
+priv fn cap_pic(mut v: ui.View<Msg>, c: Cap, size: f32) {
+    let ink = rgb(if c.color == BLACK { 0xE6E6EAu32 } else { 0xFFFFFFu32 })
+    v.stack("cap", ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: v.style(ui.Style { bg: .Some(rgb(c.color)), radius: size * 0.25 }) }) { mut v =>
+        v.row("d", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => v.rect("c", ui.Box { w: .Fixed { pt: size * 0.75 }, h: .Fixed { pt: size * 0.75 }, style: v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(rgb(c.color), rgb(0xFFFFFFu32), 0.08)), corners: .Circle }) }) }
+        if !c.icon.is_empty() { v.row("i", ui.Box { w: .Fill, h: .Fill, align: .Center, justify: .Center }) { mut v => icon(mut v, "g", c.icon, size * 0.56, ink) } }
+    }
+}
+
+priv fn swap_line(mut v: ui.View<Msg>, i: u64, c: Cap, title: str, text: str, p: Pal) {
+    v.row_at("big", i, ui.Box { w: .Fill, h: .Hug, gap: 16.0, align: .Center }) { mut v =>
+        cap_pic(mut v, c, 72.0)
+        v.col("t", ui.Box { w: .Fill, h: .Hug, gap: 3.0 }) { mut v =>
+            para(mut v, "a", title, Ink { size: 16.0, face: FACE_BOLD, color: p.ink })
+            para(mut v, "b", text, Ink { color: p.muted })
+        }
+    }
+}
+/// Which way up a printed cap goes.
+priv fn way_up(c: Cap) -> str {
+    match c.icon {
+        "" => "Either way round is fine."
+        "cap-arrow" => "The arrow should point up and right."
+        "cap-move" => "The arrow should point up and left."
+        "cap-line" => "The line should go up to the right."
+        "cap-play" => "It should point right."
+        "cap-rect" | "cap-ellipse" | "cap-component" => "Either way round is fine."
+        _ => "Check the icon is the right way up."
+    }
+}
+
+priv fn draw_swap(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let .Some(k) = s.swap_key() else { return }
+    let old = s.doc.caps_on_pad[k]
+    let new = s.look_caps()[k].clone()
+    let done = s.done_count()
+    let left = s.caps_to_swap().len()
+    v.col("head", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+        para(mut v, "a", "Swap ${done + 1} of ${done + left}", Ink { size: 22.0, face: FACE_BOLD, color: p.ink })
+        v.describe_live_polite()
+        say(mut v, "b", slot_name(k), Ink { color: p.muted })
+    }
+    v.col("steps", ui.Box { w: .Fill, h: .Hug, gap: 24.0, pad: ui.Insets { top: 8.0, bottom: 8.0 } }) { mut v =>
+        let bare = how_many(s.doc.caps_on_pad, old) > s.doc.owned(old) && s.doc.owned(old) > 0
+        if bare { swap_line(mut v, 0, old, "This key is already bare", "You moved its cap earlier.", p) } else { swap_line(mut v, 0, old, "Pull the ${old.words()} straight up", "Hold it by two opposite sides.", p) }
+        let place = if s.taken_from(k, new) is .Some(j) { "Take it from ${slot_name(j).lower()}. " } else if s.doc.owned(new) == 0 { "It isn’t in your keysets. " } else if s.doc.sets[s.set_ix()].id == PAD_SET { "It came on the pad, and it’s held up below. " } else { "It’s lifted out in the bag below. " }
+        swap_line(mut v, 1, new, "Press the ${new.words()} on", "$place${way_up(new)}", p)
+    }
+    rule(mut v, "r", p)
+    v.row("where", ui.Box { w: .Fill, h: .Hug, gap: 16.0, align: .Center, pad: ui.Insets { top: 8.0 } }) { mut v =>
+        let spots = [Spot {}; 16]
+        let doing = s.caps_to_swap()
+        for i in 0..16u64 {
+            let n = spot_slot(i)
+            if n == k { spots[i] = Spot { fill: .Some(p.action) } } else if n < KEYS && done > 0 && s.caps_ui.done.contains(n) && !doing.contains(n) { spots[i] = Spot { fill: .Some(p.ink) } }
+        }
+        lid(mut v, "lid", 112.0, p.ink, spots)
+        para(mut v, "t", "$done done, $left to go. You can stop and come back.", Ink { color: p.muted })
+    }
+    spring_gap(mut v, "space")
+    button(mut v, "all", "I’ve already swapped them all", Btn { wide: true }, p, .Caps(.AllDone))
+}
+
+/// The underside of a cap: two legs, or a cross.
+priv fn stem(mut v: ui.View<Msg>, i: u64, on: bool, p: Pal) {
+    let choc = i == 0
+    v.col_at("stem", i, ui.Box { w: .Fill, h: .Hug, gap: 14.0, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.ink.with_alpha(0.04) }), border: .Some(if on { p.ink } else { p.line }), border_w: if on { 1.5 } else { 1.0 }, radius: 10.0, pad: ui.Insets.all(16.0) }) }) { mut v =>
+        v.stack("pic", ui.Box { w: .Fixed { pt: 88.0 }, h: .Fixed { pt: 88.0 } }) { mut v =>
+            pic_box(mut v, "a", 1.0, 1.0, 86.0, 86.0, 18.0, false, p)
+            pic_box(mut v, "b", 10.0, 10.0, 68.0, 68.0, 12.0, false, p)
+            if choc {
+                pic_box(mut v, "l", 31.0, 34.0, 7.0, 20.0, 1.5, true, p)
+                pic_box(mut v, "r", 50.0, 34.0, 7.0, 20.0, 1.5, true, p)
+            } else {
+                pic_box(mut v, "o", 28.0, 28.0, 32.0, 32.0, 16.0, false, p)
+                pic_box(mut v, "v", 41.5, 34.0, 5.0, 20.0, 0.0, true, p)
+                pic_box(mut v, "h", 34.0, 41.5, 20.0, 5.0, 0.0, true, p)
+            }
+        }
+        v.col("t", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            say(mut v, "a", if choc { "Two small legs" } else { "A cross" }, Ink { size: 14.0, face: FACE_BOLD, color: p.ink })
+            para(mut v, "b", if choc { "Choc. Fits your pad." } else { "MX. Won’t fit this pad." }, Ink { color: if choc { p.muted } else { p.bad } })
+        }
+    }
+    v.on_click(.Caps(.Cross(!choc)))
+    v.describe_radio(on)
+}
+priv fn pic_box(mut v: ui.View<Msg>, key: str, x: f32, y: f32, w: f32, h: f32, r: f32, solid: bool, p: Pal) {
+    v.row(key, ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v =>
+        v.rect("b", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { bg: if solid { .Some(p.ink) } else { .None }, border: .Some(p.ink), border_w: if solid { 0.0 } else { 1.5 }, radius: r }) })
+    }
+}
+
+priv fn photo_note(mut v: ui.View<Msg>, p: Pal) {
+    note_line(mut v, 0, "camera", 20.0, "Connected to an agent? Send it a photo of your caps and ask it to add them.", Ink { color: p.muted }, p)
+}
+
+priv fn draw_form(s: State, mut v: ui.View<Msg>, p: Pal, w: f32) {
+    let f = s.caps_ui.form
+    let head = Ink { size: 14.0, face: FACE_BOLD, color: p.ink }
+    let slim = s.room() == .Slim
+    v.scroll("form", ui.Box { w: .Fill, h: .Fill, gap: 28.0, style: v.style(ui.Style { pad: ui.Insets.xy(if slim { 16.0 } else { 40.0 }, if slim { 20.0 } else { 36.0 }) }) }) { mut v =>
+        para(mut v, "title", if f.id == 0u32 { "Add a keyset" } else { "Change this keyset" }, Ink { size: 32.0, face: FACE_BOLD, color: p.ink })
+        v.col("stems", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            say(mut v, "t", "Look under one cap. What do you see?", head)
+            v.row("s", ui.Box { w: .Fill, h: .Hug, gap: 12.0 }) { mut v => stem(mut v, 0, !f.cross, p); stem(mut v, 1, f.cross, p) }
+            if f.cross { para(mut v, "no", "The switches on this pad have two slots, not a cross. Caps with a cross can’t be pressed on, so they can’t be added. Look for caps that say Kailh Choc V1.", Ink { color: p.bad }) }
+        }
+        v.col("name", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            say(mut v, "t", "Name", head)
+            field(mut v, "f", f.title(), f.name, "", p) { move x => .Caps(.SetName(move x)) }
+        }
+        v.col("inks", ui.Box { w: .Fill, h: .Hug, gap: 10.0 }) { mut v =>
+            say(mut v, "t", "Colours", head)
+            v.col("list", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+                for i in 0..f.inks.len() {
+                    ink_row(mut v, i, f.inks[i], f.open == .Some(i), p)
+                    if f.open == .Some(i) { ink_editor(mut v, i, f, w, p) }
+                }
+            }
+            if f.total() >= BAG_SIZE { para(mut v, "full", "A keyset holds $BAG_SIZE caps here. Add the rest as another one.", Ink { color: p.muted }) } else {
+                text_button(mut v, "add", "plus", 16.0, "Add a colour", p, .Caps(.AddInk))
+            }
+        }
+        if slim { photo_note(mut v, p) }
+    }
+    if !slim { v.row("foot", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 40.0, top: 12.0, right: 40.0, bottom: 36.0 } }) { mut v => photo_note(mut v, p) } }
+}
+
+priv fn ink_row(mut v: ui.View<Msg>, i: u64, r: InkRow, open: bool, p: Pal) {
+    v.row_at("row", i, ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 12.0, align: .Center }) { mut v =>
+        v.row("pick", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 12.0, align: .Center, style: v.style(ui.Style { radius: 8.0, bg: .Some(p.clear), hover_bg: .Some(p.ink.with_alpha(0.05)) }) }) { mut v =>
+            v.rect("s", ui.Box { w: .Fixed { pt: 28.0 }, h: .Fixed { pt: 28.0 }, style: v.style(ui.Style { bg: .Some(rgb(r.color.hex())), border: .Some(if open { p.ink } else { p.line }), border_w: if open { 2.0 } else { 1.0 }, radius: 8.0 }) })
+            v.row("n", ui.Box { w: .Fill, h: .Fixed { pt: 20.0 } }) { mut v => para(mut v, "t", r.name, Ink { color: p.ink }) }
+            say(mut v, "h", hex_text(r.color.hex()), Ink { size: 12.0, face: FACE_CODE, color: p.muted })
+        }
+        v.on_click(.Caps(.Pick(i)))
+        v.describe_click_label("Change this colour")
+        v.row("count", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0 }) }) { mut v =>
+            icon_button(mut v, "less", "minus", 32.0, 14.0, p, .Caps(.More { row: i, up: false }))
+            v.describe_click_label("One less")
+            v.text_box("n", "${r.count}", .Fixed { pt: 28.0 }, .Hug, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.aligned(13.0, FACE_BOLD, .Center) }))
+            icon_button(mut v, "more", "plus", 32.0, 14.0, p, .Caps(.More { row: i, up: true }))
+            v.describe_click_label("One more")
+        }
+    }
+}
+
+priv fn ink_editor(mut v: ui.View<Msg>, i: u64, f: SetForm, w: f32, p: Pal) {
+    let c = f.inks[i].color
+    v.col_at("edit", i, ui.Box { w: .Fill, h: .Hug, gap: 12.0, pad: ui.Insets { top: 4.0, bottom: 16.0 } }) { mut v =>
+        hue_square(mut v, "hue", c, w, 132.0, p) { x, done => .Caps(.Mix { color: x, done }) }
+        v.row("light", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            v.text_box("t", "Lightness", .Fixed { pt: 72.0 }, .Hug, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_TEXT) }))
+            slider(mut v, "s", "Lightness", "${(c.v * 100.0 + 0.5).to_u32()}%", c.v, 0.05, w - 84.0, p) { x, done => .Caps(.Mix { color: Hsv { v: std.f32.max(x, 0.02), ..c }, done }) }
+        }
+        v.row("words", ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center }) { mut v =>
+            field(mut v, "n", "Name", f.inks[i].name, "", p) { move x => .Caps(.InkName(move x)) }
+            v.row("h", ui.Box { w: .Fixed { pt: 110.0 }, h: .Hug }) { mut v => field(mut v, "f", "#C6F135", f.hex, "", p) { move x => .Caps(.Hex(move x)) } }
+            if f.inks.len() > 1 { button(mut v, "x", "Remove", Btn {}, p, .Caps(.DropInk(i))) }
+        }
+    }
+}
+
+/// Everything in one column, for a narrow window.
+priv fn draw_slim(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let side = v.style(ui.Style { bg: .Some(p.surface) })
+    let h = s.body_h()
+    let w = s.w
+    v.col("caps", ui.Box { w: .Fill, h: .Fixed { pt: h } }) { mut v =>
+        match s.caps_ui.mode {
+            .Add => {
+                let top = (h * 0.36).to_i64().to_f32()
+                draw_stage(s, mut v, w, top)
+                v.col("left", ui.Box { w: .Fill, h: .Fixed { pt: h - top }, style: side }) { mut v => draw_form(s, mut v, p, w - 32.0) }
+            }
+            .Swaps => {
+                let bag = std.f32.min(w * 0.5, h * 0.24)
+                let low = std.f32.min(300.0, h * 0.42)
+                draw_pad(s, mut v, p, w, h - bag - low)
+                draw_bag(s, mut v, w, bag)
+                v.scroll("right", ui.Box { w: .Fill, h: .Fixed { pt: low }, gap: 12.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.all(16.0) }) }) { mut v => draw_swap(s, mut v, p) }
+            }
+            .Looks => {
+                let bag = std.f32.min(w * 0.5, h * 0.29)
+                let side_w = (w - 32.0 - 24.0) / 4.0
+                let low = side_w + 60.0
+                draw_pad(s, mut v, p, w, h - bag - 44.0 - low)
+                let name = if s.doc.sets.is_empty() { "No keysets" } else { s.doc.sets[s.set_ix()].name.clone() }
+                v.row("set", ui.Box { w: .Fill, h: .Fixed { pt: 44.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.xy(16.0, 0.0) }) }) { mut v =>
+                    v.row("n", ui.Box { w: .Hug, max_w: w - 200.0, h: .Fixed { pt: 20.0 } }) { mut v => say(mut v, "t", name, Ink { face: FACE_BOLD, color: p.ink }) }
+                    icon(mut v, "c", if s.caps_ui.sets_open { "caret-up" } else { "caret-down" }, 14.0, p.ink)
+                    spring_gap(mut v, "g")
+                    say(mut v, "h", "Swap these by hand", Ink { color: p.muted })
+                }
+                v.on_click(.Caps(.Sets(!s.caps_ui.sets_open)))
+                if s.caps_ui.sets_open {
+                    v.scroll("sets", ui.Box { w: .Fill, h: .Fixed { pt: bag }, gap: 4.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.xy(12.0, 4.0) }) }) { mut v => set_list(s, mut v, p) }
+                } else { draw_bag(s, mut v, w, bag) }
+                v.scroll("right", ui.Box { w: .Fill, h: .Fixed { pt: low }, gap: 12.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.all(16.0) }) }) { mut v =>
+                    look_grid(s, mut v, p, w - 32.0, 4)
+                    look_name(s, mut v, p)
+                    draw_knob(s, mut v, p)
+                    v.row("new", ui.Box { w: .Fill, h: .Hug }) { mut v => text_button(mut v, "b", "plus", 14.0, "Save as new", p, .Caps(.Copy)) }
+                    draw_notes(s, mut v, p)
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,83 @@
+/// The floating picture of what every key does, on top of whatever app is open.
+namespace keytray
+
+pub const PEEK_W: f32 = 560.0
+pub const PEEK_H: f32 = 412.0
+
+/// Which profile and layer the picture shows: what a press would do now.
+priv fn State.peek_layer(s: State) -> view Layer from { s } { s.live.profiles[s.peek_profile()].layers[s.pad_layer] }
+priv fn State.peek_profile(s: State) -> u64 { std.num.min<u64>(s.active, s.live.profiles.len() - 1) }
+
+/// Picks a place near the bottom of the screen in use when the picture shows up.
+pub fn State.aim_peek(mut s: State) needs { Mac } {
+    if !s.peek { s.peek_at = .None; return }
+    if s.peek_at is .Some(_) { return }
+    let r = [0.0f32; 4]
+    Mac.screen(mut r)
+    s.peek_at = .Some(ui.app.Point { x: (r[0] + (r[2] - PEEK_W) / 2.0).round(), y: r[1] + 48.0 })
+}
+
+/// Laid out like the pad: roller, two keys and the knob, then the rest.
+pub fn draw_peek(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let l = s.peek_layer()
+    v.col("peek", ui.Box { w: .Fill, h: .Fill, gap: 12.0, style: v.style(ui.Style { bg: .Some(p.surface), border: .Some(p.line), border_w: 1.0, radius: 20.0, pad: ui.Insets.all(16.0) }) }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, gap: 10.0, align: .Center, pad: ui.Insets.xy(4.0, 0.0) }) { mut v =>
+            if !s.peek_note.is_empty() { icon(mut v, "i", if s.peek_note.starts_with("Microphone") { "microphone" } else { "warning-circle" }, 22.0, p.ink) }
+            say(mut v, "n", if s.peek_note.is_empty() { l.name.clone() } else { s.peek_note.clone() }, Ink { size: 20.0, face: FACE_BOLD, color: p.ink })
+            if s.peek_note.starts_with("That key") { return }
+            if s.knows_layer() { v.row("d", ui.Box { w: .Hug, gap: 4.0 }) { mut v => for i in 1..LAYERS { dot(mut v, "$i", 8.0, if i == s.pad_layer { p.action } else { p.clear }, p.ink) } } }
+            spring_gap(mut v, "g")
+            profile_icon_live(s, mut v, p)
+            say(mut v, "p", s.live.profiles[s.peek_profile()].name, Ink { size: 14.0, color: p.muted })
+        }
+        for r in 0..4u64 {
+            v.row_ix(r, ui.Box { w: .Fill, h: .Fill, gap: 10.0 }) { mut v =>
+                for c in 0..4u64 {
+                    let i = r * 4 + c
+                    let slot = spot_slot(i)
+                    match i {
+                        0 | 3 => peek_dial(mut v, p, l, if i == 0 { [ROLLER_DOWN, ROLLER_UP, ROLLER_PRESS] } else { [KNOB_LEFT, KNOB_RIGHT, KNOB_PRESS] })
+                        15 => peek_key(mut v, p, "k$i", "smiley", Action { kind: .Layer, name: "Next layer" }, .None)
+                        12 => peek_key(mut v, p, "k$i", "", l.slots[slot], .None)
+                        _ => peek_key(mut v, p, "k$i", "", l.slots[slot], .Some(s.cap_on(slot)))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/// The colour of the cap that's really on a key.
+priv fn State.cap_on(s: State, key: u64) -> ui.Color { rgb(if key < s.doc.caps_on_pad.len() { s.doc.caps_on_pad[key].color } else { 0x292928u32 }) }
+
+priv fn profile_icon_live(s: State, mut v: ui.View<Msg>, p: Pal) {
+    for a in s.apps { if a.bundle == s.front { v.icon("app", a.path, ui.Size { w: 20.0, h: 20.0 }, ui.IconSpec { kind: .File, tint: .Native {} }); return } }
+}
+
+/// One key: a stripe in the colour of its cap, so it's found on the pad without reading.
+priv fn peek_key(mut v: ui.View<Msg>, p: Pal, key: str, glyph: str, a: Action, cap: Option<ui.Color>) {
+    let empty = a.kind == .None
+    v.row(key, ui.Box { w: .Fill, h: .Fill, gap: 9.0, align: .Center, style: v.style(ui.Style { bg: .Some(if empty { p.clear } else { p.raised }), border: .Some(p.line), border_w: 1.0, radius: 12.0, pad: ui.Insets { left: 9.0, right: 8.0 } }) }) { mut v =>
+        if cap is .Some(c) { v.rect("c", ui.Box { w: .Fixed { pt: 5.0 }, h: .Fixed { pt: 34.0 }, style: v.style(ui.Style { bg: .Some(if empty { c.with_alpha(0.35) } else { c }), radius: 2.5 }) }) }
+        if empty { return }
+        if glyph.is_empty() { action_icon(mut v, "i", a, 22.0, p.ink) } else { icon(mut v, "i", glyph, 22.0, p.muted) }
+        let t = brief(a.title())
+        // A word like "component" only fits a line of its own when it's a little smaller.
+        para(mut v, "t", t, Ink { size: if t.split(" ").any({ w => w.len() > 8 }) { 11.0 } else { 12.5 }, face: FACE_MEDIUM, color: if glyph.is_empty() { p.ink } else { p.muted } })
+    }
+}
+
+/// A dial: what each way does, and the press if there is one.
+priv fn peek_dial(mut v: ui.View<Msg>, p: Pal, l: Layer, d: [u64; 3]) {
+    let empty = l.slots[d[0]].kind == .None && l.slots[d[1]].kind == .None && l.slots[d[2]].kind == .None
+    v.col(if d[2] == KNOB_PRESS { "knob" } else { "roller" }, ui.Box { w: .Fill, h: .Fill, gap: 3.0, justify: .Center, style: v.style(ui.Style { bg: .Some(if empty { p.clear } else { p.raised }), border: .Some(p.line), border_w: 1.0, radius: if d[2] == KNOB_PRESS { 36.0 } else { 12.0 }, pad: ui.Insets.xy(if d[2] == KNOB_PRESS { 18.0 } else { 12.0 }, 0.0) }) }) { mut v =>
+        for i in 0..3u64 {
+            let a = l.slots[d[i]]
+            if a.kind == .None { continue }
+            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 17.0 }, gap: 6.0, align: .Center }) { mut v =>
+                icon(mut v, "i", turn_icon(d[i]), 13.0, p.muted)
+                v.text_box("t", a.title(), .Fill, .Fixed { pt: 16.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(12.0, FACE_MEDIUM) }))
+            }
+        }
+    }
+}

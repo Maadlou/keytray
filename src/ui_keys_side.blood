@@ -1,0 +1,173 @@
+/// The left side of the Keys tab: which profile, which layer.
+namespace keytray
+
+/// How a layer's dots light up on the pad: nothing, then the first, second and third.
+priv fn layer_dots(mut v: ui.View<Msg>, p: Pal, layer: u64) {
+    v.row("dots", ui.Box { w: .Hug, h: .Fixed { pt: 7.0 }, gap: 4.0 }) { mut v => for i in 1..LAYERS { dot(mut v, "$i", 7.0, if i == layer { p.action } else { p.clear }, p.ink) } }
+}
+
+/// What to fill in on a layer's drawing: everything that does something.
+pub fn layer_spots(l: Layer, ink: ui.Color) -> [Spot; 16] {
+    let out = [Spot {}; 16]
+    for i in 0..16u64 {
+        let slot = spot_slot(i)
+        let on = if slot >= SLOTS { true } else if dial_of(slot) is .Some(d) { l.slots[d[0]].kind != .None || l.slots[d[1]].kind != .None || l.slots[d[2]].kind != .None } else { l.slots[slot].kind != .None }
+        if on { out[i] = Spot { fill: .Some(ink) } }
+    }
+    out
+}
+/// Keys of a layer that do something, of the 12 with a cap.
+pub fn keys_used(l: Layer) -> u64 {
+    let n: u64 = 0
+    for i in 0..KEYS { if l.slots[i].kind != .None { n += 1 } }
+    n
+}
+priv fn State.layer_changes(s: State, layer: u64) -> u64 {
+    let n: u64 = 0
+    for c in s.changes() { if c.profile == s.profile && c.layer == layer { n += 1 } }
+    n
+}
+/// Whether the pad is on this layer right now.
+priv fn State.pad_is_on(s: State, layer: u64) -> bool { s.knows_layer() && s.pad_layer == layer }
+
+pub fn keys_side(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let wide = s.room() == .Wide
+    v.col("side", ui.Box { w: .Fixed { pt: s.side_w() }, h: .Fill, gap: 4.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: if wide { ui.Insets { left: 12.0, top: 12.0, right: 12.0, bottom: 16.0 } } else { ui.Insets.xy(8.0, 12.0) } }) }) { mut v =>
+        if !wide { for i in 0..LAYERS { layer_tile(s, mut v, p, i) }; return }
+        profile_button(s, mut v, p)
+        v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets { left: 8.0, top: 8.0 } }) { mut v => say(mut v, "t", "Layers", Ink { size: 15.0, face: FACE_BOLD, color: p.ink }) }
+        for i in 0..LAYERS { layer_row(s, mut v, p, i) }
+        spring_gap(mut v, "g")
+        if s.h > 700.0 {
+            v.row("how", ui.Box { w: .Fill, h: .Hug, gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>
+                icon(mut v, "i", "smiley", 20.0, p.muted)
+                para(mut v, "t", "Tap the smiley on the pad to go to the next layer. It does that on every layer.", Ink { size: 12.0, color: p.muted })
+            }
+        }
+    }
+}
+
+/// When a profile is used, in words.
+pub fn State.profile_use(s: State, i: u64) -> str {
+    if i == 0 { return if s.doc.profiles.len() == 1 { "Used everywhere" } else { "Used everywhere else" } }
+    let apps = s.doc.profiles[i].apps
+    match apps.len() {
+        0 => "No apps yet"
+        1 => "While ${s.app_name(apps[0])} is in front"
+        n => "In ${s.app_name(apps[0])} and ${n - 1} more"
+    }
+}
+/// An app's name from its bundle id, as well as it can be known.
+pub fn State.app_name(s: State, bundle: str) -> str {
+    for a in s.apps { if a.bundle == bundle { return a.name.clone() } }
+    let parts = bundle.split(".")
+    if parts.is_empty() { bundle.clone() } else { parts[parts.len() - 1].clone() }
+}
+/// The icon of the first app a profile is for, or a plain one.
+pub fn profile_icon(s: State, mut v: ui.View<Msg>, key: str, i: u64, size: f32, color: ui.Color) {
+    let apps = s.doc.profiles[i].apps
+    if !apps.is_empty() {
+        for a in s.apps { if a.bundle == apps[0] { v.icon(key, a.path, ui.Size { w: size, h: size }, ui.IconSpec { kind: .File, tint: .Native {} }); return } }
+    }
+    icon(mut v, key, if i == 0 { "squares-four" } else { "app-window" }, size, color)
+}
+
+priv fn profile_button(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.row("profile", ui.Box { w: .Fill, h: .Fixed { pt: 52.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), hover_bg: .Some(ui.Color.mix_srgb(p.raised, p.ink, 0.04)), border: .Some(p.line), border_w: 1.0, radius: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) }) { mut v =>
+        profile_icon(s, mut v, "i", s.profile, 20.0, p.ink)
+        v.col("t", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+            v.text_box("n", s.doc.profiles[s.profile].name, .Fill, .Fixed { pt: 17.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_BOLD) }))
+            v.text_box("u", s.profile_use(s.profile), .Fill, .Fixed { pt: 15.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, FACE_TEXT) }))
+        }
+        icon(mut v, "c", "caret-down", 10.0, p.muted)
+    }
+    v.on_click(.Keys(.Open(.Profiles)))
+    v.describe_label("Profile ${s.doc.profiles[s.profile].name}. ${s.profile_use(s.profile)}. Change")
+}
+/// The same over the pad, where there's no room for it on the side.
+pub fn profile_pill(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.row("pill", ui.Box { w: .Hug, h: .Fixed { pt: 32.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.surface), hover_bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, corners: .Capsule, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+        profile_icon(s, mut v, "i", s.profile, 16.0, p.ink)
+        say(mut v, "n", brief(s.doc.profiles[s.profile].name), Ink { face: FACE_MEDIUM, color: p.ink })
+        icon(mut v, "c", "caret-down", 12.0, p.muted)
+    }
+    v.on_click(.Keys(.Open(.Profiles)))
+}
+
+/// Where a layer's right-click menu opens.
+priv fn State.layer_menu(s: State, i: u64) -> Popup {
+    match s.room() {
+        .Wide => .Layer { layer: i, x: 100.0, y: s.bar_h() + 150.0 + i.to_f32() * 96.0 }
+        .Mid => .Layer { layer: i, x: 90.0, y: s.bar_h() + 40.0 + i.to_f32() * 120.0 }
+        .Slim => .Layer { layer: i, x: 12.0 + i.to_f32() * 100.0, y: s.h - 330.0 }
+    }
+}
+
+priv fn layer_row(s: State, mut v: ui.View<Msg>, p: Pal, i: u64) {
+    let on = s.layer == i
+    let l = s.doc.profiles[s.profile].layers[i]
+    let naming = s.keys_ui.naming == .Layer(i)
+    let n = s.layer_changes(i)
+    v.row("layer$i", ui.Box { w: .Fill, h: .Fixed { pt: 92.0 }, gap: 14.0, align: .Center, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.wash(0.04) }), border: .Some(if on { p.ink } else { p.clear }), border_w: 1.5, radius: 10.0, pad: ui.Insets.all(10.0) }) }) { mut v =>
+        lid(mut v, "lid", 72.0, p.ink, layer_spots(l, p.ink))
+        v.col("words", ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+            if naming { rename_field(s, mut v, p) }
+            else { v.text_box("n", l.name, .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(14.0, FACE_BOLD) })) }
+            v.row("lights", ui.Box { w: .Fill, h: .Fixed { pt: 7.0 }, gap: 8.0, align: .Center }) { mut v =>
+                layer_dots(mut v, p, i)
+                if s.pad_is_on(i) { on_pad_now(mut v, p) }
+            }
+            if n > 0 {
+                v.row("c", ui.Box { w: .Hug, h: .Fixed { pt: 20.0 }, align: .Center, style: v.style(ui.Style { bg: .Some(p.action), corners: .Capsule, pad: ui.Insets.xy(8.0, 0.0) }) }) { mut v => say(mut v, "t", changes_text(n), Ink { size: 12.0, face: FACE_BOLD, color: p.on_action }) }
+            } else { say(mut v, "u", "${keys_used(l)} of 12 keys", Ink { size: 12.0, color: p.muted }) }
+        }
+    }
+    if !naming { layer_clicks(s, mut v, i) }
+}
+
+/// Click to show, twice to rename, right-click for more.
+priv fn layer_clicks(s: State, mut v: ui.View<Msg>, i: u64) {
+    v.on_click(.Keys(.ToLayer(i)))
+    v.on_right_click(.Keys(.Open(s.layer_menu(i))))
+    v.on_input_masked(ui.InputMask.of(.Down)) { move e => match e.kind { .Down { button, clicks } => if button == .Left && clicks == 2u32 { .Send(.Keys(.Rename(.Layer(i)))) } else { .Pass }, _ => .Pass } }
+    v.describe_label("Layer ${i + 1}, ${s.doc.profiles[s.profile].layers[i].name}, ${keys_used(s.doc.profiles[s.profile].layers[i])} of 12 keys${if s.pad_is_on(i) { ", on the pad now" } else { "" }}")
+}
+
+/// Marks the layer the pad is on.
+priv fn on_pad_now(mut v: ui.View<Msg>, p: Pal) {
+    v.row("now", ui.Box { w: .Hug, h: .Fixed { pt: 14.0 }, align: .Center, style: v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(p.surface, p.good, 0.14)), corners: .Capsule, pad: ui.Insets.xy(6.0, 0.0) }) }) { mut v => say(mut v, "t", "Now", Ink { size: 10.0, face: FACE_BOLD, color: p.good }) }
+}
+
+/// A layer in a narrow window.
+pub fn layer_tile(s: State, mut v: ui.View<Msg>, p: Pal, i: u64) {
+    let on = s.layer == i
+    let l = s.doc.profiles[s.profile].layers[i]
+    let naming = s.keys_ui.naming == .Layer(i)
+    let n = s.layer_changes(i)
+    v.stack("layer$i", ui.Box { w: .Fill, h: .Fixed { pt: 116.0 }, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.wash(0.04) }), border: .Some(if on { p.ink } else { p.clear }), border_w: 1.5, radius: 10.0 }) }) { mut v =>
+        v.col("words", ui.Box { w: .Fill, h: .Fill, gap: 8.0, align: .Center, pad: ui.Insets.xy(6.0, 10.0) }) { mut v =>
+            lid(mut v, "lid", 56.0, p.ink, layer_spots(l, p.ink))
+            if naming { rename_field(s, mut v, p) }
+            else { v.text_box("n", l.name, .Fill, .Fixed { pt: 17.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.aligned(12.0, if on { FACE_BOLD } else { FACE_TEXT }, .Center) })) }
+            v.row("lights", ui.Box { w: .Hug, h: .Fixed { pt: 7.0 }, gap: 6.0, align: .Center }) { mut v =>
+                layer_dots(mut v, p, i)
+                if s.pad_is_on(i) { on_pad_now(mut v, p) }
+            }
+        }
+        if n > 0 {
+            v.row("c", ui.Box { w: .Fill, h: .Hug, justify: .End, pad: ui.Insets { top: 5.0, right: 5.0 } }) { mut v =>
+                v.row("b", ui.Box { w: .Hug, min_w: 18.0, h: .Fixed { pt: 18.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(p.action), corners: .Capsule, pad: ui.Insets.xy(5.0, 0.0) }) }) { mut v => say(mut v, "t", "$n", Ink { size: 11.0, face: FACE_BOLD, color: p.on_action }) }
+            }
+        }
+    }
+    if !naming { layer_clicks(s, mut v, i) }
+}
+
+/// The field for a new name, wherever the old one was.
+pub fn rename_field(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.row("name", ui.Box { w: .Fill, h: .Fixed { pt: 26.0 }, style: v.style(ui.Style { bg: .Some(p.surface), border: .Some(p.ink), border_w: 1.0, radius: 5.0, pad: ui.Insets.xy(5.0, 0.0) }) }) { mut v =>
+        v.text_field("f", "Name", s.keys_ui.draft, bare_field(mut v, p, 24.0, s.keys_ui.draft.value.is_empty(), FACE_BOLD)) { move t => .Keys(.Draft(t)) }
+        v.on_key(.Enter, ui.Mods {}, .Keys(.Named))
+        v.on_key(.Escape, ui.Mods {}, .Keys(.Close))
+    }
+}

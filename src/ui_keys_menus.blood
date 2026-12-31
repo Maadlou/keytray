@@ -1,0 +1,157 @@
+/// Everything that floats over the Keys tab: profiles, their apps, icons and right-click menus.
+namespace keytray
+
+pub fn keys_popup(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let room = s.room()
+    let naming = s.keys_ui.naming == .Profile
+    if s.keys_ui.popup == .None && !naming { return }
+    // Under the profile picker: on the side, or over the pad when it's there.
+    let (px, py): (f32, f32) = match room { .Wide => (12.0, 68.0), .Mid => (120.0, 50.0), .Slim => (12.0, 50.0) }
+    v.stack(if naming { "rename" } else { "popup" }, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true }) }) { mut v =>
+        v.key(.Escape, ui.Mods {}, .Keys(.Close))
+        v.rect("scrim", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { bg: .Some(p.clear) }) })
+        v.on_click(if naming { .Keys(.Named) } else { .Keys(.Close) })
+        v.decorative()
+        if naming {
+            spot(mut v, "at", px, py) { mut v => v.col("box", ui.Box { w: .Fixed { pt: 240.0 }, h: .Hug, gap: 10.0, style: float_style(mut v, p, 12.0) }) { mut v =>
+                say(mut v, "t", "Name this profile", Ink { size: 12.0, color: p.muted })
+                rename_field(s, mut v, p)
+            } }
+            return
+        }
+        match s.keys_ui.popup {
+            .Profiles => floating(mut v, p, px, py, 280.0, s.body_h() - py - 12.0) { mut v => profiles_menu(s, mut v, p, s.body_h() - py - 12.0) }
+            .Apps => floating(mut v, p, px, py, 320.0, std.num.min<f32>(s.body_h() - py - 12.0, 520.0)) { mut v => apps_menu(s, mut v, p) }
+            .Icons => {
+                let w: f32 = 328.0
+                let x = if room == .Slim { (s.w - w) / 2.0 } else { s.w - w - 12.0 }
+                floating(mut v, p, x, 84.0, w, std.num.min<f32>(s.body_h() - 96.0, 460.0)) { mut v => icons_menu(s, mut v, p) }
+            }
+            .Slot { slot, x, y } => floating(mut v, p, std.num.min<f32>(x, s.w - 232.0), std.num.min<f32>(y - s.bar_h(), s.body_h() - 272.0), 220.0, 264.0) { mut v => slot_menu(s, mut v, p, slot) }
+            .Layer { layer, x, y } => floating(mut v, p, std.num.min<f32>(x, s.w - 232.0), std.num.min<f32>(y - s.bar_h(), s.body_h() - 190.0), 220.0, 200.0) { mut v => layer_menu_items(s, mut v, p, layer) }
+            .None => {}
+        }
+    }
+}
+
+priv fn float_style(mut v: ui.View<Msg>, p: Pal, pad: f32) -> ui.StyleId {
+    v.style(ui.Style { overlay: true, bg: .Some(if p.dark { p.raised } else { p.surface }), border: .Some(p.line), border_w: 1.0, radius: 12.0, pad: ui.Insets.all(pad), shadow_blur: 30.0, shadow_dy: 10.0, shadow_alpha: if p.dark { 0.5 } else { 0.2 }, clip_children: true })
+}
+priv fn floating(mut v: ui.View<Msg>, p: Pal, x: f32, y: f32, w: f32, most: f32, body: |mut ui.View<Msg>| -> ()) {
+    spot(mut v, "at", x, y) { mut v => v.col("box", ui.Box { w: .Fixed { pt: w }, h: .Hug, max_h: most, gap: 2.0, style: float_style(mut v, p, 6.0) }) { mut v => body(mut v) } }
+}
+
+/// One line of a menu. `keys` shows its shortcut; `off` greys it out.
+priv fn menu_item(mut v: ui.View<Msg>, key: str, glyph: str, name: str, code: u32, p: Pal, off: bool, move m: Msg) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 32.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.clear), hover_bg: .Some(if off { p.clear } else { p.wash(0.08) }), radius: 7.0, opacity: if off { 0.4 } else { 1.0 }, pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+        icon(mut v, "i", glyph, 16.0, p.ink)
+        v.text_box("t", name, .Fill, .Fixed { pt: 19.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_TEXT) }))
+        if code != 0u32 { shortcut(mut v, "k", code, 12.0, p.muted) }
+    }
+    if !off { v.on_click(move m) }
+}
+priv fn menu_rule(mut v: ui.View<Msg>, key: str, p: Pal) { v.row(key, ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(4.0, 4.0) }) { mut v => rule(mut v, "r", p) } }
+
+priv fn profiles_menu(s: State, mut v: ui.View<Msg>, p: Pal, most: f32) {
+    v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min<f32>(s.doc.profiles.len().to_f32() * 48.0, std.num.min<f32>(most - 204.0, 288.0)) }, style: v.style(ui.Style { pad: ui.Insets.zero() }) }) { mut v =>
+        s.keys_ui.list_id.set(v.scope_id())
+        s.keys_ui.chosen_id.set(v.scope_id().index(s.profile))
+        for i in 0..s.doc.profiles.len() {
+            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 46.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(if i == s.profile { p.wash(0.07) } else { p.clear }), hover_bg: .Some(p.wash(0.08)), radius: 7.0, pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+                profile_icon(s, mut v, "i", i, 22.0, p.ink)
+                v.col("t", ui.Box { w: .Fill, h: .Hug, gap: 1.0 }) { mut v =>
+                    v.text_box("n", s.doc.profiles[i].name, .Fill, .Fixed { pt: 18.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_MEDIUM) }))
+                    v.text_box("u", s.profile_use(i), .Fill, .Fixed { pt: 16.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(12.0, FACE_TEXT) }))
+                }
+                if i == s.profile { icon(mut v, "c", "check", 14.0, p.ink) }
+            }
+            v.on_click(.Keys(.ToProfile(i)))
+        }
+    }
+    let first = s.profile == 0
+    menu_rule(mut v, "r", p)
+    menu_item(mut v, "apps", "app-window", "Choose its apps", 0u32, p, first, .Keys(.Open(.Apps)))
+    menu_item(mut v, "name", "pencil-simple", "Rename", 0u32, p, false, .Keys(.Rename(.Profile)))
+    menu_item(mut v, "copy", "copy", "Duplicate", 0u32, p, false, .Keys(.CopyProfile))
+    menu_item(mut v, "drop", "trash", "Delete", 0u32, p, first, .Keys(.DropProfile))
+    menu_rule(mut v, "r2", p)
+    menu_item(mut v, "new", "plus", "New profile", 0u32, p, false, .Keys(.NewProfile))
+}
+
+/// The apps that bring a profile up, chosen first and then the rest.
+priv fn apps_menu(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let mine = s.doc.profiles[s.profile].apps
+    v.row("head", ui.Box { w: .Fill, h: .Hug, gap: 8.0, align: .Center, pad: ui.Insets { left: 8.0, top: 4.0, right: 2.0, bottom: 6.0 } }) { mut v =>
+        para(mut v, "t", "Use ${brief(s.doc.profiles[s.profile].name)} while one of these is in front", Ink { color: p.ink })
+        button(mut v, "x", "Done", Btn { h: 30.0 }, p, .Keys(.Close))
+    }
+    v.row("find", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 } }) { mut v => field(mut v, "search", "Search apps", s.keys_ui.app_search, "magnifying-glass", p) { move t => .Keys(.AppSearch(t)) } }
+    if s.apps.is_empty() { v.row("wait", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, align: .Center, pad: ui.Insets { left: 8.0 } }) { mut v => say(mut v, "t", "Looking for your apps.", Ink { color: p.muted }) }; return }
+    let q = std.text.ascii_lower_str(s.keys_ui.app_search.trim())
+    v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min<f32>(std.num.min<f32>(s.body_h() - 190.0, 392.0), s.apps.len().to_f32() * 34.0) }, style: v.style(ui.Style { pad: ui.Insets.zero() }) }) { mut v =>
+        s.keys_ui.list_id.set(v.scope_id())
+        let none = true
+        for pass in 0..2u64 { for i in 0..s.apps.len() {
+            let a = s.apps[i]
+            let on = mine.contains(a.bundle)
+            if on != (pass == 0) || (!q.is_empty() && !std.text.ascii_lower_str(a.name).contains(q)) { continue }
+            none = false
+            v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 34.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.clear), hover_bg: .Some(p.wash(0.08)), radius: 7.0, pad: ui.Insets.xy(8.0, 0.0) }) }) { mut v =>
+                v.icon("i", a.path, ui.Size { w: 20.0, h: 20.0 }, ui.IconSpec { kind: .File, tint: .Native {} })
+                v.text_box("t", a.name, .Fill, .Fixed { pt: 19.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_TEXT) }))
+                if on { icon(mut v, "c", "check", 14.0, p.ink) }
+            }
+            v.on_click(.Keys(.ProfileApp(a.bundle.clone())))
+            v.describe(if on { ui.CHECKED } else { 0u8 }, "")
+        } }
+        if none { v.row("none", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.all(8.0) }) { mut v => para(mut v, "t", "Nothing is called “${s.keys_ui.app_search.trim()}”.", Ink { color: p.muted }) } }
+    }
+}
+
+priv fn icons_menu(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let a = s.at(s.slot)
+    let now = a.icon_name()
+    menu_item(mut v, "own", "arrow-counter-clockwise", "Use the action’s own icon", 0u32, p, a.icon.is_empty(), .Keys(.Icon("")))
+    v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min<f32>(s.body_h() - 150.0, 400.0) }, style: v.style(ui.Style { pad: ui.Insets.xy(4.0, 0.0) }) }) { mut v =>
+        s.keys_ui.list_id.set(v.scope_id())
+        for g in icon_groups() {
+            group_head(mut v, g.name, g.name, p)
+            let rows = (g.icons.len() + 7) / 8
+            for r in 0..rows { v.row("${g.name}$r", ui.Box { w: .Hug, h: .Fixed { pt: 38.0 }, gap: 2.0 }) { mut v =>
+                for i in r * 8..std.num.min<u64>(r * 8 + 8, g.icons.len()) {
+                    let n = g.icons[i]
+                    let on = n == now
+                    if on { s.keys_ui.chosen_id.set(v.scope_id().child(n)) }
+                    v.row(n, ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(if on { p.ink } else { p.clear }), hover_bg: .Some(if on { p.ink } else { p.wash(0.08) }), radius: 7.0 }) }) { mut v => icon(mut v, "i", n, 20.0, if on { p.surface } else { p.ink }) }
+                    v.on_click(.Keys(.Icon(n.clone())))
+                    v.describe_label(n.replace("cap-", "").replace("-", " "))
+                }
+            } }
+        }
+    }
+}
+
+priv const CMD_C: u32 = 0x0806u32
+priv const CMD_V: u32 = 0x0819u32
+priv const DELETE: u32 = 0x2Au32
+
+priv fn slot_menu(s: State, mut v: ui.View<Msg>, p: Pal, slot: u64) {
+    let empty = s.at(slot).kind == .None
+    menu_item(mut v, "try", "play", "Try it", 0u32, p, !can_try(s.at(slot)), .Keys(.Try))
+    menu_item(mut v, "record", "record", "Record keys", 0u32, p, false, .Keys(.Record))
+    if dial_of(slot) is .None {
+        menu_item(mut v, "name", "pencil-simple", "Change the label", 0u32, p, empty, .Keys(.Rename(.Slot)))
+        menu_item(mut v, "icon", "palette", "Change the icon", 0u32, p, empty, .Keys(.Open(.Icons)))
+    }
+    menu_rule(mut v, "r", p)
+    menu_item(mut v, "copy", "copy", "Copy", CMD_C, p, empty, .Keys(.Copy))
+    menu_item(mut v, "paste", "clipboard-text", "Paste", CMD_V, p, s.clip is .None, .Keys(.Paste))
+    menu_item(mut v, "clear", "trash", "Clear", DELETE, p, empty, .Keys(.Clear))
+}
+
+priv fn layer_menu_items(s: State, mut v: ui.View<Msg>, p: Pal, layer: u64) {
+    menu_item(mut v, "name", "pencil-simple", "Rename", 0u32, p, false, .Keys(.Rename(.Layer(layer))))
+    menu_item(mut v, "copy", "copy", "Copy all keys", 0u32, p, false, .Keys(.CopyLayer(layer)))
+    menu_item(mut v, "paste", "clipboard-text", "Paste all keys", 0u32, p, s.keys_ui.copied_layer.is_empty(), .Keys(.PasteLayer(layer)))
+    menu_item(mut v, "clear", "trash", "Clear all keys", 0u32, p, false, .Keys(.ClearLayer(layer)))
+}

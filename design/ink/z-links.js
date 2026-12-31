@@ -1,0 +1,9 @@
+const go = (id, to, kind = 'dissolve', ms = 200) => Update(id, { design: { interactions: { click: { actions: [{ type: 'go', to, transition: { kind, ms, easing: 'ease_out' } }] } } } });
+const T = { keys: 'keys', caps: 'caps', lights: 'lights', agent: 'agent' };
+for (const [p, s] of [['', 'keys'], ['knob-', 'knob'], ['caps-', 'caps'], ['caps-icons-', 'caps-icons'], ['caps-box-', 'caps-box'], ['lights-', 'lights'], ['agent-', 'agent'], ['connect-', 'agent-connect'], ['swaps-', 'swaps'], ['add-', 'add-set']]) for (const t in T) if (T[t] !== s) go(p + 'tab-' + t, T[t]);
+for (const s of ['caps', 'caps-icons', 'caps-box']) { for (const [l, to] of [['mix', 'caps'], ['icons', 'caps-icons'], ['box', 'caps-box']]) if (to !== s) go(s + '-look-' + l, to, 'dissolve', 260); go(s + '-add', 'add-set'); if (s !== 'caps-box') { go(s + '-swaps', 'swaps', 'dissolve', 260); go(s + '-done', 'caps-box'); } }
+go('swaps-stop', 'caps'); go('swaps-all', 'caps-box'); go('swaps-next', 'caps-box'); go('agent-more', 'agent-connect'); go('connect-copy', 'agent');
+go('add-cancel', 'caps'); go('add-done', 'caps'); go('keys-knob-hit', 'knob', 'dissolve', 260); go('knob-back', 'keys', 'dissolve', 260); go('agent-no', 'keys'); go('agent-yes', 'keys');
+Update('keys', { design: { prototype: { start: { name: 'The app' } } } });
+const run = Play('keys', [{ click: 'keys-knob-hit' }, { click: 'knob-back' }, { click: 'tab-caps' }, { click: 'caps-look-icons' }, { click: 'caps-icons-look-box' }, { click: 'caps-box-add' }, { click: 'add-cancel' }, { click: 'caps-swaps' }, { click: 'swaps-stop' }, { click: 'caps-tab-lights' }, { click: 'lights-tab-agent' }, { click: 'agent-more' }, { click: 'connect-copy' }, { click: 'agent-tab-lights' }, { click: 'lights-tab-agent' }, { click: 'agent-yes' }]);
+return [run.done, run.screen, run.trace.filter(t => t.problem)];

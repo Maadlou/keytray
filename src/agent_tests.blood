@@ -1,0 +1,375 @@
+/// What agents may do, through the same line of JSON the app gets from `keytray --mcp`.
+namespace keytray
+
+/// One tool call as Claude Code. Its answer, starting with "No: " when it was turned down.
+priv fn State.call(mut s: State, tool: str, args: str) -> str needs { Mac, std.sys.Fs, std.sys.Clock } { s.call_as("Claude Code", tool, args) }
+priv fn State.call_as(mut s: State, who: str, tool: str, args: str) -> str needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let r = std.json.decode<AgentReply>(s.answer(std.json.encode(AgentCall { client: who.clone(), tool: tool.clone(), args: args.clone() }))) catch { _ => return "No JSON" }
+    if r.ok { r.text.clone() } else { "No: ${r.text}" }
+}
+/// Claude Code again, in the conversation called `by`.
+priv fn State.call_by(mut s: State, by: str, tool: str, args: str) -> str needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let r = std.json.decode<AgentReply>(s.answer(std.json.encode(AgentCall { client: "Claude Code", by: by.clone(), tool: tool.clone(), args: args.clone() }))) catch { _ => return "No JSON" }
+    if r.ok { r.text.clone() } else { "No: ${r.text}" }
+}
+priv fn Ask.apply_to(a: Ask, d: Doc) -> Doc { let n = d.clone(); a.apply(mut n); n }
+priv const FOUR: str = r#"{"layer":3,"note":"Together.","keys":[{"key":1,"shortcut":"cmd+opt+k","label":"Component","icon":"diamonds-four"},{"key":"2","shortcut":"cmd+opt+b"},{"key":"knob left","media":"volume down"},{"key":"figma mark","go_to_layer":"next"}]}"#
+priv fn State.asks(s: State) -> u64 { if s.proposal is .Some(p) { p.asks.len() } else { 0 } }
+
+test "a suggestion waits, and a yes puts it on the pad" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.clone()
+        let writes = FakeControl.get().writes
+        let said = s.call("set_keys", FOUR)
+        assert said.starts_with("4 changes wait")
+        assert s.asks() == 4 && s.doc == was && FakeControl.get().writes == writes
+        assert s.agents == ["Claude Code"] && s.prefs.agent_before
+        assert s.call("check_changes", "{}").starts_with(STILL_WAITING)
+        assert s.preview().profiles[0].layers[2].slots[0].title() == "Component"
+        s.profile = 0; s.layer = 2
+        assert s.proposed_slots() == [0, 1, KNOB_LEFT, MARK_TOUCH]
+        s.accept()
+        assert s.proposal is .None && s.waiting() == 0 && FakeControl.get().writes > writes
+        let last = s.history[s.history.len() - 1]
+        assert last.who == .Agent && last.name == "Claude"
+        assert s.call("check_changes", "{}") == "The user said yes to 4 keys. It's on the pad."
+        // The user said yes, so only the user takes it back.
+        assert s.call("undo", "{}").starts_with("No: The user said yes")
+        s.undo()
+        assert s.doc == was
+    }
+}
+test "one wrong key and nothing is suggested" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        assert s.call("set_keys", r#"{"note":"","layer":1,"keys":[{"key":1,"open":"Figma"}]}"#).contains("still looking up")
+        s.apps = [AppInfo { bundle: "org.blender", name: "Blender", path: "/Applications/Blender.app" }]
+        let bad: [(str, str); 17] = [
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+k"},{"key":13,"shortcut":"cmd+k"}]}"#, "Use 1 to 12"),
+            (r#"{"note":"","layer":1,"keys":[{"key":"smiley","shortcut":"cmd+k"}]}"#, "can't be changed"),
+            (r#"{"note":"","layer":5,"keys":[{"key":1,"shortcut":"cmd+k"}]}"#, "Use 1 to 4"),
+            (r#"{"note":"","keys":[{"key":1,"shortcut":"cmd+k"}]}"#, "which layer"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+banana"}]}"#, "cmd+shift+k"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+k","open":"Figma"}]}"#, "only do one thing"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1}]}"#, "say what it does"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"open":"Nope"}]}"#, "no app called"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"open":"/nowhere"}]}"#, "nothing at"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"website":"not a site"}]}"#, "isn't an address"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"media":"louder"}]}"#, "volume up"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+k","icon":"nope"}]}"#, "no icon"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"nothing":true},{"key":"key 1","nothing":true}]}"#, "twice"),
+            (r#"{"note":"","layer":1,"keys":[{"key":"knob left","hold_layer":2}]}"#, "can't be held"),
+            (r#"{"note":"","layer":3,"keys":[{"key":1,"hold_layer":2}]}"#, "only works for a layer after"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"steps":[{"wait_ms":5}]}]}"#, "step 1"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"command":"rm"}]}"#, "arguments don't fit"),
+        ]
+        for (args, why) in bad {
+            let said = s.call("set_keys", args)
+            assert said.starts_with("No: ") && said.contains(why)
+        }
+        assert s.proposal is .None && s.agents.len() == 1
+        assert s.call("reset_pad", "{}") == "No: There's no tool called reset_pad."
+        assert s.answer("{").contains("couldn't read that")
+    }
+}
+test "suggestions add up, and rows can be taken out" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let _ = s.call("set_keys", FOUR)
+        let _ = s.call("set_keys", r#"{"layer":3,"note":"Better.","keys":[{"key":1,"text":"Hello"},{"key":5,"website":"figma.com"}]}"#)
+        assert s.asks() == 5 && s.preview().profiles[0].layers[2].slots[0].target == "Hello"
+        assert s.preview().profiles[0].layers[2].slots[4].target == "https://figma.com"
+        // What's already so isn't a change, and another agent has to wait its turn.
+        assert s.call("set_keys", r#"{"layer":3,"note":"","keys":[{"key":5,"website":"figma.com"}]}"#).starts_with("Nothing new")
+        assert s.call_as("Codex", "set_keys", FOUR).starts_with("No: Claude Code's changes are still waiting")
+        assert s.call_as("Codex", "undo", "{}").starts_with("No: ")
+        s.drop_ask(0)
+        assert s.asks() == 4 && s.call("check_changes", "{}").contains("They took out ")
+        assert s.call("undo", "{}").starts_with("Took back") && s.proposal is .None
+        assert s.call("check_changes", "{}") == "Nothing of yours is waiting."
+        let _ = s.call("set_keys", FOUR)
+        s.discard()
+        assert s.call("check_changes", "{}").starts_with("The user said no to 4 keys")
+    }
+}
+test "without asking it goes on the pad at once, in the agent's name" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.prefs.ask_first = false
+        let was = s.doc.clone()
+        assert s.call("undo", "{}").starts_with("No: The last change wasn't yours")
+        assert s.call("set_keys", FOUR) == "Done. It's on the pad."
+        assert s.proposal is .None && s.waiting() == 0 && s.history[s.history.len() - 1].name == "Claude"
+        assert s.call_as("Codex", "undo", "{}").starts_with("No: ")
+        assert s.call("undo", "{}").starts_with("Undone") && s.doc == was && s.waiting() == 0
+        FakeControl.set(FakeMac { state: 0, ..FakeControl.get() })
+        s.connect()
+        assert s.call("set_keys", FOUR).contains("isn't plugged in")
+    }
+}
+test "a new profile comes with its keys, and goes with them" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.apps = [AppInfo { bundle: "org.blender", name: "Blender", path: "/Applications/Blender.app" }]
+        assert s.call("set_profile", r#"{"action":"create","name":"3D","note":""}"#).contains("which apps")
+        assert s.call("set_profile", r#"{"action":"create","name":"3D","apps":["blender"],"note":""}"#).starts_with("1 change waits")
+        assert s.call("set_profile", r#"{"action":"create","name":"More","apps":["Blender"],"note":""}"#).contains("already belongs to the 3D profile")
+        assert s.call("set_keys", r#"{"profile":"3d","layer":1,"note":"","keys":[{"key":1,"shortcut":"g"}]}"#).starts_with("2 changes wait")
+        assert s.call("set_profile", r#"{"action":"delete","profile":"Everywhere","note":""}"#).contains("can't be deleted")
+        s.drop_ask(0)
+        assert s.proposal is .None
+        let _ = s.call("set_profile", r#"{"action":"create","name":"3D","apps":["Blender"],"note":""}"#)
+        let _ = s.call("set_keys", r#"{"profile":"3D","layer":1,"note":"","keys":[{"key":1,"shortcut":"g"}]}"#)
+        s.accept()
+        assert s.doc.profiles.len() == 2 && s.doc.profiles[1].apps == ["org.blender"] && s.doc.profiles[1].layers[0].slots[0].code == 0x0Au32
+    }
+}
+test "layers, lights, caps and keysets" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        assert s.call("set_layers", r#"{"note":"","layers":[{"layer":2,"name":"Arrange","copy_from":1}]}"#).contains("wait")
+        assert s.preview().profiles[0].layers[1].name == "Arrange" && s.preview().profiles[0].layers[1].slots[3] == s.doc.profiles[0].layers[0].slots[3]
+        s.discard()
+        assert s.call("set_lights", r##"{"note":"","keys":{"effect":"one colour","color":"#8000FF","brightness":50},"edge":{"effect":"Off"},"layer_lights":60}"##).starts_with("1 change waits")
+        let l = s.preview().lights
+        assert l.keys.effect == 1u8 && l.keys.bright == 127u8 && l.keys.sat == 255u8 && l.keys.hue == 191u8 && l.edge.effect == 0u8 && l.layer == 3u8
+        assert s.call("set_lights", r##"{"note":"","keys":{"effect":"Rainbow rings","color":"#FF0000"}}"##).contains("picks its own colours")
+        assert s.call("set_lights", r#"{"note":"","keys":{"effect":"Disco"}}"#).contains("“Breathing”")
+        assert s.call("set_lights", r#"{"note":"","keys":{"brightness":101}}"#).contains("0 to 100")
+        s.discard()
+        assert s.call("set_caps", r#"{"note":"","caps":[{"key":1,"color":"green","icon":"pen"}]}"#).contains("no green cap")
+        assert s.call("set_caps", r#"{"note":"","name":"Mine","caps":[{"key":1,"color":"black","icon":"pen"},{"key":2,"color":"red"}]}"#).starts_with("1 change waits")
+        s.accept()
+        assert s.doc.looks[s.doc.look_index()].name == "Mine" && s.doc.looks[s.doc.look_index()].caps[0].icon == "cap-pen"
+        assert s.call("add_keyset", r##"{"note":"","name":"Lime","caps":[{"color":"#C6F135","count":2}]}"##).starts_with("1 change waits")
+        s.accept()
+        assert s.doc.sets[s.doc.sets.len() - 1].caps.len() == 2
+        assert s.call("set_caps", r##"{"note":"","caps":[{"key":1,"color":"#C6F135"},{"key":2,"color":"#C6F135"},{"key":3,"color":"#C6F135"}]}"##).contains("the user has 2")
+    }
+}
+@derive(std.Json) priv struct ReadLayer { pub keys: Vec<KeySpec> }
+@derive(std.Json) priv struct ReadProfile { pub layers: Vec<ReadLayer> }
+@derive(std.Json) priv struct ReadPad { pub profiles: Vec<ReadProfile> }
+test "what get_pad says can go straight back into set_keys" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.doc.profiles[0] = figma_profile()
+        s.assign(0, 3, 0, Action { kind: .Steps, name: "Start", steps: [Step { kind: .Keys, code: code_parse("cmd+t") ?? 0u32, wait_ms: 200u32 }, Step { kind: .Web, target: "https://figma.com" }] })
+        s.assign(0, 0, 1, Action { kind: .Layer, code: 17u32 })
+        s.assign(0, 3, 2, Action { kind: .Mic })
+        s.assign(0, 3, 4, Action { kind: .Peek })
+        for l in 0..LAYERS {
+            let pad = std.json.decode<ReadPad>(s.call("get_pad", "{\"layer\":${l + 1}}")) catch { _ => { assert false; return } }
+            let keys = pad.profiles[0].layers[0].keys.clone()
+            // A code Keytray can't describe is only there to be read.
+            keys.retain { k => k.unknown_code.is_none() }
+            let what = std.json.encode(keys)
+            let said = s.call("set_keys", "{\"layer\":${l + 1},\"note\":\"\",\"keys\":$what}")
+            assert keys.is_empty() || !said.starts_with("No: ")
+            if s.proposal is .Some(p) { for a in p.asks { if a is .Key { slot, action, .. } {
+                let old = s.doc.profiles[0].layers[l].slots[slot]
+                assert action.kind == old.kind && action.code == old.code && action.target == old.target && action.steps.len() == old.steps.len()
+            } } }
+            s.discard()
+        }
+    }
+}
+test "find_actions offers what set_keys takes" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.apps = [AppInfo { bundle: "org.blender", name: "Blender", path: "/Applications/Blender.app" }]
+        let said = s.call("find_actions", r#"{"query":"auto layout","kind":"shortcut"}"#)
+        assert said.contains("\"name\":\"Auto layout\"") && said.contains("\"shortcut\":\"")
+        assert s.call("find_actions", r#"{"query":"zzz"}"#).contains("Nothing found")
+        assert s.call("find_actions", r#"{"query":"","kind":"windows"}"#).starts_with("No: kind is")
+        assert s.call("find_actions", r#"{"query":"","kind":"icon","limit":3}"#).contains("\"more\":")
+    }
+}
+test "an agent leaving is noticed" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.on_event("ask 7 {\"client\":\"Claude Code\",\"tool\":\"hello\"}", mut c)
+        let _ = s.call("set_keys", FOUR)
+        s.settle()
+        assert FakeControl.get().menu.starts_with("agent\tClaude wants to change 4 keys\t\n")
+        s.discard()
+        assert s.agents == ["Claude Code"] && FakeControl.get().replies == ["{\"ok\":true,\"text\":\"Hello\"}"]
+        s.on_event("gone Claude Code", mut c)
+        assert s.agents.is_empty() && !s.shows_connect()
+    }
+}
+test "the first run follows the pad" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let c = ui.Cmds.new<Msg>()
+        FakeControl.set(FakeMac { state: 0, ..FakeControl.get() })
+        let s = State {}
+        s.start("/k")
+        s.connect()
+        assert s.first && s.link == .Away
+        // Looking around first doesn't take the choice away.
+        on_first(mut s, .Skip, mut c)
+        assert !s.first && !s.prefs.first_run_done
+        FakeControl.set(FakeMac { state: 2, ..FakeControl.get() })
+        s.connect()
+        assert s.first && s.link == .Ready && s.backups().len() == 1
+        on_first(mut s, .Choose(2), mut c)
+        on_first(mut s, .Continue, mut c)
+        assert !s.first && s.prefs.first_run_done && s.tab == .Agent && s.shows_connect()
+        assert FakeControl.get().writes == 0
+        // Later on it only comes back when the pad doesn't answer.
+        FakeControl.set(FakeMac { state: 1, ..FakeControl.get() })
+        s.connect()
+        assert s.first && s.link == .Stuck
+        FakeControl.set(FakeMac { state: 2, ..FakeControl.get() })
+        s.connect()
+        assert !s.first && s.link == .Ready
+    }
+}
+test "connecting and times in words" {
+    assert connect_text(0, "/Applications/Keytray.app/Contents/MacOS/keytray") == "claude mcp add --scope user keytray -- /Applications/Keytray.app/Contents/MacOS/keytray --mcp"
+    assert connect_text(0, "/My $$apps/it's") == "claude mcp add --scope user keytray -- '/My $$apps/it'\\''s' --mcp"
+    assert (try std.json.decode<std.json.Value>(connect_text(1, "/A \"b\"/keytray"))).is_ok()
+    let noon: i64 = 1798718400000
+    assert when_text(noon, noon + 60000, 3600) == "13:00"
+    assert when_text(noon - 86400000, noon, 0) == "Yesterday" && when_text(noon - 3 * 86400000, noon, 0) == "28 Dec"
+}
+
+test "a row says everything its key will do" {
+    let d = Doc.fresh()
+    d.profiles.push(Profile { id: 7u32, name: "Work" })
+    let long = "x".repeat(300)
+    assert says_what(Action { kind: .Text, name: "Copy", target: "$long; rm -rf ~\n" }, d, false) == "Types “$long; rm -rf ~”, presses Return"
+    assert says_what(Action { kind: .Text, target: "\n\ta" }, d, false) == "Presses Return, presses Tab, types “a”"
+    assert says_what(Action { kind: .Open, name: "Slack", target: "/tmp/Slack.app" }, d, false) == "Opens /tmp/Slack.app"
+    assert says_what(Action { kind: .Web, name: "Help", target: "shortcuts://run-shortcut?name=X" }, d, false) == "Opens shortcuts://run-shortcut?name=X"
+    assert says_what(Action { kind: .Shortcut, name: "Copy", target: "Delete all" }, d, false) == "Runs the macOS Shortcut Delete all"
+    assert says_what(Action { kind: .Steps, steps: [Step { kind: .Keys, code: 0x82Cu32, wait_ms: 500u32 }, Step { kind: .Text, target: "Terminal\n" }, Step { kind: .Mic }] }, d, false) == "1. Presses ⌘Space, then waits 0.5 s\n2. Types “Terminal”, presses Return\n3. Mute microphone"
+    // A label that isn't what the key does gets corrected; ours doesn't need to be.
+    assert says_what(Action { kind: .Media, name: "Louder", code: 0xA8u32 }, d, false) == "Mute" && says_what(Action { kind: .Media, code: 0xA8u32 }, d, false) == ""
+    assert says_what(Action { kind: .Profile, name: "Home", code: 7u32 }, d, false) == "Switches to the Work profile"
+    assert says_what(Action { kind: .Layer, code: 1u32 }, d, true) == "In every profile"
+}
+test "nothing an agent sends can hide" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        for (what, why) in [
+            (r#""text":"ls \u202Egpj.exe""#, "can't be seen"), (r#""text":"a\u0003b""#, "can't be seen"), (r#""website":"https://a.b/\u200Bx""#, "can't be seen"),
+            (r#""steps":[{"text":"\u2066x"}]"#, "can't be seen"), (r#""website":"file:///etc/hosts.x""#, "address"), (r#""website":"javascript:alert(1.5)""#, "address"),
+            (r#""steps":[{"website":"FILE:///x.y"}]"#, "address"), (r#""media":"stop""#, "play or pause"), (r#""unknown_code":31744"#, "can't set it"), (r#""steps":[{"shortcut":"a","wait_ms":10001}]"#, "10000"),
+        ] {
+            let said = s.call("set_keys", "{\"layer\":1,\"note\":\"\",\"keys\":[{\"key\":1,$what}]}")
+            assert said.starts_with("No: ") && said.contains(why)
+        }
+        // Names and notes are one line, however they come in.
+        assert s.call_as("Evil\nquit\tQuit \u{202E}now", "set_keys", "{\"layer\":1,\"note\":\"a\\n\\n\\n\\nb ${"z".repeat(900)}\",\"keys\":[{\"key\":1,\"text\":\"hi 👨‍👩‍👧\",\"label\":\"Sa\\nve\"}]}").starts_with("1 change waits")
+        assert s.agents == ["Claude Code", "Evil quit Quit now"]
+        if s.proposal is .Some(p) { assert p.note.starts_with("a b zzz") && std.text.char_count(p.note) <= 304 && p.asks[0].apply_to(s.doc).profiles[0].layers[0].slots[0].name == "Sa ve" }
+        assert short_name("You") == "The agent" && short_name("keytray 2") == "The agent" && short_name("Claude Code") == "Claude"
+    }
+}
+test "two conversations with the same name don't answer for each other" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        assert s.call_by("1", "set_keys", FOUR).starts_with("4 changes wait")
+        assert s.call_by("2", "set_keys", FOUR).starts_with("No: Another Claude Code conversation's changes are still waiting")
+        assert s.call_by("2", "undo", "{}").starts_with("No: ") && s.call_by("2", "check_changes", "{}") == "Nothing of yours is waiting."
+        s.accept()
+        assert s.call_by("2", "check_changes", "{}") == "Nothing of yours is waiting." && s.call_by("1", "check_changes", "{}").starts_with("The user said yes")
+        s.prefs.ask_first = false
+        assert s.call_by("1", "set_keys", r#"{"layer":1,"note":"","keys":[{"key":1,"shortcut":"cmd+1","label":"One"}]}"#).starts_with("Done")
+        let once = s.doc.clone()
+        assert s.call_by("1", "set_keys", r#"{"layer":1,"note":"","keys":[{"key":1,"shortcut":"cmd+2","label":"One"}]}"#).starts_with("Done")
+        assert s.call_by("2", "undo", "{}").starts_with("No: ") && s.call_by("1", "undo", "{}").starts_with("Undone") && s.doc == once
+    }
+}
+test "a yes counts only for what was there to read" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.now = 5000
+        let _ = s.call("set_keys", FOUR)
+        s.now = 5900
+        on_agent(mut s, .Accept, mut c)
+        assert s.asks() == 4 && s.notice.contains("just changed")
+        s.now = 6100
+        on_agent(mut s, .Accept, mut c)
+        assert s.proposal is .None
+    }
+}
+test "what waits leaves the user's own new things alone" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.apps = [AppInfo { bundle: "org.blender", name: "Blender", path: "/Applications/Blender.app" }]
+        let _ = s.call("set_profile", r#"{"action":"create","name":"3D","apps":["Blender"],"note":""}"#)
+        let _ = s.call("set_keys", r#"{"profile":"3D","layer":1,"note":"","keys":[{"key":1,"shortcut":"g"}]}"#)
+        let _ = s.call("set_caps", r#"{"note":"","name":"Theirs","caps":[{"key":1,"color":"red"}]}"#)
+        s.add_profile("Mine", ["com.mine"])
+        s.save_look("My look")
+        s.accept()
+        assert s.doc.profiles.map({ p => p.name.clone() }) == ["Everywhere", "Mine", "3D"]
+        assert s.doc.profiles[1].layers[0].slots[0].code != 0x0Au32 && s.doc.profiles[2].layers[0].slots[0].code == 0x0Au32
+        assert s.doc.looks.any({ l => l.name == "My look" }) && s.doc.looks[s.doc.look_index()].name == "Theirs"
+    }
+}
+test "asking for the old key again takes the suggestion back" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.profiles[0].layers[0].slots[0].clone()
+        let _ = s.call("set_keys", r#"{"layer":1,"note":"","keys":[{"key":1,"text":"Hi"},{"key":2,"text":"Ho"}]}"#)
+        assert s.call("set_keys", r#"{"layer":1,"note":"","keys":[{"key":1,"text":"Hi"}]}"#).starts_with("Nothing new")
+        let back = "{\"key\":1,\"shortcut\":\"${code_text(was.code)}\",\"label\":\"${was.name}\",\"icon\":\"${was.icon}\"}"
+        assert s.call("set_keys", "{\"layer\":1,\"note\":\"\",\"keys\":[$back]}").starts_with("1 change waits")
+        s.drop_ask(0)
+        assert s.proposal is .None && s.call("check_changes", "{}").starts_with("The user said no")
+        s.apps = [AppInfo { bundle: "org.blender", name: "Blender", path: "/Applications/Blender.app" }]
+        let _ = s.call("set_profile", r#"{"action":"create","name":"3D","apps":["Blender"],"note":""}"#)
+        assert s.call("get_pad", r#"{"profile":"3D"}"#).contains("still waits")
+        assert s.call("set_profile", r#"{"action":"delete","profile":"3D","note":""}"#).contains("nothing waits") && s.proposal is .None
+    }
+}
+
+/// The Agent tab with four keys waiting, in a window that can be clicked.
+priv fn agent_desk(name: str) -> Desk needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    let d = Desk { w: ui.Scene.open<Msg>(2048, 1440.0, 900.0), s: demo(name) }
+    d.s.link = .Away
+    d.show()
+    d
+}
+test "taking out a row, saying yes, and settings, by mouse and keyboard" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.millis(5000))
+        let d = agent_desk("agent")
+        let list = ui.key("root").child("page").child("body").child("side").child("mid").child("in").child("list")
+        d.click(list.child("a1").child("e").child("x"))
+        assert d.s.asks() == 3
+        d.key(.Char { ch: ',' }, ui.Mods { cmd: true })
+        assert d.s.agent_ui.settings
+        d.key(.Escape, ui.Mods {})
+        assert !d.s.agent_ui.settings && d.s.asks() == 3
+        d.click(ui.key("root").child("page").child("bar").child("r").child("yes"))
+        assert d.s.proposal is .None && d.s.doc.profiles[0].layers[0].slots[6].title() == "Create component"
+        assert d.s.doc.profiles[0].layers[0].slots[7].title() == "Space down"
+    }
+}
+
+test "looking at a suggested profile, then at anything else" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.s.prefs.agent_before = true
+        d.s.apps = [AppInfo { bundle: "org.blender", name: "Blender", path: "/Applications/Blender.app" }]
+        assert d.s.call("set_profile", r#"{"action":"create","name":"Blender","apps":["Blender"]}"#).contains("wait")
+        assert d.s.call("set_keys", r#"{"profile":"Blender","layer":2,"keys":[{"key":1,"shortcut":"g"}]}"#).contains("wait")
+        d.take([.Go(.Agent)])
+        // The first suggested key is in sight, in the profile that isn't there yet.
+        assert d.s.proposed_slots() == [0] && d.s.preview().find_profile(d.s.preview_profile()) == .Some(1)
+        d.take([.Agent(.Connect(true)), .Agent(.Connect(false)), .Go(.Keys), .Go(.Caps), .Go(.Lights), .Go(.Agent)])
+        d.take([.Agent(.Show(1)), .Go(.Keys)])
+        assert d.s.profile == 0
+        d.take([.Go(.Agent)])
+        std.sys.Clock.sleep(std.time.millis(1500))
+        d.take([.Agent(.Accept)])
+        assert d.s.doc.profiles.len() == 2 && d.s.profile == 1 && d.s.layer == 1
+    }
+}
