@@ -1,0 +1,54 @@
+/// Keycode names, reading shortcuts, and the action library.
+namespace keytray
+
+test "shortcuts read the way people write them" {
+    for t in ["⇧⌘K", "⌘⇧K", "shift+cmd+k", "Shift Command K", "cmd-shift-k", "command + SHIFT + K"] { assert code_parse(t) == .Some(0x0A0Eu32) }
+    assert code_text(0x0A0Eu32) == "⇧⌘K"
+    assert code_parse("v") == .Some(0x19u32)
+    assert code_parse("⌥A") == .Some(0x0404u32)
+    assert code_parse("⌃⌥V") == .Some(0x0519u32)
+    assert code_parse("cmd++") == .Some(0x082Eu32)
+    assert code_parse("⌘-") == .Some(0x082Du32)
+    assert code_parse("cmd+-") == .Some(0x082Du32)
+    assert code_parse("-") == .Some(0x2Du32)
+    assert code_parse("?") == .Some(0x0238u32)
+    assert code_parse("⌘?") == .Some(0x0A38u32)
+    assert code_parse("Option Command Return") == .Some(0x0C28u32)
+    assert code_parse("ctrl+up") == .Some(0x0152u32)
+    assert code_parse("⌘") == .Some(0xE3u32)
+    assert code_parse("F13") == .Some(0x68u32)
+    assert code_parse("F20") == .Some(0x6Fu32)
+    for t in ["", "  ", "cmd+shift", "hello", "cmd+kk", "⌘⌘"] { assert code_parse(t).is_none() }
+}
+test "every key reads back from its own name" {
+    for u in 4..0x74u32 { for m in [0u32, COMMAND, CTRL | SHIFT, 0x0F00u32] { assert code_parse(code_text(m | u)) == .Some(m | u) } }
+}
+test "the Figma library has the pad's own shortcuts" {
+    let all = figma_actions()
+    assert all.len() >= 58
+    // From the keymap in Work Louder's Figma firmware.
+    for c in [("Move", 0x19u32), ("Pen", 0x13u32), ("Arrow", 0x020Fu32), ("Rectangle", 0x15u32), ("Ellipse", 0x12u32), ("Line", 0x0Fu32), ("Align left", 0x0404u32), ("Space down", 0x0519u32), ("Space across", 0x050Bu32), ("Align right", 0x0407u32), ("Frame", 0x09u32), ("Comment", 0x06u32), ("Create component", 0x0C0Eu32), ("Detach instance", 0x0C05u32), ("Redo", 0x0A1Du32), ("Present", 0x0C28u32), ("Show or hide the interface", 0x0831u32)] { assert action_named(all, c.0).code == c.1 }
+}
+test "nothing in the library is broken" {
+    let all = figma_actions()
+    all.append_move(move mac_actions())
+    all.append_move(move media_actions())
+    all.append_move(move dial_actions())
+    all.append_move(move layer_actions(["Tools", "Arrange", "Components", "Layer 4"]))
+    for o in all {
+        assert !o.group.is_empty()
+        assert o.action.kind is .Mic | .Layer || o.action.code != 0u32
+        assert icon_char(o.action.icon) != icon_char("no such icon")
+    }
+}
+test "titles say what a key does" {
+    assert Action {}.title() == "Nothing yet"
+    assert Action { kind: .Keys, code: 0x0204u32 }.title() == "⇧A"
+    assert Action { kind: .Open, target: "/Applications/Figma.app" }.title() == "Figma"
+    assert Action { kind: .Open, target: "/Users/me/Work/" }.title() == "Work"
+    assert Action { kind: .Web, target: "https://www.figma.com/files" }.title() == "figma.com"
+    assert Action { kind: .Media, code: 0xA9u32 }.title() == "Volume up"
+    assert Action { kind: .Layer, code: 17u32 }.title() == "Hold for layer 2"
+    assert Action { kind: .Raw, code: 0x7820u32 }.title() == "Lights on or off"
+    assert slot_name(0) == "Row 1, key 1" && slot_name(3) == "Row 2, key 2" && slot_name(9) == "Row 3, key 4" && slot_name(10) == "Row 4, key 1" && slot_name(KNOB_LEFT) == "Knob, turned left"
+}

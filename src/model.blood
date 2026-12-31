@@ -1,0 +1,187 @@
+/// What Keytray knows: profiles of keys, caps, lights and history. Pure data, saved as JSON.
+namespace keytray
+
+/// Layers the pad has. The smiley key always goes to the next one.
+pub const LAYERS: u64 = 4
+/// Keys with a cap, numbered 1 to 12 on screen and 0 to 11 here, in reading order.
+pub const KEYS: u64 = 12
+/// Everything on a layer that can do something: 12 keys, then the ones below.
+pub const SLOTS: u64 = 19
+pub const ROLLER_PRESS: u64 = 12
+pub const KNOB_PRESS: u64 = 13
+/// The Figma mark printed bottom left, a touch key.
+pub const MARK_TOUCH: u64 = 14
+pub const ROLLER_DOWN: u64 = 15
+pub const ROLLER_UP: u64 = 16
+pub const KNOB_LEFT: u64 = 17
+pub const KNOB_RIGHT: u64 = 18
+
+/// What a key does.
+///
+/// `Keys`, `Media` and `Layer` live on the pad and work on any computer. The rest need Keytray
+/// running: the pad sends a hidden shortcut and Keytray does the work.
+@derive(Copy, Eq, Show, std.Json) pub enum Kind {
+    None
+    /// One shortcut. `code` is a QMK keycode with left-hand modifiers in bits 8 to 12.
+    Keys
+    /// Volume, playback, brightness. `code` is a QMK keycode.
+    Media
+    /// `code` 0 to 3 goes to that layer, 4 to the next, 16 to 19 holds it while pressed.
+    Layer
+    /// Opens the app, file or folder at the path in `target`.
+    Open
+    /// Opens the address in `target`.
+    Web
+    /// Runs the macOS Shortcut called `target`.
+    Shortcut
+    /// Types `target`.
+    Text
+    /// Mutes or unmutes the microphone.
+    Mic
+    /// Switches to the profile whose id is `code`, or back to automatic with 0.
+    Profile
+    /// Shows what every key does, on top of whatever is on screen.
+    Peek
+    /// Does `steps` one after another.
+    Steps
+    /// Something the pad had that Keytray can't describe. `code` is kept as it was.
+    Raw
+}
+
+/// One step of a `Steps` action. Never nested.
+@derive(Eq, std.Json) pub struct Step {
+    pub kind: Kind = .None
+    pub name: str = ""
+    pub code: u32 = 0u32
+    pub target: str = ""
+    /// Pause after this step, in milliseconds.
+    pub wait_ms: u32 = 0u32
+}
+@derive(Eq, std.Json) pub struct Action {
+    pub kind: Kind = .None
+    /// The label on the cap. Empty falls back to a name made from the rest.
+    pub name: str = ""
+    /// Icon name from `icons.blood`. Empty falls back to one for the kind, or the app's own icon.
+    pub icon: str = ""
+    pub code: u32 = 0u32
+    pub target: str = ""
+    pub steps: Vec<Step> = []
+}
+
+/// Four of these make a profile.
+@derive(Eq, std.Json) pub struct Layer {
+    pub name: str = ""
+    /// Always `SLOTS` long once `Doc.normalize` has run.
+    pub slots: Vec<Action> = []
+}
+
+/// A full set of layers, used by itself or while one of `apps` is in front.
+@derive(Eq, std.Json) pub struct Profile {
+    pub id: u32 = 0u32
+    pub name: str = ""
+    /// Bundle ids. The first profile has none and is used whenever no other fits.
+    pub apps: Vec<str> = []
+    pub layers: Vec<Layer> = []
+    /// What the keys did in the caps looks that were on show before, so going back to one brings its keys back.
+    pub look_keys: Vec<LookKeys> = []
+}
+/// The 12 keys on the first layer as they were in one caps look.
+@derive(Eq, std.Json) pub struct LookKeys { pub look: u32 = 0u32, pub keys: Vec<Action> = [] }
+
+/// One cap: its colour and what's printed on it.
+@derive(Eq, std.Json) pub struct Cap {
+    /// 0xRRGGBB.
+    pub color: u32 = 0x292928u32
+    /// Printed icon, or empty for a plain cap.
+    pub icon: str = ""
+    pub name: str = ""
+    /// The `Keyset.id` it comes from.
+    pub set: u32 = 0u32
+}
+
+/// Caps the user owns. `caps` lists every one, so two reds are two entries.
+@derive(Eq, std.Json) pub struct Keyset {
+    pub id: u32 = 0u32
+    pub name: str = ""
+    pub caps: Vec<Cap> = []
+}
+
+/// A way to arrange the caps on the pad.
+@derive(Eq, std.Json) pub struct Look {
+    pub id: u32 = 0u32
+    pub name: str = ""
+    /// `KEYS` long.
+    pub caps: Vec<Cap> = []
+    /// Knob colour, 0xRRGGBB.
+    pub knob: u32 = 0x292928u32
+}
+
+/// One group of lights, in the pad's own 0 to 255 units.
+@derive(Copy, Eq, Show, std.Json) pub struct Zone {
+    pub bright: u8 = 0u8
+    /// QMK rgblight or rgb_matrix effect number. 0 is off.
+    pub effect: u8 = 0u8
+    pub speed: u8 = 0u8
+    pub hue: u8 = 0u8
+    pub sat: u8 = 0u8
+}
+
+@derive(Copy, Eq, Show, std.Json) pub struct Lights {
+    pub edge: Zone = Zone {}
+    pub keys: Zone = Zone {}
+    /// The three little layer lights.
+    pub layer: u8 = 0u8
+}
+
+@derive(Eq, std.Json) pub struct LightLook {
+    pub id: u32 = 0u32
+    pub name: str = ""
+    pub note: str = ""
+    pub lights: Lights = Lights {}
+}
+
+@derive(Eq, std.Json) pub struct Prefs {
+    /// Agent changes wait for a yes.
+    pub ask_first: bool = true
+    /// Put every change on the pad as soon as it's made.
+    pub right_away: bool = false
+    /// Show key labels for a moment when the layer or profile changes.
+    pub peek_on_change: bool = true
+    /// 0 follows the Mac, 1 light, 2 dark.
+    pub theme: u32 = 0u32
+    pub first_run_done: bool = false
+    /// An agent has connected before, so the Agent tab needn't explain how.
+    pub agent_before: bool = false
+}
+
+/// Everything the user can change. One value, so undo is a copy.
+@derive(Eq, std.Json) pub struct Doc {
+    pub version: u32 = 1u32
+    pub next_id: u32 = 100u32
+    pub profiles: Vec<Profile> = []
+    pub sets: Vec<Keyset> = []
+    pub looks: Vec<Look> = []
+    /// `Look.id` shown in Caps.
+    pub look: u32 = 0u32
+    /// The caps the user last said are really on the pad. `KEYS` long.
+    pub caps_on_pad: Vec<Cap> = []
+    pub light_looks: Vec<LightLook> = []
+    pub lights: Lights = Lights {}
+}
+
+/// An app installed on this Mac.
+@derive(Eq) pub struct AppInfo { pub bundle: str = "", pub name: str = "", pub path: str = "" }
+
+@derive(Copy, Eq, Show, std.Json) pub enum Who { You, Agent, Keytray }
+
+/// A line in History.
+@derive(Eq, std.Json) pub struct Entry {
+    pub who: Who = .You
+    /// The agent's name when `who` is `Agent`.
+    pub name: str = ""
+    pub what: str = ""
+    /// Unix milliseconds.
+    pub at: i64 = 0
+    /// File name of the pad backup this line can restore, or empty.
+    pub backup: str = ""
+}

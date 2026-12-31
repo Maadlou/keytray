@@ -1,0 +1,523 @@
+/// Things that happen to a real pad on a real Mac, told one at a time.
+namespace keytray
+
+priv fn keys(code: u32) -> Action { Action { kind: .Keys, code } }
+priv const SAFARI: str = "app com.apple.Safari\tSafari\t/Applications/Safari.app"
+priv const FIGMA: str = "app com.figma.Desktop\tFigma\t/Applications/Figma.app"
+/// The owner's pad with a second profile for Safari that starts as a copy.
+priv fn with_safari() -> State needs { Mac, FakeControl, std.sys.Fs, std.sys.Clock } {
+    let s = ready_state()
+    s.duplicate_profile(0)
+    s.set_apps(1, ["com.apple.Safari"])
+    s
+}
+priv fn unplug(mut s: State, mut c: ui.Cmds<Msg>) needs { Mac, FakeControl, std.sys.Fs, std.sys.Clock } {
+    let m = FakeControl.get()
+    FakeControl.set(FakeMac { state: 0, shown: m.saved, ..m })
+    s.on_event("pad 0", mut c)
+}
+priv fn plug(mut s: State, mut c: ui.Cmds<Msg>) needs { Mac, FakeControl, std.sys.Fs, std.sys.Clock } {
+    FakeControl.set(FakeMac { state: 2, ..FakeControl.get() })
+    s.on_event("pad 2", mut c)
+}
+
+test "a held key goes up whatever happens to its profile or the pad" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        // ⌘ alone is on key 1 in the first profile, and Safari has something else there.
+        s.assign(1, 0, 0, keys(0x04u32))
+        assert s.put_on_pad() && FakeControl.get().triggers == [hidden_code(0, 0), 0u32]
+        s.on_event("hot 0", mut c)
+        s.on_event(SAFARI, mut c)
+        s.on_event("hotup 0", mut c)
+        assert FakeControl.get().held == ["227 down", "227 up"]
+        s.on_event("hot 0", mut c)
+        unplug(mut s, mut c)
+        assert FakeControl.get().held.view_of()[2..] == ["4 down", "4 up"] && s.pressed.is_empty()
+        s.on_event("hotup 0", mut c)
+        assert FakeControl.get().held.len() == 4
+    }
+}
+test "two keys holding the same thing let go when both are up" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(0, 0, 4, keys(0xE3u32))
+        s.assign(1, 0, 0, Action {})
+        assert s.put_on_pad()
+        s.on_event("hot 0", mut c)
+        s.on_event("hot 4", mut c)
+        s.on_event("hotup 0", mut c)
+        assert !FakeControl.get().held.contains("227 up")
+        s.on_event("hotup 4", mut c)
+        assert FakeControl.get().held.contains("227 up")
+    }
+}
+test "the picture of the keys goes when its key does, in another profile too" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(0, 0, 4, Action { kind: .Peek })
+        assert s.put_on_pad()
+        s.now = 1000
+        s.on_event("hot 4", mut c)
+        s.on_event(SAFARI, mut c)
+        s.now = 3000
+        s.on_event("hotup 4", mut c)
+        assert !s.peek && !s.inner.peek_stays
+        // A tap keeps it, and a note on it doesn't stay for good.
+        s.on_event(FIGMA, mut c)
+        s.on_event("hot 4", mut c)
+        s.on_event("hotup 4", mut c)
+        s.on_event("mic 1", mut c)
+        assert s.peek && s.peek_note == "Microphone off"
+        s.hide_peek(s.inner.peeks)
+        assert s.peek && s.peek_note == ""
+        s.on_event("hot 4", mut c)
+        assert !s.peek
+        s.on_event("hotup 4", mut c)
+        s.on_event("hot 4", mut c)
+        unplug(mut s, mut c)
+        assert !s.peek
+    }
+}
+test "power starts the pad on its first layer" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(0, 1, 2, Action { kind: .Layer, code: 19u32 })
+        assert s.put_on_pad()
+        s.on_event("matrix 00000008", mut c)
+        s.on_event("matrix 00000000", mut c)
+        s.on_event("matrix 00010000", mut c)
+        assert s.pad_layer == 3
+        unplug(mut s, mut c)
+        s.on_event("matrix 00000000", mut c)
+        plug(mut s, mut c)
+        assert s.pad_layer == 0
+        // Out and in again before Keytray got to it.
+        s.on_event("matrix 00000008", mut c)
+        assert s.pad_layer == 1
+        s.on_event("pad 0", mut c)
+        s.on_event("pad 2", mut c)
+        assert s.pad_layer == 0 && s.link == .Ready
+    }
+}
+test "held layers work like on the pad: the highest one wins, and going to a layer ends them" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(0, 0, 2, Action { kind: .Layer, code: 17u32 })
+        s.assign(0, 1, 3, Action { kind: .Layer, code: 18u32 })
+        assert s.put_on_pad()
+        s.on_event("matrix 00010000", mut c)
+        s.on_event("matrix 00030000", mut c)
+        assert s.pad_layer == 2
+        // The first one goes up first.
+        s.on_event("matrix 00020000", mut c)
+        assert s.pad_layer == 2
+        s.on_event("matrix 00000000", mut c)
+        assert s.pad_layer == 0
+        // The smiley while holding.
+        s.on_event("matrix 00010000", mut c)
+        s.on_event("matrix 00010008", mut c)
+        assert s.pad_layer == 2
+        s.on_event("matrix 00000000", mut c)
+        assert s.pad_layer == 2
+    }
+}
+test "History never loses a way back" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let first = s.history[0].backup.clone()
+        s.now = 10000
+        s.assign(0, 0, 5, keys(0x04u32))
+        s.note(Entry { who: .Keytray, what: "Backed up the pad as it was", at: 10001, backup: "x" })
+        s.now = 10200
+        s.assign(0, 0, 5, keys(0x05u32))
+        assert s.history.any({ e => e.backup == "x" }) && s.done.len() == 1
+        for i in 0..500u64 { s.now += 5000; s.rename_layer(0, 1, "L$i") }
+        assert s.history.len() == 400 && s.history[0].backup == first
+        s.save()
+        std.sys.Fs.write("/k/history.json", std.bytes.of_str("nope"))?
+        let t = State {}
+        t.start("/k")
+        assert t.history.len() == 1 && t.history[0].backup == first
+    }
+}
+test "a damaged file costs only what was in it" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        s.assign(1, 0, 5, keys(0x04u32))
+        assert s.put_on_pad()
+        s.save()
+        std.sys.Fs.write("/k/keys.json", std.bytes.of_str("{"))?
+        let t = State {}
+        t.start("/k")
+        assert t.doc.profiles == s.doc.profiles && t.notice.contains("keys.json")
+        std.sys.Fs.write("/k/prefs.json", std.bytes.of_str("{"))?
+        t.save()
+        let u = State {}
+        u.start("/k")
+        u.connect()
+        assert u.prefs.first_run_done && !u.first && u.doc.profiles.len() == 2 && u.waiting() == 0
+    }
+}
+test "files from other versions open" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Fs.make_dir_all("/k")?
+        std.sys.Fs.write("/k/prefs.json", std.bytes.of_str("{\"first_run_done\":true,\"shiny\":[1,{\"a\":2}]}"))?
+        std.sys.Fs.write("/k/keys.json", std.bytes.of_str("{\"version\":9,\"profiles\":[{\"id\":1,\"name\":\"Mine\",\"color\":3}]}"))?
+        let s = State {}
+        s.start("/k")
+        assert s.notice == "" && s.prefs.first_run_done && s.prefs.ask_first && s.doc.profiles[0].name == "Mine" && s.doc.looks.len() > 0
+    }
+}
+test "with nowhere to save, the pad is left alone and Keytray says why" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        std.sys.Fs.write("/k", std.bytes.of_str("in the way"))?
+        let s = State {}
+        s.start("/k")
+        assert s.notice.starts_with("Keytray can't save")
+        s.connect()
+        assert s.link == .Ready && s.first
+        assert !s.start_with(.Figma) && s.notice.contains("left the pad alone") && FakeControl.get().writes == 0
+        assert !s.start_with(.Nothing) && FakeControl.get().writes == 0
+        assert s.start_with(.AsItIs) && s.doc.profiles[0].layers[0].slots[0].title() == "⌘"
+    }
+}
+test "keys set up without the pad are still there when it's plugged in" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        FakeControl.set(FakeMac { state: 0, ..FakeControl.get() })
+        let s = State {}
+        let c = ui.Cmds.new<Msg>()
+        s.start("/k")
+        s.connect()
+        on_first(mut s, .Skip, mut c)
+        s.assign(0, 0, 5, keys(0x04u32))
+        plug(mut s, mut c)
+        assert !s.first && s.prefs.first_run_done && s.notice == "" && s.waiting() > 1 && s.backups().len() == 1
+        assert s.doc.profiles[0].layers[0].slots[5].code == 4u32 && FakeControl.get().writes == 0
+        assert s.put_on_pad() && s.waiting() == 0
+    }
+}
+test "hidden shortcuts left by a Keytray that's gone aren't news" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let m = FakeControl.get()
+        m.keys[2] = hidden_code(0, 1)
+        m.keys[16 + 2] = hidden_code(1, 1)
+        FakeControl.set(m)
+        assert s.doc.profiles[0].layers[0].slots[1].kind == .None
+        replug(mut s)
+        assert s.notice == "" && s.waiting() == 0
+    }
+}
+test "what only the pad can do stays the same in every profile" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.add_profile("Safari", ["com.apple.Safari"])
+        assert s.put_on_pad() && FakeControl.get().keys[12] == RGB_TOGGLE
+        assert s.doc.profiles[1].layers[0].slots[MARK_TOUCH].kind == .Raw
+        // ⌘ and ⌥ by themselves come along, so they still work with the mouse.
+        assert FakeControl.get().keys[0] == 226u32 && FakeControl.get().keys[1] == 227u32
+    }
+}
+test "a layer below the one you're on can't be held, so it isn't offered" {
+    let s = State {}
+    s.layer = 2
+    s.keys_ui.pick = .More
+    let holds = [o.action.code for o in s.offers() if o.action.kind == .Layer && o.action.code >= 16u32]
+    assert holds == [19u32]
+    s.slot = KNOB_LEFT
+    assert !s.offers().any({ o => o.action.kind == .Layer && o.action.code >= 16u32 })
+}
+test "a restore answers what was asked before it" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let m = FakeControl.get()
+        m.keys[1] = 0x04u32
+        FakeControl.set(m)
+        replug(mut s)
+        let first = s.history[0].backup.clone()
+        assert s.fix == .TakeFromPad && s.restore(first)
+        assert s.notice == "" && s.fix == .None && s.waiting() == 0 && FakeControl.get().keys == pad_today().keys
+        let n = FakeControl.get().writes
+        assert s.restore(first) && FakeControl.get().writes == n
+    }
+}
+test "steps go in order, and other keys work during a wait" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        let id = s.live.profiles[0].id
+        s.pin(s.doc.profiles[1].id, mut c)
+        assert s.put_on_pad()
+        s.pin(s.doc.profiles[1].id, mut c)
+        s.try_action(Action { kind: .Steps, steps: [Step { kind: .Web, target: "a.com", wait_ms: 5000u32 }, Step { kind: .Profile, code: id }, Step { kind: .Keys, code: 4u32, wait_ms: 100u32 }] }, mut c)
+        assert FakeControl.get().ran == ["5 0 a.com 0"] && s.active == 1
+        s.try_action(Action { kind: .Web, target: "b.com" }, mut c)
+        // The same key again waits for its turn.
+        s.try_action(Action { kind: .Steps, steps: [Step { kind: .Web, target: "c.com" }] }, mut c)
+        assert FakeControl.get().ran.len() == 2
+        s.go_on(mut c)
+        assert s.active == 0 && FakeControl.get().ran == ["5 0 a.com 0", "5 0 b.com 0", "1 4  0"] && s.inner.steps_wait
+        s.go_on(mut c)
+        assert FakeControl.get().ran.len() == 4 && !s.inner.steps_wait
+    }
+}
+test "a pad that never says which keys are down isn't said to be on a layer" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(0, 2, 0, keys(0x04u32))
+        assert s.put_on_pad()
+        s.on_event("hot 64", mut c)
+        assert s.pad_layer == 2 && s.pressed == [0u64] && !s.knows_layer()
+        s.on_event("hotup 64", mut c)
+        unplug(mut s, mut c)
+        plug(mut s, mut c)
+        s.on_event("matrix 02000000", mut c)
+        assert s.knows_layer() && s.pad_layer == 0
+    }
+}
+test "an app going away and another coming at once ends on the last one" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(1, 0, 0, keys(0x04u32))
+        assert s.put_on_pad()
+        for e in [FIGMA, SAFARI, FIGMA, SAFARI] { s.on_event(e, mut c) }
+        assert s.active == 1
+        // Deleting the profile in use falls back to the first one, and a profile it was held on does too.
+        s.pin(s.doc.profiles[1].id, mut c)
+        s.delete_profile(1)
+        assert s.active == 1 && s.put_on_pad() && s.active == 0 && s.pinned == 0u32
+        s.on_event("hot 0", mut c)
+        assert FakeControl.get().triggers.is_empty() && FakeControl.get().keys == pad_today().keys
+    }
+}
+test "a pad that takes forever is left alone" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.assign(0, 0, 5, keys(0x04u32))
+        std.sys.Clock.TestControl.set_step(std.time.millis(200))
+        let asked = FakeControl.get().asked.len()
+        assert !s.put_on_pad() && s.notice.contains("too slowly") && s.fix == .TryAgain
+        assert FakeControl.get().writes == 0 && FakeControl.get().asked.len() < asked + 20
+    }
+}
+test "pulling the pad out in the middle of a write" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.doc.profiles[0] = figma_profile()
+        s.doc_changed()
+        let waiting = s.waiting()
+        FakeControl.set(FakeMac { break_at: .Some(9), silent: 100000, ..FakeControl.get() })
+        assert !s.put_on_pad()
+        s.settle()
+        FakeControl.set(FakeMac { silent: 0, ..FakeControl.get() })
+        unplug(mut s, mut c)
+        assert s.link == .Away && !s.first && s.waiting() == waiting && s.notice.contains("half changed")
+        plug(mut s, mut c)
+        assert s.fix == .PutOnPad && s.waiting() == waiting && FakeControl.get().writes == 9
+        // The user changes their mind about all of it: the pad still has to be put right.
+        s.doc = s.live.clone()
+        s.doc_changed()
+        s.use_fix()
+        s.settle()
+        assert s.notice == "" && FakeControl.get().keys == pad_today().keys && FakeControl.get().dials == pad_today().dials
+    }
+}
+test "keeping what the pad has leaves other changes waiting" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.assign(0, 0, 5, keys(0x05u32))
+        let m = FakeControl.get()
+        m.keys[1] = 0x04u32
+        FakeControl.set(m)
+        replug(mut s)
+        // Still not decided the next time it's plugged in.
+        replug(mut s)
+        assert s.waiting() == 2 && s.fix == .TakeFromPad
+        s.use_fix()
+        assert s.waiting() == 1 && s.doc.profiles[0].layers[0].slots[0].code == 4u32 && s.doc.profiles[0].layers[0].slots[5].code == 5u32
+        assert s.put_on_pad() && FakeControl.get().writes == 1
+    }
+}
+test "lights turned off with a key on the pad come back when they're changed here" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.lights
+        let m = FakeControl.get()
+        m.shown.edge.effect = 0u8
+        m.shown.keys.effect = 0u8
+        FakeControl.set(m)
+        s.now += 60000
+        s.set_lights(Lights { edge: Zone { bright: 100u8, ..was.edge }, ..was }, "Dimmer")
+        s.settle()
+        assert FakeControl.get().shown.shows(s.doc.lights)
+        m = FakeControl.get()
+        m.shown.edge.effect = 0u8
+        FakeControl.set(m)
+        s.keep_lights()
+        assert s.lights_kept() && s.doc.lights.edge.bright == 100u8 && FakeControl.get().saved.edge == s.doc.lights.edge
+    }
+}
+test "with right away on, trouble is said once and nothing is lost" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.prefs.right_away = true
+        s.now = 10000
+        s.assign(0, 0, 5, keys(0x05u32))
+        s.settle()
+        FakeControl.set(FakeMac { break_at: .Some(0), silent: 100000, ..FakeControl.get() })
+        s.now = 10500
+        s.save_soon()
+        assert s.fix == .TryAgain && s.waiting() == 1 && !s.inner.unsaved
+        let asked = FakeControl.get().asked.len()
+        s.settle()
+        assert !s.inner.unsaved && FakeControl.get().asked.len() == asked
+        FakeControl.set(FakeMac { silent: 0, ..FakeControl.get() })
+        s.use_fix()
+        assert s.notice == "" && s.link == .Ready && s.inner.unsaved
+        s.now = 20000
+        s.save_soon()
+        assert s.waiting() == 0 && FakeControl.get().keys[7] == 0x05u32
+    }
+}
+test "quitting lets go, saves, and puts the lights back" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = with_safari()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(1, 0, 0, Action {})
+        assert s.put_on_pad()
+        s.on_event("hot 0", mut c)
+        s.assign(0, 0, 5, keys(0x05u32))
+        s.set_lights(Lights {}, "Off")
+        s.settle()
+        s.goodbye()
+        assert FakeControl.get().held == ["227 down", "227 up"] && FakeControl.get().shown.shows(pad_today().shown)
+        let t = State {}
+        t.start("/k")
+        t.connect()
+        assert t.waiting() == 1 && t.doc.lights == Lights {} && t.notice == ""
+    }
+}
+test "every first choice ends on the pad, and a pad that fails keeps asking" {
+    for choice in 0..4u64 {
+        provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+            let s = State {}
+            let c = ui.Cmds.new<Msg>()
+            s.start("/k")
+            assert s.first
+            s.on_event("pad 2", mut c)
+            assert s.first && s.link == .Ready && s.first_ui.saved_at >= 0 && s.backups().len() == 1
+            on_first(mut s, .Choose(choice), mut c)
+            if choice == 1 || choice == 3 {
+                FakeControl.set(FakeMac { forget_at: .Some(3), ..FakeControl.get() })
+                on_first(mut s, .Continue, mut c)
+                s.settle()
+                assert s.first && !s.prefs.first_run_done && s.fix == .PutOnPad && FakeControl.get().keys == pad_today().keys
+                FakeControl.set(FakeMac { forget_at: .None, ..FakeControl.get() })
+            }
+            on_first(mut s, .Continue, mut c)
+            s.settle()
+            let m = FakeControl.get()
+            assert !s.first && s.prefs.first_run_done && s.notice == "" && s.waiting() == 0 && s.doc.profiles.len() == 1
+            assert m.keys == s.doc.compile().keys && m.dials == s.doc.compile().dials && m.shown == pad_today().shown && m.light_saves == 0
+            assert (m.writes == 0) == (choice == 0 || choice == 2)
+            assert if choice == 2 { s.tab == .Agent && s.agent_ui.connect } else { s.tab == .Keys }
+            if choice == 3 { for l in 0..4u64 { for k in 0..15u64 { assert m.keys[l * 16 + k] == 0u32 }; assert m.keys[l * 16 + 15] == 0x5200u32 + ((l + 1) % 4).to_u32() } }
+            // And the way back.
+            assert s.restore(s.history[0].backup.clone()) && FakeControl.get().keys == pad_today().keys && FakeControl.get().dials == pad_today().dials
+        }
+    }
+}
+/// The next of a fixed run of numbers below `n`.
+priv fn roll(mut seed: u64, n: u64) -> u64 { seed = (seed * 1103515245 + 12345) % 2147483648; seed / 65536 % n }
+priv fn any_action(mut seed: u64) -> Action {
+    match roll(mut seed, 10) {
+        0 => Action {}
+        1 => keys(0xE0u32 + roll(mut seed, 8).to_u32())
+        2 => Action { kind: .Media, code: 0xA9u32 }
+        3 => Action { kind: .Layer, code: [0u32, 3u32, 4u32, 17u32, 19u32][roll(mut seed, 5)] }
+        4 => Action { kind: .Open, target: "/a.app" }
+        5 => Action { kind: .Peek }
+        6 => Action { kind: .Profile, code: roll(mut seed, 4).to_u32() + 99u32 }
+        7 => Action { kind: .Steps, steps: [Step { kind: .Keys, code: 4u32, wait_ms: 50u32 }, Step { kind: .Peek }] }
+        8 => Action { kind: .Raw, code: RGB_TOGGLE }
+        _ => keys((roll(mut seed, 16) << 8 | 4 + roll(mut seed, 60)).to_u32())
+    }
+}
+test "thousands of random things in a row leave the pad and Keytray agreeing" {
+    for start in [7u64, 11, 99, 31337] { provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        let seed: u64 = start
+        s.now = 1000
+        for _i in 0..2000u64 {
+            s.now += roll(mut seed, 900).to_i64()
+            let profile = roll(mut seed, s.doc.profiles.len())
+            let (layer, slot) = (roll(mut seed, LAYERS), roll(mut seed, SLOTS))
+            match roll(mut seed, 24) {
+                0 | 1 | 2 => s.assign(profile, layer, slot, any_action(mut seed))
+                3 => s.swap_slots(profile, layer, slot, roll(mut seed, SLOTS))
+                4 => if s.doc.profiles.len() < 5 { if slot < 9 { s.add_profile("New", ["app$slot"]) } else { s.duplicate_profile(profile) } }
+                5 => s.delete_profile(profile)
+                6 => s.set_apps(profile, ["app$slot"])
+                7 | 8 => s.undo()
+                9 => s.redo()
+                10 => { let n = s.waiting(); let was = FakeControl.get().writes; if s.put_on_pad() { assert s.waiting() == 0 && FakeControl.get().keys == s.doc.compile().keys && FakeControl.get().dials == s.doc.compile().dials; let _ = s.put_on_pad() }; if n == 0 && s.link == .Ready { assert FakeControl.get().writes - was < 77 } }
+                11 | 12 => s.on_event("hot ${layer * 32 + slot}", mut c)
+                13 | 14 => s.on_event("hotup ${layer * 32 + slot}", mut c)
+                15 => s.on_event("matrix ${if slot < 9 { "00000000" } else { "0${slot % 9}0${layer}0${slot % 7}0${slot % 8}" }}", mut c)
+                16 => s.on_event("app app$slot\tApp\t/a.app", mut c)
+                17 => if s.link == .Ready { unplug(mut s, mut c); assert s.inner.holding.is_empty() } else { FakeControl.set(FakeMac { silent: 0, ..FakeControl.get() }); plug(mut s, mut c); assert s.link == .Ready }
+                18 => { let m = FakeControl.get(); m.keys[layer * 16 + slot % 15] = 4u32 + slot.to_u32(); FakeControl.set(m) }
+                19 => FakeControl.set(FakeMac { break_at: .Some(FakeControl.get().writes + layer), silent: if slot < 6 { 1 } else { 0 }, ..FakeControl.get() })
+                20 => { let l = s.doc.lights; l.edge.hue = (slot * 13).to_u8(); l.keys.effect = layer.to_u8(); s.set_lights(l, "Changed the lights"); if slot < 5 { s.keep_lights() } }
+                21 => { s.go_on(mut c); s.save_soon(); s.use_fix() }
+                22 => { let b = s.backups(); if slot == 0 && b.len() > 0 { let _ = s.restore(b[roll(mut seed, b.len())].file.clone()) }; s.prefs.right_away = slot % 4 == 0 }
+                _ => if slot == 0 { s.goodbye(); let front = s.front.clone(); let t = State { now: s.now, front }; t.start("/k"); t.connect(); assert t.doc.profiles == s.doc.profiles; s = move t }
+            }
+            s.settle()
+            assert s.active < s.live.profiles.len() && s.profile < s.doc.profiles.len() && s.pad_layer < LAYERS
+            let m = FakeControl.get()
+            for q in m.asked { for f in [0x06u8, 0x0Au8, 0x0Bu8, 0x0Fu8, 0x10u8, 0x13u8] { assert q[0] != f } }
+            m.asked.clear()
+            FakeControl.set(m)
+            for p in s.live.profiles { if s.live.profiles[0].id != p.id { for a in p.apps { assert a.starts_with("app") } } }
+        }
+        FakeControl.set(FakeMac { silent: 0, break_at: .None, state: 2, ..FakeControl.get() })
+        s.connect()
+        assert s.link == .Ready
+        assert s.put_on_pad() && s.waiting() == 0 && FakeControl.get().keys == s.doc.compile().keys
+        for l in 0..LAYERS { for k in 0..SLOTS { s.on_event("hotup ${l * 32 + k}", mut c) } }
+        // Everything held was let go of.
+        let down: Vec<str> = []
+        for h in FakeControl.get().held {
+            let code = h.split(" ")[0].clone()
+            if h.ends_with("down") { if !down.contains(code) { down.push(code) } } else { down.retain { x => x != code } }
+        }
+        assert down.is_empty() && s.inner.holding.is_empty()
+    } }
+}
+test "a key that fails while the window is closed says so on the picture" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        FakeControl.set(FakeMac { may_press: false, ..FakeControl.get() })
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.assign(0, 0, 4, Action { kind: .Text, target: "hello" })
+        assert s.put_on_pad()
+        s.open = true
+        s.on_event("hot 4", mut c)
+        s.on_event("hotup 4", mut c)
+        assert !s.peek && s.fix == .AllowKeys
+        s.open = false
+        s.on_event("hot 4", mut c)
+        assert s.peek && s.peek_note.contains("Open Keytray") && FakeControl.get().ran.is_empty()
+    }
+}

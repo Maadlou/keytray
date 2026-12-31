@@ -1,0 +1,159 @@
+/// The pad's picture as someone uses it: turning, clicking and dragging on the real 3D models, on a made-up Mac.
+namespace keytray
+
+priv fn stage_desk(name: str) -> Desk needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    assert Scene.open(std.bytes.of_str("assets")) == 0
+    let d = desk(1440.0, 900.0)
+    if name != "keys" { d.s = demo(name) }
+    d.settle()
+    d
+}
+/// What the main loop does between frames, until nothing moves. The number of steps it took.
+priv fn Desk.settle(mut d: Desk) -> u64 needs { Scene } {
+    d.show()
+    let none = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    d.s.stage.pad = d.w.rect_of(d.s.stage.pad_id.get()) ?? none
+    d.s.stage.bag = d.w.rect_of(d.s.stage.bag_id.get()) ?? none
+    let _ = d.s.pose()
+    let n = 0u64
+    while d.s.stage.glides && n < 1000 { d.s.stage.step(0.008); n += 1 }
+    d.s.stage.place_spots([2u32, 2u32])
+    n
+}
+/// Where a slot is in the window.
+priv fn Desk.slot(d: Desk, i: u64) -> (f32, f32) {
+    let (x, y) = d.s.stage.spot(i) ?? (-1.0, -1.0)
+    (d.s.stage.pad.x + x, d.s.stage.pad.y + y)
+}
+priv fn Desk.drag(mut d: Desk, from: (f32, f32), to: (f32, f32)) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    d.do(.Down { x: from.0, y: from.1 })
+    for i in 1..9u64 {
+        let k = i.to_f32() / 8.0
+        d.do(.Move { x: from.0 + (to.0 - from.0) * k, y: from.1 + (to.1 - from.1) * k })
+        let _ = d.s.pose()
+    }
+    d.do(.Up { x: to.0, y: to.1 })
+}
+
+test "clicking a key on the pad picks it, and a dial moves the camera closer" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = stage_desk("keys")
+        for i in [0u64, 7, 11] {
+            let (x, y) = d.slot(i)
+            d.do(.Down { x, y })
+            d.do(.Up { x, y })
+            assert d.s.slot == i
+            let _ = d.settle()
+            assert d.s.stage.shot.lift[i] > 0.05
+        }
+        let far = d.s.stage.shot.dist
+        let (x, y) = d.slot(KNOB_PRESS)
+        d.do(.Down { x, y })
+        d.do(.Up { x, y })
+        let n = d.settle()
+        assert place(d.s) == .Knob && d.s.stage.shot.dist < far * 0.7
+        assert n > 10 && n < 250
+    }
+}
+
+test "dragging turns the pad, it coasts to a stop, and a double click on the desk puts it back" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = stage_desk("keys")
+        let was = d.s.stage.shot
+        let slot = d.s.slot
+        let (x, y) = d.slot(8)
+        d.drag((x, y), (x + 160.0, y - 40.0))
+        let let_go = d.s.stage.shot.yaw
+        assert let_go > was.yaw + 40.0 && d.s.slot == slot && d.s.doc == d.s.live
+        let _ = d.settle()
+        assert d.s.stage.shot.yaw >= let_go - 0.1 && d.s.stage.shot.pitch < was.pitch
+        let c = ui.Cmds.new<Msg>()
+        update(mut d.s, .Stage(.Down { view: 0u32, x: 8.0, y: 8.0, clicks: 2u32 }), mut c)
+        let _ = d.settle()
+        assert std.f32.abs(d.s.stage.shot.yaw - was.yaw) < 0.1 && std.f32.abs(d.s.stage.shot.pitch - was.pitch) < 0.1
+    }
+}
+
+test "the chosen key can be dragged onto another, and they trade places" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = stage_desk("keys")
+        let (a, b) = (d.s.at(3), d.s.at(9))
+        d.drag(d.slot(3), d.slot(9))
+        assert d.s.at(9) == a && d.s.at(3) == b
+        assert d.s.stage.grip is .None && d.s.stage.hover is .None
+    }
+}
+
+test "a cap goes from the bag to a key" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = stage_desk("caps")
+        d.s.caps_ui.key = .None
+        let _ = d.settle()
+        let b = d.s.stage.bag
+        // The first cap that's there, looking from the top left.
+        let from: Option<(f32, f32, u64)> = .None
+        for i in 0..900u64 {
+            let (x, y) = ((i % 30).to_f32() * b.w / 30.0, (i / 30).to_f32() * b.h / 30.0)
+            let hit = slot_under(d.s, 1u32, x, y)
+            if from is .None && hit >= 100 { from = .Some((b.x + x, b.y + y, hit.to_u64() - 100)) }
+        }
+        let .Some(f) = from else { assert false; return }
+        let cap = d.s.bag_caps()[f.2].clone()
+        d.drag((f.0, f.1), d.slot(4))
+        assert d.s.look_caps()[4] == cap
+    }
+}
+
+test "the real pad's keys and knob move on the picture" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = stage_desk("keys")
+        d.s.pressed = [6, KNOB_RIGHT]
+        let _ = d.settle()
+        assert d.s.stage.shot.press[6] == 1.0 && d.s.stage.shot.knob > 20.0
+        d.s.pressed = []
+        let _ = d.settle()
+        assert d.s.stage.shot.press[6] == 0.0 && d.s.stage.shot.knob > 20.0
+    }
+}
+
+test "nothing keeps moving but a moving light, and less motion stops that too" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = stage_desk("keys-unlit")
+        assert !d.s.stage.moving && d.s.stage.shot.edge[0] == 0.0
+        d.s = demo("lights")
+        let _ = d.settle()
+        assert d.s.stage.moving && !d.s.stage.glides && d.s.stage.shot.dark == 1.0
+        d.s.stage.away = true
+        let _ = d.settle()
+        assert !d.s.stage.moving
+        d.s.stage.away = false
+        d.s.stage.calm = true
+        d.s.tab = .Keys
+        d.s.stage.dirty = true
+        let _ = d.s.pose()
+        assert !d.s.stage.moving && d.s.stage.shot.dark == DIM
+    }
+}
+
+test "the edge shows the lights the pad has on every screen, and the dark theme only dims the room" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        for name in ["keys", "caps", "agent", "found", "stuck", "lights"] {
+            let d = stage_desk("$name-dark")
+            assert d.s.stage.shot.edge[0] == 0.8 && d.s.stage.shot.edge[1] == 10.0
+            assert d.s.stage.moving && !d.s.stage.glides
+            assert d.s.stage.shot.dark == (if name == "lights" { 1.0f32 } else { DIM })
+        }
+        // Nothing lights up without power.
+        assert stage_desk("plug-in").s.stage.shot.edge[0] == 0.0
+    }
+}
+
+test "both views draw, however small or odd their place is, and opening the models again is harmless" {
+    provide { Scene } {
+        for _ in 0..3u64 { assert Scene.open(std.bytes.of_str("assets")) == 0 }
+        for size in [(2u32, 2u32), (3, 401), (712, 764)] {
+            for view in 0..2u32 { assert Scene.draw(view, Shot { dark: DIM, shared: 1.0 }, size.0, size.1) != 0 }
+        }
+        assert Scene.draw(2u32, Shot {}, 10u32, 10u32) == 0 && Scene.draw(0u32, Shot {}, 0u32, 10u32) == 0
+    }
+}

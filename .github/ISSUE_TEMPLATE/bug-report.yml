@@ -1,0 +1,49 @@
+name: Bug report
+description: Report a crash, a key that does the wrong thing or other broken behavior.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Report one problem per issue. For security problems, follow the [security policy](https://github.com/Maadlou/keytray/blob/main/SECURITY.md).
+        Remove private data from anything you attach.
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Before submitting
+      options:
+        - label: I searched existing issues and did not find a duplicate.
+          required: true
+  - type: input
+    id: version
+    attributes:
+      label: Keytray version
+      description: The release you downloaded, or the commit you built.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      description: Your Mac, its macOS version and your pad. If an agent was involved, name it.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the exact error text.
+    validations:
+      required: true

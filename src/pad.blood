@@ -1,0 +1,398 @@
+/// The pad itself: reading, comparing, writing and backing up over VIA.
+namespace keytray
+
+@derive(Copy, Eq, Show) pub enum Link {
+    /// Nothing plugged in.
+    Away
+    /// The Mac sees it but it won't answer.
+    Stuck
+    Ready
+}
+
+/// Everything stored on the pad. Codes are QMK keycodes.
+@derive(Eq, std.Json) pub struct PadImage {
+    /// 4 layers of 4 by 4, by layer, row, column.
+    pub keys: Vec<u32> = []
+    /// 4 layers, 2 dials, 2 directions.
+    pub dials: Vec<u32> = []
+    /// Only read for a backup. Keytray never changes them.
+    pub macros: Vec<u32> = []
+    pub lights: Lights = Lights {}
+}
+/// Whether the keys and dials are the same.
+pub fn PadImage.same_keys(a: PadImage, b: PadImage) -> bool { a.keys == b.keys && a.dials == b.dials }
+
+/// Where a slot sits in one layer's codes: 0 to 15 a key by row and column, 16 to 19 a dial by id and direction.
+priv const PLACE: [u64; 19] = [1, 2, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 0, 3, 12, 16, 17, 18, 19]
+priv const SMILEY: u64 = 15
+
+/// The slot at a row and column, or `.None` for the smiley.
+pub fn slot_at(row: u64, col: u64) -> Option<u64> { for k in 0..SLOTS { if PLACE[k] == row * 4 + col { return .Some(k) } }; .None }
+pub fn PadImage.at(i: PadImage, layer: u64, slot: u64) -> u32 { let p = PLACE[slot]; if p < 16 { i.keys[layer * 16 + p] } else { i.dials[layer * 4 + p - 16] } }
+
+/// Modifiers for hidden shortcuts, six slots each. A modifier held on another keyboard joins in, so the first layer has
+/// three at a time and nobody has all four: a fourth makes the key do nothing, instead of what another key does.
+priv const HIDDEN_MODS: [u32; 13] = [14u32, 13u32, 11u32, 7u32, 12u32, 10u32, 9u32, 6u32, 5u32, 3u32, 8u32, 4u32, 1u32]
+/// The hidden shortcut for a slot: F13 or F16 to F20 with modifiers. F14 and F15 are brightness keys on a Mac.
+pub fn hidden_code(layer: u64, slot: u64) -> u32 {
+    let n = layer * SLOTS + slot
+    let keys = [0x68u32, 0x6Bu32, 0x6Cu32, 0x6Du32, 0x6Eu32, 0x6Fu32]
+    HIDDEN_MODS[n / 6] << 8u32 | keys[n % 6]
+}
+/// The code the pad needs for a slot: its own when every profile agrees and the pad can do it alone, else the hidden shortcut.
+pub fn Doc.slot_code(d: Doc, layer: u64, slot: u64) -> u32 {
+    let a = d.profiles[0].layers[layer].slots[slot]
+    if !a.on_pad() { return hidden_code(layer, slot) }
+    for p in d.profiles { if !p.layers[layer].slots[slot].same(a) { return hidden_code(layer, slot) } }
+    match a.kind {
+        .Layer => if a.code < 4u32 { 0x5200u32 + a.code } else if a.code == 4u32 { next_layer(layer) } else { 0x5220u32 + a.code - 16u32 }
+        .None => 0u32
+        _ => a.code
+    }
+}
+priv fn next_layer(layer: u64) -> u32 { 0x5200u32 + ((layer + 1) % LAYERS).to_u32() }
+/// Everything the pad should hold for this document.
+pub fn Doc.compile(d: Doc) -> PadImage {
+    let out = PadImage { keys: Vec.filled<u32>(64, 0u32), dials: Vec.filled<u32>(16, 0u32), lights: d.lights }
+    for l in 0..LAYERS {
+        for k in 0..SLOTS { let p = PLACE[k]; if p < 16 { out.keys[l * 16 + p] = d.slot_code(l, k) } else { out.dials[l * 4 + p - 16] = d.slot_code(l, k) } }
+        out.keys[l * 16 + SMILEY] = next_layer(l)
+    }
+    out
+}
+/// What a code from the pad does. Shortcuts get their name from the library.
+pub fn decode_code(code: u32) -> Action {
+    let key = code & 0xFFu32
+    if code == 0u32 { Action {} }
+    else if code >= 0x5200u32 && code < 0x5204u32 { Action { kind: .Layer, code: code - 0x5200u32 } }
+    else if code >= 0x5220u32 && code < 0x5224u32 { Action { kind: .Layer, code: code - 0x5220u32 + 16u32 } }
+    else if code >= 0xA8u32 && code <= 0xAEu32 || code == 0xBDu32 || code == 0xBEu32 { Action { kind: .Media, code } }
+    else if code < 0x2000u32 && (key >= 4u32 && key < 0x74u32 || key >= 0xE0u32 && key < 0xE8u32) { named(code) }
+    else { Action { kind: .Raw, code } }
+}
+/// Takes over what the pad holds. A slot that already matches keeps its name, icon and profiles; any other gets what the
+/// pad does there, in every profile. The layer and slot of each that changed.
+pub fn Doc.adopt(mut d: Doc, i: PadImage) -> Vec<(u64, u64)> {
+    let out: Vec<(u64, u64)> = []
+    for l in 0..LAYERS { for k in 0..SLOTS {
+        let code = i.at(l, k)
+        if code == d.slot_code(l, k) { continue }
+        let hidden = code == hidden_code(l, k)
+        // The pad already asks Keytray here, so what Keytray does stays.
+        if hidden && !d.profiles[0].layers[l].slots[k].same(Action {}) { continue }
+        let a = if hidden { Action {} } else { decode_code(code) }
+        if !d.profiles.any({ p => !p.layers[l].slots[k].same(a) }) { continue }
+        for p in mut d.profiles { p.layers[l].slots[k] = a.clone() }
+        out.push((l, k))
+    } }
+    out
+}
+
+/// Something the pad wouldn't do, in words for the user.
+@derive(Show) priv struct Trouble { why: str }
+
+priv const PLUG_IN: str = "Plug in the pad first."
+
+/// The only commands Keytray sends. The rest can erase the pad or put it in update mode.
+priv const ALLOWED: [u8; 13] = [0x01u8, 0x02u8, 0x04u8, 0x05u8, 0x07u8, 0x08u8, 0x09u8, 0x0Cu8, 0x0Du8, 0x0Eu8, 0x11u8, 0x12u8, 0x14u8]
+priv fn ask(q: [u8]) -> Vec<u8> needs { Mac } fails { Trouble } {
+    let ok = q[0] == 0x15u8
+    for a in ALLOWED { if a == q[0] { ok = true } }
+    if !ok { fail Trouble { why: "Keytray doesn't send that to the pad." } }
+    let full = std.Vec.zeroed_u8(32)
+    for i in 0..q.len() { full[i] = q[i] }
+    let back = std.Vec.zeroed_u8(32)
+    if Mac.pad_ask(full, mut back) != 0 { fail Trouble { why: "The pad stopped answering." } }
+    if back[0] != q[0] { fail Trouble { why: "The pad didn't understand Keytray." } }
+    back
+}
+priv fn hi(n: u32) -> u8 { (n >> 8u32 & 0xFFu32).to_u8() }
+priv fn lo(n: u32) -> u8 { (n & 0xFFu32).to_u8() }
+
+/// Longest a pad may take to say what's on it. That's 80 ms when all is well, and the window waits for it.
+priv const SLOW_MS: i64 = 1500
+/// Reads every key, dial and light. About 30 questions.
+priv fn read_pad() -> PadImage needs { Mac, std.sys.Clock } fails { Trouble } {
+    if ask([0x11u8])?[1] < 4u8 { fail Trouble { why: "This pad has fewer than 4 layers, so Keytray can't set it up." } }
+    let i = read_keys(now_ms() + SLOW_MS)?
+    i.lights = read_lights()?
+    i
+}
+/// Reads the keys and dials, or gives up when it takes past `until`.
+priv fn read_keys(until: i64) -> PadImage needs { Mac, std.sys.Clock } fails { Trouble } {
+    let i = PadImage {}
+    let at: u32 = 0u32
+    while at < 128u32 {
+        let n = std.num.min(28u32, 128u32 - at)
+        let b = ask([0x12u8, hi(at), lo(at), n.to_u8()])?
+        for k in 0..(n / 2u32).to_u64() { i.keys.push(b[4 + k * 2].to_u32() << 8u32 | b[5 + k * 2].to_u32()) }
+        at += n
+    }
+    for l in 0..LAYERS { for d in 0..4u64 {
+        if now_ms() > until { fail Trouble { why: "The pad is answering too slowly." } }
+        let b = ask([0x14u8, l.to_u8(), (d / 2).to_u8(), (d % 2).to_u8()])?; i.dials.push(b[4].to_u32() << 8u32 | b[5].to_u32())
+    } }
+    i
+}
+priv fn read_lights() -> Lights needs { Mac } fails { Trouble } {
+    let get = [ask([0x08u8, v.0, v.1])? for v in LIGHTS]
+    Lights { layer: get[0][3], edge: Zone { bright: get[1][3], effect: get[2][3], speed: get[3][3], hue: get[4][3], sat: get[4][4] }, keys: Zone { bright: get[5][3], effect: get[6][3], speed: get[7][3], hue: get[8][3], sat: get[8][4] } }
+}
+priv fn read_macros() -> Vec<u32> needs { Mac } fails { Trouble } {
+    let b = ask([0x0Du8])?
+    let size = b[1].to_u32() << 8u32 | b[2].to_u32()
+    let out: Vec<u32> = []
+    let at: u32 = 0u32
+    while at < size {
+        let n = std.num.min(28u32, size - at)
+        let b = ask([0x0Eu8, hi(at), lo(at), n.to_u8()])?
+        for k in 0..n.to_u64() { out.push(b[4 + k].to_u32()) }
+        at += n
+    }
+    out
+}
+/// Writes the codes that differ between `was` and `want`. How many.
+priv fn write_keys(was: PadImage, want: PadImage) -> u64 needs { Mac } fails { Trouble } {
+    let n: u64 = 0
+    for i in 0..64u64 { if was.keys[i] != want.keys[i] { let _ = ask([0x05u8, (i / 16).to_u8(), (i / 4 % 4).to_u8(), (i % 4).to_u8(), hi(want.keys[i]), lo(want.keys[i])])?; n += 1 } }
+    for i in 0..16u64 { if was.dials[i] != want.dials[i] { let _ = ask([0x15u8, (i / 4).to_u8(), (i / 2 % 2).to_u8(), (i % 2).to_u8(), hi(want.dials[i]), lo(want.dials[i])])?; n += 1 } }
+    n
+}
+/// Once something was written, checking it is worth any wait.
+priv const ANY_TIME: i64 = 0x7FFFFFFFFFFFFFFF
+/// Makes the pad hold these keys and dials, or leaves it as it was. Writes only what differs, reads it all back, and
+/// goes back to the old codes when anything is off.
+priv fn State.put_keys(mut s: State, want: PadImage) -> bool needs { Mac, std.sys.Fs, std.sys.Clock } {
+    if s.link != .Ready { s.say_problem(PLUG_IN, .None); return false }
+    let was = read_pad() catch { Trouble { why } => { s.pad_trouble(why); return false } }
+    if was.same_keys(want) { s.inner.image = .Some(move was); s.inner.halfway = false; return true }
+    let known = if s.inner.image is .Some(i) { i.same_keys(was) } else { false }
+    if (!s.inner.backed_up || !known) && !s.back_up(was) { return false }
+    let why = ""
+    try { let _ = write_keys(was, want)?; if !read_keys(ANY_TIME)?.same_keys(want) { why = "The pad didn't keep every key." } } catch { Trouble { why: w } => why = move w }
+    if why.is_empty() {
+        s.inner.image = .Some(PadImage { lights: was.lights, ..want.clone() })
+        s.inner.halfway = false
+        return true
+    }
+    let back = try { let _ = write_keys(read_keys(ANY_TIME)?, was)?; read_keys(ANY_TIME)?.same_keys(was) } catch { Trouble { .. } => false }
+    if back { s.inner.image = .Some(move was); s.say_problem("$why Everything on it is as it was before.", .PutOnPad) } else {
+        s.inner.image = .None
+        s.inner.halfway = true
+        s.say_problem("$why Some keys may be half changed. Unplug the pad, plug it back in and press Put on pad.", .TryAgain)
+    }
+    false
+}
+priv fn State.pad_trouble(mut s: State, why: str) { s.say_problem("$why Unplug it, plug it back in and try again.", .TryAgain) }
+/// Saves the pad as it is to a file, with a line in History.
+priv fn State.back_up(mut s: State, i: PadImage) -> bool needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let macros = read_macros() catch { Trouble { why } => { s.pad_trouble(why); return false } }
+    let ours = s.live.compile().same_keys(i)
+    let b = Saved { at: now_ms(), pad: PadImage { macros: move macros, ..i.clone() }, profiles: if ours { s.live.profiles.clone() } else { [] } }
+    let .Some(file) = s.write_backup(b) else { s.say_problem("Keytray couldn't save a copy of the pad first, so it left the pad alone.", .None); return false }
+    s.inner.backed_up = true
+    s.note(Entry { who: .Keytray, what: BACKED_UP, at: b.at, backup: file })
+    s.inner.unsaved = true
+    true
+}
+
+/// Asks the pad again after it didn't answer, or after something else changed it. Also runs when it's plugged in.
+pub fn State.connect(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let was = s.link
+    let state = Mac.pad_state()
+    s.link = if state == 0 { .Away } else { .Stuck }
+    s.inner.image = .None
+    s.inner.shown = .None
+    s.pressed.clear()
+    if state == 0 { s.unplugged() }
+    if state == 2 { s.greet() }
+    Mac.pad_watch(s.link == .Ready)
+    s.set_triggers()
+    s.stage.dirty = true
+    if s.link != was { s.link_changed(was) }
+}
+priv fn State.greet(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let i = try {
+        let v = ask([0x01u8])?
+        let version = v[1].to_u32() << 8u32 | v[2].to_u32()
+        if version != 12u32 { fail Trouble { why: "This pad has other software on it (VIA $version, and Keytray needs VIA 12)." } }
+        read_pad()?
+    } catch { Trouble { why } => { s.say_problem(why, .TryAgain); return } }
+    s.link = .Ready
+    if s.fix == .TryAgain || s.notice == PLUG_IN { s.notice = ""; s.fix = .None }
+    s.inner.image = .Some(i.clone())
+    s.inner.shown = .Some(i.lights)
+    let new = !s.inner.backed_up
+    if new && !s.back_up(i) { return }
+    let quiet = new || !s.prefs.first_run_done
+    if !s.prefs.first_run_done && s.waiting() == 0 && s.doc.profiles.len() == 1 {
+        // Nothing is chosen yet, so show the pad as it is.
+        let _ = s.doc.adopt(i)
+        let _ = s.live.adopt(i)
+        s.doc.lights = i.lights
+        s.live.lights = i.lights
+        return
+    }
+    // Keys that were set up before the pad came wait for Put on pad.
+    s.prefs.first_run_done = true
+    // The lights may have been changed with a key on the pad. Follow it, unless the user is trying something else here.
+    if i.lights.shows(s.live.lights) { s.inner.shown = .Some(s.live.lights) } else {
+        if s.doc.lights == s.live.lights { s.doc.lights = i.lights }
+        s.live.lights = i.lights
+        s.inner.unsaved = true
+    }
+    if s.inner.halfway { s.say_problem("Putting your keys on the pad was cut short last time.", .PutOnPad); return }
+    let changed = s.live.adopt(i)
+    let n = changed.len()
+    if !quiet { s.inner.outside.append_move(move changed) }
+    s.inner.unsaved = s.inner.unsaved || n > 0 || s.prefs.right_away
+    if n == 0 || quiet { return }
+    s.say_problem("${count_of(n, "key", "keys")} on the pad ${if n == 1 { "was" } else { "were" }} changed outside Keytray. Put on pad brings yours back.", .TakeFromPad)
+}
+/// Takes over the keys that something else changed on the pad. Other changes keep waiting.
+pub fn State.take_from_pad(mut s: State) {
+    let live = s.live.clone()
+    let changed = s.inner.outside.clone()
+    s.edit(.You, "", "Kept what was changed on the pad") { mut d =>
+        for (l, k) in changed { for p in mut d.profiles { p.layers[l].slots[k] = live.profiles[0].layers[l].slots[k].clone() } }
+    }
+    s.all_good()
+}
+
+/// What to begin with after plugging in for the first time.
+@derive(Copy, Eq, Show) pub enum Start { AsItIs, Figma, Nothing }
+/// Sets up the first document from the pad or a ready-made layout, and puts it on the pad when it's plugged in. false says why in `notice`.
+pub fn State.start_with(mut s: State, what: Start) -> bool needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let image = s.inner.image.clone()
+    let d = Doc { sets: s.doc.sets.clone(), looks: s.doc.looks.clone(), light_looks: s.doc.light_looks.clone(), caps_on_pad: s.doc.caps_on_pad.clone(), look: s.doc.look, ..Doc.fresh() }
+    if image is .Some(i) { d.lights = i.lights }
+    let line = match what {
+        .AsItIs => { let .Some(i) = image else { s.say_problem(PLUG_IN, .None); return false }; let _ = d.adopt(i); "Started with what was on the pad" }
+        .Figma => { d.profiles = [figma_profile()]; "Started with the Figma set" }
+        .Nothing => "Started with empty layers"
+    }
+    s.live = Doc { lights: d.lights, ..Doc.fresh() }
+    if image is .Some(i) { let _ = s.live.adopt(i) }
+    s.doc = d.normalized()
+    s.done.clear()
+    s.undone.clear()
+    s.note(Entry { what: line, at: s.now })
+    s.profile = 0
+    s.layer = 0
+    s.doc_changed()
+    if s.link == .Ready { s.put_on_pad() } else { true }
+}
+/// Puts `doc` on the pad: writes what differs, reads it back, and undoes it all if anything went wrong. false says why in `notice`.
+pub fn State.put_on_pad(mut s: State) -> bool needs { Mac, std.sys.Fs, std.sys.Clock } {
+    if !s.put_keys(s.doc.compile()) { s.set_triggers(); return false }
+    s.live = Doc { lights: s.live.lights, ..s.doc.clone() }
+    s.all_good()
+    s.set_triggers()
+    let _ = s.follow()
+    s.stage.dirty = true
+    s.save()
+    true
+}
+/// Takes away a notice about the pad that no longer holds.
+priv fn State.all_good(mut s: State) { s.inner.outside.clear(); if s.fix is .TakeFromPad | .PutOnPad | .TryAgain { s.notice = ""; s.fix = .None } }
+/// Puts a backup back on the pad and in the document. false says why in `notice`.
+pub fn State.restore(mut s: State, file: str) -> bool needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let .Some(b) = s.read_backup(file) else { s.say_problem("Keytray couldn't read that backup.", .None); return false }
+    if s.link != .Ready { s.say_problem(PLUG_IN, .None); return false }
+    // What's there now is a file too, so a restore can be taken back.
+    let now = read_pad() catch { Trouble { why } => { s.pad_trouble(why); return false } }
+    if !now.same_keys(b.pad) && !s.back_up(now) { return false }
+    if !s.put_keys(b.pad) { return false }
+    s.all_good()
+    let want = b.pad.lights
+    s.edit(.You, "", "Restored the pad from a backup") { mut d =>
+        if !b.profiles.is_empty() { d.profiles = b.profiles.clone() }
+        let _ = d.adopt(b.pad)
+        d.lights = want
+    }
+    s.live = Doc { lights: s.live.lights, ..s.doc.clone() }
+    s.keep_lights()
+    s.set_triggers()
+    let _ = s.follow()
+    s.save()
+    true
+}
+
+/// Channel and value of each light setting, in the order `Lights.bytes` gives them.
+priv const LIGHTS: [(u8, u8); 9] = [(0u8, 1u8), (2u8, 1u8), (2u8, 2u8), (2u8, 3u8), (2u8, 4u8), (3u8, 1u8), (3u8, 2u8), (3u8, 3u8), (3u8, 4u8)]
+priv fn Lights.bytes(l: Lights) -> [(u8, u8); 9] {
+    [(l.layer, 0u8), (l.edge.bright, 0u8), (l.edge.effect, 0u8), (l.edge.speed, 0u8), (l.edge.hue, l.edge.sat), (l.keys.bright, 0u8), (l.keys.effect, 0u8), (l.keys.speed, 0u8), (l.keys.hue, l.keys.sat)]
+}
+/// Shows lights on the pad without saving them. The pad ignores parts of a group depending on its effect, so a new effect
+/// goes first and then everything else. A breathing edge ignores brightness and a rainbow around the edge ignores hue, so
+/// those go through a still light.
+priv fn send_lights(was: Lights, want: Lights) needs { Mac } fails { Trouble } {
+    let was = was
+    let deaf = want.edge.breathes() && was.edge.bright != want.edge.bright || want.edge.swirls() && was.edge.hue != want.edge.hue
+    if deaf || was.edge.effect == 0u8 && (want.edge.breathes() || want.edge.swirls()) {
+        let still = Lights { edge: Zone { effect: 1u8, ..want.edge }, ..was }
+        send_lights(was, still)?
+        was = still
+    }
+    let a = was.bytes()
+    let b = want.bytes()
+    for k in [0u64, 2, 1, 3, 4, 6, 5, 7, 8] {
+        let group: u64 = if k == 0 { 0 } else if k < 5 { 2 } else { 6 }
+        let fresh = group > 0 && a[group].0 != b[group].0 && b[group].0 != 0u8
+        if a[k].0 != b[k].0 || a[k].1 != b[k].1 || fresh { let _ = ask([0x07u8, LIGHTS[k].0, LIGHTS[k].1, b[k].0, b[k].1])? }
+    }
+}
+/// Edge effects 2 to 5.
+priv fn Zone.breathes(z: Zone) -> bool { z.effect >= 2u8 && z.effect <= 5u8 }
+/// Edge effects 6 to 14, that run through every colour.
+priv fn Zone.swirls(z: Zone) -> bool { z.effect >= 6u8 && z.effect <= 14u8 }
+/// Whether the pad shows `want`. It rounds brightness, so 255 comes back as 253, and keeps the old values of what's off.
+pub fn Lights.shows(got: Lights, want: Lights) -> bool { got.edge.shows(want.edge) && got.keys.shows(want.keys) && got.layer == want.layer }
+priv fn Zone.shows(a: Zone, b: Zone) -> bool { a.effect == b.effect && (a.effect == 0u8 || near(a.bright, b.bright, 3u32) && Zone { bright: b.bright, ..a } == b) }
+/// Whether the pad still has to show the lights in `doc`.
+pub fn State.lights_wait(s: State) -> bool { if s.inner.shown is .Some(was) { s.link == .Ready && was != s.doc.lights } else { false } }
+/// Brings the pad's lights up to date with `doc`, at most 25 times a second. `Msg.Settle` comes back for what had to wait.
+pub fn State.follow_lights(mut s: State) needs { Mac } {
+    let since = s.now - s.inner.lights_at
+    if !s.lights_wait() || since >= 0 && since < LIGHTS_MS { return }
+    // A key on the pad may have changed them in the meantime.
+    if since > 2000 { try { s.inner.shown = .Some(s.lights_now()?) } catch { Trouble { why } => { s.inner.shown = .None; s.pad_trouble(why) } } }
+    s.inner.lights_at = s.now
+    s.show_lights()
+}
+/// What the pad shows right now, without its rounding when that's what Keytray sent.
+priv fn State.lights_now(s: State) -> Lights needs { Mac } fails { Trouble } {
+    let got = read_lights()?
+    if s.inner.shown is .Some(was) { if got.shows(was) { return was } }
+    got
+}
+pub const LIGHTS_MS: i64 = 40
+/// Shows the lights in `doc` on the pad now.
+pub fn State.show_lights(mut s: State) needs { Mac } {
+    let .Some(was) = s.inner.shown else { return }
+    if !s.lights_wait() { return }
+    try { send_lights(was, s.doc.lights)?; s.inner.shown = .Some(s.doc.lights) } catch { Trouble { why } => { s.inner.shown = .None; s.pad_trouble(why) } }
+}
+/// Saves the lights on show on the pad, so they're there next time.
+pub fn State.keep_lights(mut s: State) needs { Mac } {
+    if s.link != .Ready { s.say_problem(PLUG_IN, .None); return }
+    let want = s.doc.lights
+    let was = s.live.lights
+    try {
+        send_lights(s.lights_now()?, want)?
+        if want.layer != was.layer { let _ = ask([0x09u8, 0u8])? }
+        if want.edge != was.edge { let _ = ask([0x09u8, 2u8])? }
+        if want.keys != was.keys { let _ = ask([0x09u8, 3u8])? }
+        // The pad may hold a value back, such as the most brightness it allows. Show what it really took.
+        let got = read_lights()?
+        if got.shows(want) { got = want }
+        s.inner.shown = .Some(got)
+        s.live.lights = got
+        s.doc.lights = got
+        s.inner.unsaved = true
+    } catch { Trouble { why } => { s.inner.shown = .None; s.pad_trouble(why) } }
+}
+/// Goes back to the lights that are saved on the pad.
+pub fn State.undo_lights(mut s: State) { let l = s.live.lights; s.edit(.You, "", "Went back to the saved lights") { mut d => d.lights = l } }
+/// Whether the lights on show are the ones saved on the pad.
+pub fn State.lights_kept(s: State) -> bool { s.doc.lights == s.live.lights }

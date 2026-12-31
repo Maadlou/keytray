@@ -1,0 +1,175 @@
+/// Made-up content for pictures and tests, matching the Ink screens in `design/screens`.
+namespace keytray
+
+/// The state behind one picture: "keys", "knob", "roller", "caps", "caps-icons", "caps-box", "caps-came", "caps-fit", "swaps", "add-set", "lights",
+/// "agent", "agent-idle", "agent-many", "connect", "connect-desktop", "connected", "settings", "plug-in", "found",
+/// "stuck", "peek". Add "-dark" for the dark theme, "-unlit" for no lights. "keys-above" and "-front" turn the pad, "keys-mark" picks the touch mark. "keys-open", "-text", "-media",
+/// "-more", "-steps", "-step", "-record", "-drag", "-icons", "-menu", "-profiles", "-apps", "-choose", "-search" and "-notice" show
+/// one part of Keys at work. Add "-worst" for the longest names and most of everything, "-tiny" for one-letter names, "-empty" for nothing.
+pub fn demo(name: str) -> State {
+    let s = State { w: 1440.0, h: 900.0, link: .Ready, dark: name.ends_with("-dark") || name.starts_with("lights") }
+    let n = name.replace("-dark", "").replace("-unlit", "").replace("-worst", "").replace("-tiny", "").replace("-empty", "")
+    s.inner.layer_seen = true
+    s.inner.sees_keys = true
+    match n {
+        "caps" | "caps-icons" | "caps-box" | "caps-came" | "caps-fit" | "swaps" | "add-set" | "add-set-mix" => demo_caps(mut s, n)
+        "lights" | "lights-menu" => {
+            s.tab = .Lights
+            s.doc.profiles = [figma_profile()]
+            s.doc.look = 1u32
+            s.pad_layer = 1
+            if n == "lights-menu" { s.lights_ui.menu = 2 }
+        }
+        "agent" | "agent-idle" | "agent-many" | "connect" | "connect-desktop" | "connected" | "settings" => demo_agent(mut s, n)
+        "plug-in" | "found" | "stuck" => {
+            s.first = true
+            s.link = match n { "plug-in" => .Away, "stuck" => .Stuck, _ => .Ready }
+            s.now = DEMO_NOW
+            s.first_ui = FirstUi { saved_at: DEMO_NOW - 2040000, karabiner: n == "stuck", logi: n == "stuck" }
+        }
+        "peek" => { demo_keys(mut s, n); s.peek = true }
+        _ => demo_keys(mut s, n)
+    }
+    if n != "plug-in" && !name.contains("-unlit") {
+        s.doc.lights = s.doc.light_looks[0].lights
+        if s.tab != .Lights { s.live.lights = s.doc.lights }
+    }
+    if name.contains("-worst") { s.strain(LONG, "اختصار لإخفاء كل اللوحات الجانبية") }
+    if name.contains("-tiny") { s.strain("A", "あ") }
+    if name.contains("-empty") { s.doc.profiles = [Doc.fresh().profiles[0].clone()]; s.live = s.doc.clone(); s.apps = []; s.shortcuts = []; s.history = []; s.done = [] }
+    s.doc = std.mem.replace(mut s.doc, Doc {}).normalized()
+    if s.peek { s.live = s.doc.clone() }
+    s
+}
+
+const LONG: str = "Export every selected frame as PNG at 3x\ninto Handoff/2027 👩‍🎨🚀 Supercalifragilistic_final_FINAL.fig"
+
+/// The most and the worst a person could have: 12 profiles, 40 apps on one, 60 steps, and `a` and `b` for every name.
+priv fn State.strain(mut s: State, a: str, b: str) {
+    let first = s.doc.profiles[0].clone()
+    for i in 0..first.layers.len() {
+        first.layers[i].name = if i % 2 == 0 { a.clone() } else { b.clone() }
+        for k in 0..SLOTS { if k != s.slot && k % 3 == 0 { first.layers[i].slots[k].name = if k % 2 == 0 { a.clone() } else { b.clone() } } }
+    }
+    let now = first.layers[s.layer].slots[s.slot].clone()
+    now.name = a.clone()
+    if now.kind == .Steps { for i in 0..57u64 { now.steps.push(Step { kind: .Open, name: if i % 2 == 0 { a.clone() } else { b.clone() }, target: "/System/Applications/Mail.app" }) } }
+    first.layers[s.layer].slots[s.slot] = move now
+    s.apps = [AppInfo { bundle: "com.example.$i", name: if i % 3 == 0 { a.clone() } else if i % 3 == 1 { b.clone() } else { "App $i" }, path: "/System/Applications/Mail.app" } for i in 0..60u64]
+    s.shortcuts = [if i % 2 == 0 { "$a $i" } else { "$b $i" } for i in 0..80u64]
+    s.doc.profiles = [Profile { id: i.to_u32() + 1u32, name: if i % 2 == 0 { a.clone() } else { b.clone() }, apps: [x.bundle.clone() for x in s.apps[0..if i == 1 { 40 } else { i }]], ..first.clone() } for i in 0..12u64]
+}
+
+/// Tools with Rectangle turned into Auto layout and not on the pad yet.
+priv fn demo_keys(mut s: State, name: str) {
+    let figma = Profile { id: 2u32, name: "Notes", apps: ["com.apple.Notes"], ..figma_profile() }
+    figma.layers[0].slots[3] = Action { kind: .Text, target: "Kind regards,\nAda" }
+    s.doc.profiles = [figma_profile()]
+    if name is "keys-profiles" | "keys-apps" { s.doc.profiles.push(move figma) }
+    s.live = s.doc.clone()
+    s.apps = [AppInfo { bundle: "com.apple.calculator", name: "Calculator", path: "/System/Applications/Calculator.app" }, AppInfo { bundle: "com.apple.iCal", name: "Calendar", path: "/System/Applications/Calendar.app" }, AppInfo { bundle: "com.apple.mail", name: "Mail", path: "/System/Applications/Mail.app" }, AppInfo { bundle: "com.apple.Notes", name: "Notes", path: "/System/Applications/Notes.app" }, AppInfo { bundle: "com.apple.Safari", name: "Safari", path: "/Applications/Safari.app" }]
+    s.shortcuts = ["Resize images", "Start focus", "Log water"]
+    s.keys_ui.lead = "Layout"
+    if name == "knob" { s.slot = KNOB_RIGHT; return }
+    if name == "roller" { s.slot = ROLLER_UP; return }
+    if name == "keys-mark" { s.slot = MARK_TOUCH; return }
+    if name == "peek" { return }
+    s.doc.profiles[0].layers[0].slots[3] = action_named(figma_actions(), "Auto layout")
+    s.done = [Moment { doc: s.live.clone(), entry: Entry { what: "Made row 2, key 2 Auto layout on Tools" }, key: "" }]
+    match name {
+        "keys-above" => s.stage.angle = .Above
+        "keys-front" => s.stage.angle = .Front
+        "keys-open" => { s.keys_ui.pick = .Open; s.doc.profiles[0].layers[0].slots[3] = Action { kind: .Open, target: "/System/Applications/Mail.app" } }
+        "keys-text" => { s.doc.profiles[0].layers[0].slots[3] = Action { kind: .Text, target: "Kind regards,\nAda" }; s.keys_ui.pick = .Text }
+        "keys-media" => s.keys_ui.pick = .Media
+        "keys-more" => s.keys_ui.pick = .More
+        "keys-steps" => {
+            s.doc.profiles[0].layers[0].slots[3] = Action { kind: .Steps, name: "Start the day", icon: "coffee", steps: [
+                Step { kind: .Open, name: "Mail", target: "/System/Applications/Mail.app", wait_ms: 1000u32 },
+                Step { kind: .Web, target: "https://figma.com", wait_ms: 500u32 },
+                Step { kind: .Keys, name: "New tab", code: code_parse("⌘T") ?? 0u32 },
+            ] }
+            s.keys_ui.pick = .More
+        }
+        "keys-step" => { s.doc.profiles[0].layers[0].slots[3] = Action { kind: .Steps, name: "Sign off", steps: [Step { kind: .Text, target: "Kind regards,\nAda" }] }; s.keys_ui.adding = .Some(0); s.keys_ui.pick = .Text }
+        "keys-record" => s.keys_ui.recording = true
+        "keys-drag" => { s.keys_ui.drag = .Some(Drag { action: action_named(figma_actions(), "Tidy up"), x: 880.0, y: 420.0, from_x: 0.0, from_y: 0.0, moved: true }); s.stage.hover = .Some(5) }
+        "keys-icons" => s.keys_ui.popup = .Icons
+        "keys-menu" => s.keys_ui.popup = .Slot { slot: 3, x: 610.0, y: 460.0 }
+        "keys-profiles" => s.keys_ui.popup = .Profiles
+        "keys-apps" => { s.profile = 1; s.keys_ui.popup = .Apps }
+        "keys-choose" => s.keys_ui.choosing = true
+        "keys-search" => s.keys_ui.search = "align"
+        "keys-notice" => s.notice = "The pad was unplugged before everything was written. Plug it in and put it on the pad again."
+        _ => {}
+    }
+}
+
+priv fn demo_caps(mut s: State, name: str) {
+    s.tab = .Caps
+    s.doc.profiles = [figma_profile()]
+    s.doc.look = match name { "caps-icons" => 3u32, "caps-box" | "caps-came" | "caps-fit" => 2u32, _ => 1u32 }
+    match name {
+        "caps" => s.caps_ui.key = .Some(5)
+        "caps-came" | "caps-fit" => {
+            // The keys as the pad comes, with two printed caps on keys that do something else.
+            let names = "Select parent,,Move,Create component,Frame,Present,Line,Text,Pen,Quick insert,Auto layout,Align left".split(",")
+            for i in 0..KEYS { s.doc.profiles[0].layers[0].slots[i] = action_named(figma_actions(), names[i]) }
+            s.doc.looks[1].caps[3] = printed_cap("cap-frame")
+            s.doc.looks[1].caps[4] = printed_cap("cap-move")
+            if name == "caps-fit" { s.fit_keys() }
+        }
+        "swaps" => {
+            s.caps_ui.mode = .Swaps
+            s.caps_ui.done = [0, 1]
+            s.caps_ui.done_look = 1u32
+            for i in 0..2u64 { s.doc.caps_on_pad[i] = plain_cap(PURPLE, BAG_SET) }
+        }
+        "add-set" | "add-set-mix" => {
+            s.caps_ui.mode = .Add
+            s.caps_ui.form = SetForm { name: "Lime and bone", inks: [
+                InkRow { color: Hsv.of(0xC6F135u32), name: "Lime", count: 2 },
+                InkRow { color: Hsv.of(0xEFE9DCu32), name: "Bone", count: 10 },
+            ] }
+            if name == "add-set-mix" { s.caps_ui.form.open = .Some(0); s.caps_ui.form.hex = "#C6F135" }
+        }
+        _ => {}
+    }
+}
+
+/// 31 December 2026, 14:05 in UTC.
+const DEMO_NOW: i64 = 1798725900000
+
+priv fn demo_agent(mut s: State, name: str) {
+    s.tab = .Agent
+    s.now = DEMO_NOW
+    s.doc.profiles = [figma_profile()]
+    s.live = s.doc.clone()
+    if name is "connect" | "connect-desktop" | "connected" {
+        s.agent_ui.connect = name == "connected"
+        if name == "connect-desktop" { s.agent_ui.client = 1 }
+        if name == "connected" { s.agents = ["Claude Code"] }
+        return
+    }
+    s.prefs.agent_before = true
+    s.agent_ui.settings = name == "settings"
+    s.history = [
+        Entry { who: .Keytray, what: "Backed up the pad as it was", at: DEMO_NOW - 2040000, backup: "first.json" },
+        Entry { what: "Turned the knob into Undo and Redo", at: DEMO_NOW - 1500000 },
+        Entry { what: "Changed lights to Swirl", at: DEMO_NOW - 1020000 },
+        Entry { who: .Agent, name: "Claude", what: "Made the Arrange layer, 12 keys", at: DEMO_NOW - 180000 },
+    ]
+    s.done = [Moment { doc: s.live.clone(), entry: s.history[3].clone(), key: "" }]
+    if name == "agent-idle" { return }
+    s.agents = ["Claude Code"]
+    let asks: Vec<Ask> = []
+    let names = ["Create component", "Detach instance", "Quick insert", "Auto layout"]
+    for i in 0..4u64 { asks.push(.Key { profile: 1u32, layer: 0, slot: 6 + i, action: action_named(figma_actions(), names[i]) }) }
+    if name == "agent-many" {
+        for l in 1..4u64 { for i in 0..4u64 { asks.push(.Key { profile: 1u32, layer: l, slot: i * 3, action: if i == 1 { Action { kind: .Text, name: "Sign off", target: "Kind regards, and thank you for reading all of this very long text" } } else { action_named(figma_actions(), names[i]) } }) } }
+        asks.push(.Key { profile: 1u32, layer: 3, slot: 1, action: Action { kind: .Steps, name: "Start the day", steps: [Step { kind: .Open, target: "/System/Applications/Utilities/Terminal.app", wait_ms: 1000u32 }, Step { kind: .Text, target: "cd ~/Sites && npm run dev\n" }, Step { kind: .Web, target: "https://calendar.google.com/calendar/u/0/r/week?pli=1" }] } })
+        asks.push(.LayerName { profile: 1u32, layer: 3, name: "Writing" })
+        asks.push(.Lights { lights: s.doc.light_looks[1].lights })
+    }
+    s.proposal = .Some(Proposal { name: "Claude Code", note: "Component shortcuts together on the third row. The align keys they replace are still on Arrange.", asks })
+}

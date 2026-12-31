@@ -1,0 +1,375 @@
+/// The document, the pad, files and running actions together, on a made-up Mac.
+namespace keytray
+
+priv const FORBIDDEN: [u8; 6] = [0x06u8, 0x0Au8, 0x0Bu8, 0x0Fu8, 0x10u8, 0x13u8]
+priv fn open_app(path: str) -> Action { Action { kind: .Open, target: path.clone() } }
+
+test "the owner's pad reads as it is, and nothing is written" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let m = FakeControl.get()
+        assert s.link == .Ready && s.notice == ""
+        assert m.writes == 0 && m.keys == pad_today().keys
+        let l = s.doc.profiles[0].layers[0].slots
+        assert l[0].title() == "⌘" && l[1].title() == "Nothing yet" && l[2].title() == "Move" && l[3].title() == "Create component" && l[11].title() == "Align left"
+        assert l[KNOB_LEFT].title() == "Undo" && l[KNOB_RIGHT].title() == "Redo" && l[ROLLER_UP].title() == "Zoom in" && l[MARK_TOUCH].title() == "Lights on or off"
+        assert s.waiting() == 0 && s.doc.compile().same_keys(s.inner.image ?? PadImage {})
+        assert s.doc.lights == m.saved && s.lights_kept()
+        assert s.backups().len() == 1 && s.history[0].what == "Backed up the pad as it was"
+        let b = s.read_backup(s.history[0].backup) ?? Saved {}
+        assert b.pad.keys == m.keys && b.pad.dials == m.dials && b.pad.macros.len() == 823
+    }
+}
+test "put on pad writes only what differs, once" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.assign(0, 0, 3, Action { kind: .Keys, name: "Auto layout", code: 0x0204u32 })
+        s.assign(0, 1, KNOB_LEFT, Action { kind: .Media, code: 0xAAu32 })
+        assert s.waiting() == 2 && FakeControl.get().writes == 0
+        assert s.put_on_pad()
+        let m = FakeControl.get()
+        assert m.writes == 2 && m.keys[5] == 0x0204u32 && m.dials[6] == 0xAAu32 && s.waiting() == 0
+        assert s.put_on_pad() && FakeControl.get().writes == 2
+        s.undo()
+        assert s.waiting() == 1 && s.put_on_pad() && FakeControl.get().writes == 3
+    }
+}
+test "nothing that can erase the pad is ever sent" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let _ = s.start_with(.Figma)
+        s.add_profile("Safari", ["com.apple.Safari"])
+        s.set_lights(Lights {}, "Lights off")
+        s.settle()
+        s.keep_lights()
+        assert s.put_on_pad() && s.restore(s.history[0].backup.clone())
+        let m = FakeControl.get()
+        assert m.asked.len() > 100
+        for q in m.asked { for f in FORBIDDEN { assert q[0] != f } }
+        assert m.keys == pad_today().keys && m.dials == pad_today().dials && m.saved.shows(pad_today().saved)
+        assert s.doc.profiles.len() == 2 && s.waiting() == 0
+    }
+}
+test "a write that fails is undone" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.doc.profiles[0] = figma_profile()
+        s.doc_changed()
+        let waiting = s.waiting()
+        FakeControl.set(FakeMac { break_at: .Some(9), silent: 1, ..FakeControl.get() })
+        assert !s.put_on_pad()
+        let m = FakeControl.get()
+        assert m.keys == pad_today().keys && m.dials == pad_today().dials && m.writes == 18
+        assert s.notice.contains("as it was before") && s.waiting() == waiting && s.fix == .PutOnPad
+        // Answered, but not done.
+        FakeControl.set(FakeMac { break_at: .None, forget_at: .Some(20), ..m })
+        assert !s.put_on_pad() && FakeControl.get().keys == pad_today().keys
+        FakeControl.set(FakeMac { forget_at: .None, ..FakeControl.get() })
+        assert s.put_on_pad() && s.notice == "" && s.waiting() == 0
+    }
+}
+test "a pad that goes silent halfway is finished after plugging in again" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.doc.profiles[0] = figma_profile()
+        s.doc_changed()
+        FakeControl.set(FakeMac { break_at: .Some(9), silent: 100000, ..FakeControl.get() })
+        assert !s.put_on_pad() && s.fix == .TryAgain
+        FakeControl.set(FakeMac { silent: 0, ..FakeControl.get() })
+        replug(mut s)
+        assert s.fix == .PutOnPad
+        s.use_fix()
+        assert s.notice == "" && s.waiting() == 0 && FakeControl.get().keys == s.doc.compile().keys
+    }
+}
+test "profiles that differ get hidden shortcuts, and the rest stays on the pad" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let _ = s.start_with(.Figma)
+        assert FakeControl.get().triggers.is_empty()
+        s.duplicate_profile(0)
+        s.set_apps(1, ["com.apple.Safari"])
+        assert s.waiting() == 0
+        s.assign(1, 2, 0, Action { kind: .Keys, code: 0x0817u32 })
+        s.assign(0, 0, 5, open_app("/Applications/Figma.app"))
+        s.assign(1, 0, 5, open_app("/Applications/Figma.app"))
+        assert s.put_on_pad()
+        let m = FakeControl.get()
+        assert m.keys[2 * 16 + 1] == hidden_code(2, 0) && m.keys[7] == hidden_code(0, 5) && m.keys[1] == 0x19u32
+        assert m.triggers == [hidden_code(0, 5), 5u32, hidden_code(2, 0), 64u32]
+        let c = ui.Cmds.new<Msg>()
+        s.on_event("hot 64", mut c)
+        s.on_event("hotup 64", mut c)
+        assert s.pad_layer == 2 && FakeControl.get().held == ["3086 down", "3086 up"]
+        s.on_event("app com.apple.Safari\tSafari\t/Applications/Safari.app", mut c)
+        assert s.active == 1 && s.peek
+        s.on_event("hot 64", mut c)
+        s.on_event("hot 5", mut c)
+        assert FakeControl.get().held[2] == "2071 down" && FakeControl.get().ran == ["4 0 /Applications/Figma.app 0"]
+        s.on_event("app app.keytray.mac\tKeytray\t", mut c)
+        assert s.active == 1
+        s.on_event("app com.figma.Desktop\tFigma\t", mut c)
+        assert s.active == 0
+        s.pin(s.doc.profiles[1].id, mut c)
+        assert s.active == 1
+        s.settle()
+        assert FakeControl.get().menu.contains("\tc\n-\npeek")
+        s.on_event("menu profile 0", mut c)
+        assert s.active == 0
+    }
+}
+test "the hidden shortcuts are all different and never F14 or F15" {
+    let seen = Set.new<u32>()
+    for l in 0..LAYERS { for k in 0..SLOTS {
+        let h = hidden_code(l, k)
+        assert seen.insert(h)
+        assert (h & 0xFFu32 == 0x68u32 || h & 0xFFu32 >= 0x6Bu32 && h & 0xFFu32 <= 0x6Fu32) && h >> 8u32 >= 1u32 && h >> 8u32 <= 14u32
+    } }
+    // With one more modifier held down somewhere, a key on the first layer never turns into another one.
+    for k in 0..SLOTS { for m in [CTRL, SHIFT, OPTION, COMMAND] { let h = hidden_code(0, k); if h & m == 0u32 { assert !seen.contains(h | m) } } }
+}
+test "keys that need permission say so" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        FakeControl.set(FakeMac { may_press: false, ..FakeControl.get() })
+        let s = ready_state()
+        let c = ui.Cmds.new<Msg>()
+        s.try_action(Action { kind: .Text, target: "Hello" }, mut c)
+        assert FakeControl.get().ran.is_empty() && s.fix == .AllowKeys
+        s.try_action(open_app("/a.app"), mut c)
+        assert FakeControl.get().ran.len() == 1
+        s.on_event("press 1", mut c)
+        assert s.notice == ""
+        // Taken away again while running.
+        FakeControl.set(FakeMac { may_press: false, ..FakeControl.get() })
+        s.on_event("press 0", mut c)
+        assert !s.may_press && s.fix == .AllowKeys
+        s.on_event("press 1", mut c)
+        s.try_action(Action { kind: .Steps, steps: [Step { kind: .Web, target: "https://figma.com", wait_ms: 300u32 }, Step { kind: .Keys, code: 0x19u32 }] }, mut c)
+        assert FakeControl.get().ran.len() == 2 && FakeControl.get().ran[1] == "5 0 https://figma.com 0"
+        s.go_on(mut c)
+        assert FakeControl.get().ran.len() == 3
+    }
+}
+test "the smiley and layer keys are followed" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.assign(0, 1, 2, Action { kind: .Layer, code: 19u32 })
+        assert s.put_on_pad()
+        let c = ui.Cmds.new<Msg>()
+        s.on_event("matrix 00000008", mut c)
+        assert s.pad_layer == 1 && s.pressed == [SMILEY_SLOT] && s.peek
+        s.on_event("matrix 00000000", mut c)
+        s.hide_peek(1)
+        assert !s.peek && s.pad_layer == 1
+        s.on_event("matrix 00010000", mut c)
+        assert s.pad_layer == 3
+        s.on_event("matrix 00000000", mut c)
+        assert s.pad_layer == 1
+        for _i in 0..3 { s.on_event("matrix 00000008", mut c); s.on_event("matrix 00000000", mut c) }
+        assert s.pad_layer == 0
+    }
+}
+test "a pad changed elsewhere is noticed and can win or lose" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let m = FakeControl.get()
+        m.keys[1] = 0x04u32
+        FakeControl.set(m)
+        replug(mut s)
+        assert s.notice.starts_with("1 key on the pad was changed") && s.fix == .TakeFromPad && s.waiting() == 1
+        let t = s.live.profiles[0].layers[0].slots[0].title()
+        assert t == "A"
+        s.use_fix()
+        assert s.waiting() == 0 && s.doc.profiles[0].layers[0].slots[0].code == 4u32
+        s.undo()
+        assert s.waiting() == 1 && s.put_on_pad() && FakeControl.get().keys == pad_today().keys
+    }
+}
+test "a pad that comes later than the first look around is no surprise" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        FakeControl.set(FakeMac { state: 0, ..FakeControl.get() })
+        let s = State {}
+        s.start("/k")
+        s.connect()
+        assert !s.put_on_pad() && s.notice == "Plug in the pad first."
+        assert s.start_with(.Figma) && s.link == .Away
+        s.prefs.first_run_done = true
+        FakeControl.set(FakeMac { state: 2, ..FakeControl.get() })
+        s.connect()
+        s.settle()
+        assert s.link == .Ready && s.notice == "" && s.waiting() > 20 && FakeControl.get().writes == 0
+        assert FakeControl.get().shown == pad_today().shown && s.lights_kept()
+    }
+}
+test "a pad with other software isn't touched" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        FakeControl.set(FakeMac { version: 9u8, ..FakeControl.get() })
+        let s = State {}
+        s.start("/k")
+        s.connect()
+        assert s.link == .Stuck && s.fix == .TryAgain && s.notice.contains("VIA 9") && FakeControl.get().asked.len() == 1
+    }
+}
+test "lights show at once, stay when kept, and go back" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.lights
+        let off = Lights { edge: Zone { effect: 0u8, ..was.edge }, ..was }
+        s.set_lights(off, "Turned the edge off")
+        s.now += LIGHTS_MS
+        s.settle()
+        assert FakeControl.get().shown == off && FakeControl.get().light_saves == 0 && !s.lights_kept() && s.waiting() == 0
+        // Colours set while a group is off only count once it's on again.
+        let on = Lights { edge: Zone { bright: 90u8, effect: 1u8, speed: 1u8, hue: 40u8, sat: 200u8 }, ..was }
+        s.set_lights(on, "Changed the edge")
+        s.now += LIGHTS_MS
+        s.settle()
+        assert FakeControl.get().shown == on
+        s.keep_lights()
+        assert FakeControl.get().saved == on && FakeControl.get().light_saves == 1 && s.lights_kept()
+        s.set_lights(was, "Back")
+        s.now += LIGHTS_MS
+        s.settle()
+        s.undo_lights()
+        s.now += LIGHTS_MS
+        s.settle()
+        assert FakeControl.get().shown == on && s.lights_kept()
+        s.set_lights(was, "Back")
+        s.now += LIGHTS_MS
+        s.settle()
+        s.goodbye()
+        assert FakeControl.get().shown == on
+    }
+}
+test "brightness reaches a breathing edge, and rounding by the pad isn't a change" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.lights
+        assert was.edge.effect == 5u8
+        s.set_lights(Lights { edge: Zone { bright: 180u8, effect: 1u8, ..was.edge }, keys: Zone { bright: 180u8, ..was.keys }, ..was }, "Dimmer")
+        s.now += LIGHTS_MS
+        s.settle()
+        assert FakeControl.get().shown.edge.bright == 180u8
+        s.undo_lights()
+        s.now += LIGHTS_MS
+        s.settle()
+        assert FakeControl.get().shown.edge == was.edge
+        s.set_lights(Lights { edge: Zone { bright: 60u8, ..was.edge }, keys: Zone { bright: 254u8, ..was.keys }, ..was }, "Dimmer")
+        s.now += LIGHTS_MS
+        s.settle()
+        s.keep_lights()
+        assert FakeControl.get().saved.edge == Zone { bright: 60u8, ..was.edge } && s.lights_kept() && s.doc.lights.keys.bright == 254u8
+        replug(mut s)
+        assert s.lights_kept() && s.doc.lights.keys.bright == 254u8 && s.doc.lights.edge.bright == 60u8
+    }
+}
+test "everything is there again after closing" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.add_profile("Tabs\tand \"quotes\" 🎨", ["com.figma.Desktop"])
+        s.assign(1, 3, 7, Action { kind: .Text, target: "Hé\n\"you\"", name: "Say hi" })
+        s.save()
+        let t = State {}
+        t.start("/k")
+        assert t.doc == s.doc && t.live == s.live && t.history == s.history && t.prefs == s.prefs && !t.first
+        t.connect()
+        assert t.notice == "" && t.waiting() == s.waiting()
+    }
+}
+test "a broken file is kept and reported" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.save()
+        std.sys.Fs.write("/k/keys.json", std.bytes.of_str("{\"profiles\": 7"))?
+        let t = State {}
+        t.start("/k")
+        assert t.notice.starts_with("Keytray couldn't read keys.json")
+        t.save()
+        let kept = [f.name.clone() for f in std.sys.Fs.list("/k")? if f.name.starts_with("keys that couldn't be read")]
+        assert kept.len() == 1 && std.sys.Fs.read_text("/k/${kept[0]}")? == "{\"profiles\": 7"
+        assert t.prefs.first_run_done
+    }
+}
+test "edits undo, redo and join" {
+    let s = State {}
+    s.now = 1000
+    s.rename_layer(0, 0, "T")
+    s.now = 1100
+    s.rename_layer(0, 0, "Tools")
+    assert s.history.len() == 1 && s.done.len() == 1 && s.history[0].what == "Named layer 1 Tools"
+    s.now = 9000
+    s.rename_layer(0, 0, "Toolbox")
+    s.swap_slots(0, 0, 1, 2)
+    // Swapping two empty keys changes nothing.
+    assert s.done.len() == 2
+    s.undo()
+    assert s.doc.profiles[0].layers[0].name == "Tools" && s.history.len() == 1 && s.undone.len() == 1
+    s.redo()
+    assert s.doc.profiles[0].layers[0].name == "Toolbox" && s.history.len() == 2 && s.undoes(s.history[1])
+    s.undo()
+    s.undo()
+    s.undo()
+    assert s.doc == Doc.fresh() && s.history.is_empty() && !s.can_undo()
+    for i in 0..150u64 { s.now += 5000; s.rename_layer(0, 1, "L$i") }
+    assert s.done.len() == 100
+}
+test "any document is made whole" {
+    let d = (std.json.decode<Doc>("{\"profiles\":[{\"apps\":[\"x\"]},{\"layers\":[{},{\"slots\":[{\"kind\":\"Layer\",\"code\":2},{\"kind\":\"Keys\",\"code\":4294967295}]}]}],\"looks\":[{\"id\":9}],\"look\":77,\"lights\":{\"layer\":200}}")?).normalized()
+    assert d.profiles.len() == 2 && d.profiles[0].apps.is_empty() && d.profiles[0].id != d.profiles[1].id
+    for p in d.profiles { assert p.layers.len() == LAYERS; for l in p.layers { assert l.slots.len() == SLOTS && !l.name.is_empty() } }
+    assert d.profiles[1].layers[1].slots[0].kind is .None
+    assert d.profiles[1].layers[1].slots[1].code == 0xFFFFu32
+    assert d.looks[0].caps.len() == KEYS && d.look == 9u32 && d.caps_on_pad.len() == KEYS && d.lights.layer == 5u8 && d.next_id > 10u32
+    let _ = d.compile()
+    assert d.clone().normalized() == d
+}
+test "layer keys are the same in every profile" {
+    let s = State {}
+    s.add_profile("Figma", ["com.figma.Desktop"])
+    assert s.profile == 1
+    s.assign(1, 0, 4, Action { kind: .Layer, code: 4u32 })
+    assert s.doc.profiles[0].layers[0].slots[4].kind is .Layer && s.doc.slot_code(0, 4) == 0x5201u32
+    s.set_apps(1, ["a", "b"])
+    s.duplicate_profile(1)
+    assert s.doc.profiles[2].apps.is_empty() && s.doc.profiles[2].name == "Figma copy"
+    s.set_apps(2, ["b"])
+    assert s.doc.profiles[1].apps == ["a"]
+    s.delete_profile(0)
+    assert s.doc.profiles.len() == 3
+    s.delete_profile(2)
+    assert s.doc.profiles.len() == 2 && s.profile == 1
+}
+test "the content matches the design" {
+    let d = Doc.fresh()
+    assert d.sets[0].caps.len() == 45 && d.sets[1].caps.len() == 12
+    let printed: u64 = 0
+    for c in d.sets[0].caps { if !c.icon.is_empty() { printed += 1 } }
+    assert printed == 30
+    assert [l.name.clone() for l in d.looks] == ["Purple ends", "Out of the box", "All icons", "One red key"]
+    assert [l.name.clone() for l in d.light_looks] == ["Swirl", "Desk lamp", "Keys only", "All off"]
+    let f = figma_profile()
+    assert [l.name.clone() for l in f.layers] == ["Tools", "Arrange", "Components", "Layer 4"]
+    let counts = [0u64, 0, 0, 0]
+    for l in 0..4u64 { for k in 0..KEYS { if !(f.layers[l].slots[k].kind is .None) { counts[l] += 1 } } }
+    assert counts == [12u64, 12, 9, 0]
+    // The factory's first layer.
+    let i = Doc { profiles: [f.clone()] }.normalized().compile()
+    assert i.keys.view_of()[1..15] == [0x19u32, 0x13u32, 0u32, 0x020Fu32, 0x15u32, 0x12u32, 0x0Fu32, 0x0404u32, 0x0519u32, 0x050Bu32, 0x0407u32, 0x7820u32, 0x09u32, 0x06u32]
+    assert i.keys[15] == 0x5201u32 && i.keys[63] == 0x5200u32 && i.dials.view_of()[0..4] == [0x2Du32, 0x2Eu32, 0x081Du32, 0x0A1Du32]
+}
+test "with right away on, edits reach the pad by themselves" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.prefs.right_away = true
+        s.now = 10000
+        s.assign(0, 0, 1, Action { kind: .Keys, code: 0x04u32 })
+        s.settle()
+        assert s.inner.unsaved
+        s.now = 10100
+        s.save_soon()
+        assert FakeControl.get().writes == 0
+        s.now = 10500
+        s.save_soon()
+        assert FakeControl.get().writes == 1 && !s.inner.unsaved
+    }
+}

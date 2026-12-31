@@ -1,0 +1,540 @@
+/// The Keys tab as someone uses it: clicks, drags and typing on what's really drawn, on a made-up Mac.
+namespace keytray
+
+/// A window without a screen.
+struct Room2 { pub s: State, pub got: Vec<Msg> = [] }
+pub struct Desk { pub w: ui.Scene<Msg>, pub sh: ui.FakeShell = ui.FakeShell {}, pub s: State, pub ns: u64 = 1000000000 }
+pub fn desk(w: f32, h: f32) -> Desk needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    let s = demo("keys")
+    s.doc = s.live.clone()
+    s.done = []
+    s.w = w
+    s.h = h
+    let d = Desk { w: ui.Scene.open<Msg>(2048, w, h), s: move s }
+    d.show()
+    d.s.stage.pad = ui.Rect { x: 300.0, y: 100.0, w: 400.0, h: 400.0 }
+    d
+}
+pub fn Desk.show(mut d: Desk) {
+    // A third of a second goes by, so what fades in is there.
+    d.ns += 300000000
+    d.w.input_with(mut d.s, .Tick { now_ns: d.ns }, { s, mut v => draw(.Main, s, mut v) }, { mut _s, move _m, move c => c })
+    d.w.invalidate()
+    let _ = d.w.step_with(d.s, mut d.sh, ui.OutlineText {}, { s, mut v => draw(.Main, s, mut v) })
+    let moved = d.s.reveal(mut d.w)
+    if d.s.note_cursor(d.w) { d.w.invalidate(); moved = true }
+    if moved { let _ = d.w.step_with(d.s, mut d.sh, ui.OutlineText {}, { s, mut v => draw(.Main, s, mut v) }) }
+}
+/// One thing the user does. Messages go through `update` here, and what they ask of the window happens.
+pub fn Desk.do(mut d: Desk, e: ui.Input) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    let r = Room2 { s: std.mem.replace(mut d.s, State {}) }
+    d.w.input_with(mut r, e, { r, mut v => draw(.Main, r.s, mut v) }, { mut r, move m, move c => r.got.push(move m); c })
+    d.s = std.mem.replace(mut r.s, State {})
+    d.take(move r.got)
+    d.show()
+}
+pub fn Desk.take(mut d: Desk, move got: Vec<Msg>) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    while !got.is_empty() {
+        let m = got.remove(0) ?? return
+        let c = ui.Cmds.new<Msg>()
+        update(mut d.s, move m, mut c)
+        d.show()
+        while c.pop() is .Some(x) {
+            match move x {
+                .Focus { key } => d.w.input_with(mut d.s, .Focus { id: key }, { s, mut v => draw(.Main, s, mut v) }, { mut _s, move _m, move c => c })
+                .Send { msg } => got.push(move msg)
+                _ => {}
+            }
+        }
+    }
+}
+pub fn Desk.key(mut d: Desk, key: ui.KeyIn, mods: ui.Mods) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } { d.do(.Key { key, mods }) }
+pub fn Desk.type(mut d: Desk, text: str) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } { d.do(.Commit { text: text.clone() }) }
+/// The middle of something drawn.
+pub fn Desk.at(d: Desk, id: ui.Id) -> (f32, f32) { let r = d.w.rect_of(id) ?? ui.Rect { x: -1.0, y: -1.0, w: 0.0, h: 0.0 }; (r.x + r.w / 2.0, r.y + r.h / 2.0) }
+pub fn Desk.click(mut d: Desk, id: ui.Id) needs { Mac, Scene, std.sys.Fs, std.sys.Clock } {
+    let (x, y) = d.at(id)
+    d.do(.Move { x, y })
+    d.do(.Down { x, y })
+    d.do(.Up { x, y })
+}
+priv fn page() -> ui.Id { ui.key("root").child("page").child("keys") }
+priv fn panel() -> ui.Id { page().child("body").child("panel") }
+priv fn choices() -> ui.Id { panel().child("pick") }
+priv fn row(i: u64) -> ui.Id { choices().child("list").child("r$i") }
+priv fn text_field(i: u64) -> ui.Id { choices().child("list").child("lines").child("l$i").child("f") }
+priv const CMD: ui.Mods = ui.Mods { cmd: true }
+priv const PLAIN: ui.Mods = ui.Mods {}
+
+test "clicking an action gives it to the selected key, and undo takes it back" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let was = d.s.at(3)
+        let want = d.s.offers()[1].action.clone()
+        d.click(row(1))
+        assert d.s.at(3) == want && d.s.waiting() == 1
+        d.key(.Char { ch: 'z' }, CMD)
+        assert d.s.at(3) == was && d.s.waiting() == 0
+        d.key(.Char { ch: 'z' }, ui.Mods { cmd: true, shift: true })
+        assert d.s.at(3) == want
+    }
+}
+
+test "dragging an action onto the pad puts it on the key under it" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        assert Scene.open(std.bytes.of_str("assets")) == 0
+        // A point on row 2, key 4.
+        let (kx, ky): (f32, f32) = (0.0, 0.0)
+        for i in 0..400u64 {
+            let (x, y) = (310.0 + (i % 20).to_f32() * 20.0, 110.0 + (i / 20).to_f32() * 20.0)
+            if kx == 0.0 && drag_over(mut d.s, x, y) == .Some(5) { kx = x; ky = y }
+        }
+        d.s.stage.hover = .None
+        let want = d.s.offers()[2].action.clone()
+        let kept = d.s.at(3)
+        let (x, y) = d.at(row(2))
+        d.do(.Down { x, y })
+        d.do(.Move { x: x - 40.0, y })
+        d.do(.Move { x: kx, y: ky })
+        assert d.s.keys_ui.drag is .Some(_) && d.s.stage.hover == .Some(5)
+        d.do(.Up { x: kx, y: ky })
+        assert d.s.slot == 5 && d.s.at(5) == want && d.s.at(3) == kept
+        assert d.s.keys_ui.drag is .None && d.s.stage.hover is .None
+        // Let go anywhere else, or press Escape, and nothing changes.
+        let before = d.s.doc.clone()
+        for out in [true, false] {
+            let (x2, y2) = d.at(row(4))
+            d.do(.Down { x: x2, y: y2 })
+            d.do(.Move { x: x2 - 40.0, y: y2 })
+            d.do(.Move { x: 100.0, y: 700.0 })
+            if out { d.do(.Up { x: 100.0, y: 700.0 }) } else { d.key(.Escape, PLAIN); d.do(.Up { x: kx, y: ky }) }
+            assert d.s.doc.profiles == before.profiles && d.s.keys_ui.drag is .None
+        }
+    }
+}
+
+test "on the pad itself: right click for the menu, drag the selected key onto another to swap" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        assert Scene.open(std.bytes.of_str("assets")) == 0
+        let spots = [[0.0f32; 2]; 19]
+        for i in 0..1600u64 {
+            let (x, y) = ((i % 40).to_f32() * 10.0 + 5.0, (i / 40).to_f32() * 10.0 + 5.0)
+            if drag_over(mut d.s, 300.0 + x, 100.0 + y) is .Some(k) { spots[k] = [x, y] }
+        }
+        let (a, b) = (d.s.at(3), d.s.at(8))
+        d.take([.Stage(.Menu { x: spots[8][0], y: spots[8][1] })])
+        assert d.s.slot == 8 && d.s.keys_ui.popup is .Slot { slot: 8, .. }
+        d.take([.Keys(.Close), .Keys(.Select(3))])
+        d.take([.Stage(.Down { view: 0u32, x: spots[3][0], y: spots[3][1], clicks: 1u32 }), .Stage(.Move { view: 0u32, x: spots[8][0], y: spots[8][1], ns: 1000u64 }), .Stage(.Up { ns: 2000u64 })])
+        assert d.s.at(8) == a && d.s.at(3) == b && d.s.slot == 8
+    }
+}
+
+test "any key can be held and carried, and dragging it sooner turns the pad" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        assert Scene.open(std.bytes.of_str("assets")) == 0
+        let spots = [[0.0f32; 2]; 19]
+        for i in 0..1600u64 {
+            let (x, y) = ((i % 40).to_f32() * 10.0 + 5.0, (i / 40).to_f32() * 10.0 + 5.0)
+            if drag_over(mut d.s, 300.0 + x, 100.0 + y) is .Some(k) { spots[k] = [x, y] }
+        }
+        let (a, b, before) = (d.s.at(5), d.s.at(8), d.s.doc.profiles.clone())
+        let down: Vec<Msg> = [.Stage(.Down { view: 0u32, x: spots[5][0], y: spots[5][1], clicks: 1u32 })]
+        d.take(down.clone())
+        d.take([.Stage(.Move { view: 0u32, x: spots[8][0], y: spots[8][1], ns: 1000u64 }), .Stage(.Up { ns: 2000u64 })])
+        assert d.s.doc.profiles == before && d.s.slot == 3
+        d.take(down.clone())
+        let id = if d.s.stage.grip is .Some(g) { g.id } else { 0u32 }
+        // The timer of the press before is too late.
+        d.take([.Stage(.Held(id - 1u32))])
+        assert d.s.stage.grip is .Some(g) && !g.carries
+        d.take([.Stage(.Held(id))])
+        d.take([.Stage(.Move { view: 0u32, x: spots[8][0], y: spots[8][1], ns: 1000u64 }), .Stage(.Up { ns: 2000u64 })])
+        assert d.s.at(8) == a && d.s.at(5) == b && d.s.slot == 8
+        // Holding without moving is still a click.
+        d.take(move down)
+        d.take([.Stage(.Held(id + 1u32)), .Stage(.Up { ns: 3000u64 })])
+        assert d.s.slot == 5 && d.s.at(5) == b
+    }
+}
+
+
+test "a long list opens at the chosen row" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.s.apps = [AppInfo { bundle: "b$i", name: "App $i", path: "/Applications/App $i.app" } for i in 0..60u64]
+        d.s.shortcuts = ["Shortcut $i" for i in 0..60u64]
+        let list = choices().child("list")
+        d.take([.Keys(.Give(Action { kind: .Open, name: "App 50", target: "/Applications/App 50.app" })), .Keys(.Select(3))])
+        let at = d.s.offers().find_index({ o => o.action.target == "/Applications/App 50.app" }) ?? 0
+        assert at > 40 && d.sees(list, row(at))
+        // Another key starts at its own row, not where the last list was.
+        d.take([.Keys(.Select(4))])
+        assert d.sees(list, row(0))
+        d.take([.Keys(.Give(Action { kind: .Shortcut, target: "Shortcut 40" })), .Keys(.Select(4))])
+        assert d.s.offers()[40].action.target == "Shortcut 40" && d.sees(list, row(40))
+        // Searching starts at the top.
+        d.take([.Keys(.Search("app"))])
+        d.show()
+        assert d.w.scroll_of(list) == 0.0
+        // The profile in use, of many.
+        for i in 0..11u64 { d.s.add_profile("Profile $i", []) }
+        d.take([.Keys(.Close), .Keys(.Open(.Profiles))])
+        let menu = page().child("popup").child("at").child("box").child("list")
+        assert d.s.profile == 11 && d.sees(menu, menu.index(11))
+        // The step just added.
+        d.take([.Keys(.Give(Action { kind: .Steps, steps: [Step { kind: .Web, target: "https://figma.com" } for _i in 0..20u64] }))])
+        d.take([.Keys(.Close), .Keys(.AddStep(20)), .Keys(.Give(Action { kind: .Mic }))])
+        assert d.s.at(4).steps.len() == 21 && d.sees(list, list.child("steps").child("s20"))
+    }
+}
+
+test "a key that needs macOS to allow it says so before it's pressed" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        for w in [1440.0f32, 960.0, 440.0] {
+            let d = desk(w, 700.0)
+            let allow = page().child("body").child("panel").child("allow")
+            // A shortcut on the pad itself needs nobody.
+            assert d.w.rect_of(allow) is .None && d.s.works_alone()
+            d.take([.Keys(.Give(Action { kind: .Text, target: "Hi" }))])
+            assert d.w.rect_of(allow) is .Some(_) && !d.s.works_alone()
+            d.click(allow.child("b"))
+            d.s.may_press = true
+            d.show()
+            assert d.w.rect_of(allow) is .None
+            // Different in another profile, so Keytray has to press it.
+            d.s.may_press = false
+            d.take([.Keys(.Select(4))])
+            assert d.w.rect_of(allow) is .None
+            d.s.add_profile("Notes", [])
+            d.s.profile = 0
+            d.show()
+            assert d.w.rect_of(allow) is .Some(_)
+        }
+    }
+}
+
+test "names stay on one line" {
+    let d = Doc.fresh()
+    d.profiles[0].name = "Two\nlines"
+    d.profiles[0].layers[0].slots[0] = Action { kind: .Text, name: "a\nb", target: "a\nb" }
+    d = std.mem.replace(mut d, Doc {}).normalized()
+    assert d.profiles[0].name == "Two lines" && d.profiles[0].layers[0].slots[0].name == "a b" && d.profiles[0].layers[0].slots[0].target == "a\nb"
+    assert brief("Tools") == "Tools" && brief("A name that goes on and on for far too long") == "A name that goes on and on f…"
+}
+
+test "the keyboard moves, copies, pastes, clears and changes layer" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let three = d.s.at(3)
+        d.key(.Right, PLAIN)
+        assert d.s.slot == 4
+        d.key(.Up, PLAIN)
+        assert d.s.slot == 1
+        d.key(.Right, PLAIN)
+        assert dial_of(d.s.slot) == dial_of(KNOB_PRESS)
+        d.key(.Down, PLAIN)
+        assert d.s.slot == 5
+        d.key(.Left, PLAIN)
+        d.key(.Left, PLAIN)
+        d.key(.Char { ch: 'c' }, CMD)
+        d.key(.Down, PLAIN)
+        assert d.s.slot == 7
+        d.key(.Char { ch: 'v' }, CMD)
+        assert d.s.at(7) == three
+        d.key(.Backspace, PLAIN)
+        assert d.s.at(7).kind == .None && d.s.at(3) == three
+        d.key(.Char { ch: '3' }, CMD)
+        assert d.s.layer == 2
+        d.key(.Char { ch: '1' }, CMD)
+        assert d.s.layer == 0
+    }
+}
+
+test "search finds by name and typed shortcut, and Backspace there doesn't clear the key" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let was = d.s.at(3)
+        d.key(.Char { ch: 'f' }, CMD)
+        d.type("log wat")
+        assert d.s.keys_ui.search == "log wat"
+        assert d.s.offers().len() == 1 && d.s.offers()[0].action.kind == .Shortcut
+        d.key(.Backspace, PLAIN)
+        assert d.s.keys_ui.search == "log wa" && d.s.at(3) == was
+        d.click(row(0))
+        assert d.s.at(3).target == "Log water"
+        d.s.keys_ui.search = "⌘⇧K"
+        assert d.s.offers()[0].action.kind == .Keys
+        d.s.keys_ui.search = "figma.com"
+        let o = d.s.offers()
+        assert o[o.len() - 1].action.target == "https://figma.com"
+        d.s.keys_ui.search = "zzzz"
+        assert d.s.offers().is_empty()
+    }
+}
+
+test "recording listens once and Escape changes nothing" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let was = d.s.at(3)
+        d.click(panel().child("does").child("record"))
+        assert d.s.keys_ui.recording
+        d.take([.Keys(.Recorded(0u32))])
+        assert !d.s.keys_ui.recording && d.s.at(3) == was
+        d.show()
+        d.key(.Char { ch: 'r' }, CMD)
+        assert d.s.keys_ui.recording
+        d.take([.Keys(.Recorded(code_parse("⌘⇧K") ?? 0u32))])
+        assert !d.s.keys_ui.recording && code_text(d.s.at(3).code) == code_text(code_parse("⌘⇧K") ?? 0u32)
+    }
+}
+
+test "double click renames a layer" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.take([.Keys(.Rename(.Layer(1)))])
+        // The old name is selected, so typing replaces it.
+        d.type("Drawing")
+        d.key(.Enter, PLAIN)
+        assert d.s.doc.profiles[0].layers[1].name == "Drawing" && d.s.keys_ui.naming == .None
+        d.take([.Keys(.Rename(.Layer(1)))])
+        d.type("x")
+        d.key(.Escape, PLAIN)
+        assert d.s.doc.profiles[0].layers[1].name == "Drawing"
+    }
+}
+
+test "text is typed line by line" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.take([.Keys(.Pick(.Text))])
+        d.click(text_field(0))
+        d.type("Kind regards,")
+        d.key(.Enter, PLAIN)
+        d.type("Ada")
+        assert d.s.at(3).kind == .Text && d.s.at(3).target == "Kind regards,\nAda"
+        assert d.s.at(3).title() == "Kind regards, Ada"
+        d.key(.Enter, PLAIN)
+        assert text_lines(d.s.at(3)).len() == 3
+        d.key(.Backspace, PLAIN)
+        assert d.s.at(3).target == "Kind regards,\nAda"
+        d.key(.Backspace, PLAIN)
+        assert d.s.at(3).target == "Kind regards,\nAd"
+    }
+}
+
+test "several steps: add, wait, reorder, remove" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let first = d.s.at(3)
+        d.take([.Keys(.AddStep(0))])
+        assert d.s.at(3).kind == .Steps && d.s.at(3).steps.len() == 1 && d.s.at(3).steps[0].code == first.code
+        d.take([.Keys(.AddStep(1))])
+        d.click(row(3))
+        assert d.s.at(3).steps.len() == 2 && d.s.keys_ui.pick == .More
+        d.take([.Keys(.Wait { step: 0, more: true })])
+        assert d.s.at(3).steps[0].wait_ms == 100u32
+        d.take([.Keys(.Wait { step: 0, more: false })])
+        d.take([.Keys(.Wait { step: 0, more: false })])
+        assert d.s.at(3).steps[0].wait_ms == 0u32
+        d.click(choices().child("list").child("steps").child("s1").child("a").child("up"))
+        assert d.s.at(3).steps[1].code == first.code
+        d.click(choices().child("list").child("steps").child("s0").child("a").child("x"))
+        assert d.s.at(3).steps.len() == 1 && d.s.at(3).steps[0].code == first.code
+    }
+}
+
+test "profiles: new, named, apps, switched and deleted" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let menu = page().child("popup").child("at").child("box")
+        d.click(page().child("body").child("side").child("profile"))
+        assert d.s.keys_ui.popup == .Profiles
+        d.click(menu.child("new"))
+        assert d.s.doc.profiles.len() == 2 && d.s.profile == 1 && d.s.keys_ui.naming == .Profile
+        d.type("Notes")
+        d.key(.Enter, PLAIN)
+        // A new profile needs apps, so choosing them comes next.
+        assert d.s.doc.profiles[1].name == "Notes" && d.s.keys_ui.popup == .Apps
+        d.click(menu.child("list").index(3))
+        assert d.s.doc.profiles[1].apps == ["com.apple.Notes"] && d.s.profile_use(1) == "While Notes is in front"
+        d.key(.Escape, PLAIN)
+        assert d.s.keys_ui.popup == .None
+        d.take([.Keys(.Rename(.Profile))])
+        d.type("Writing")
+        d.key(.Enter, PLAIN)
+        assert d.s.doc.profiles[1].name == "Writing" && d.s.keys_ui.popup == .None
+        d.click(page().child("body").child("side").child("profile"))
+        d.click(menu.child("drop"))
+        assert d.s.doc.profiles.len() == 1 && d.s.profile == 0
+        d.key(.Char { ch: 'z' }, CMD)
+        assert d.s.doc.profiles.len() == 2
+    }
+}
+
+test "a menu closes on a click beside it, which does nothing else" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let was = d.s.doc.clone()
+        d.take([.Keys(.Menu { slot: 6, x: 500.0, y: 400.0 })])
+        assert d.s.slot == 6 && d.s.keys_ui.popup is .Slot { .. }
+        let (x, y) = d.at(row(4))
+        d.do(.Down { x, y })
+        d.do(.Up { x, y })
+        assert d.s.keys_ui.popup == .None && d.s.doc.profiles == was.profiles
+        d.take([.Keys(.Menu { slot: 6, x: 500.0, y: 400.0 })])
+        d.click(page().child("popup").child("at").child("box").child("clear"))
+        assert d.s.at(6).kind == .None && d.s.keys_ui.popup == .None
+    }
+}
+
+test "in a narrow window the list opens over the page" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(440.0, 860.0)
+        d.click(page().child("body").child("panel").child("do").child("choose"))
+        assert d.s.keys_ui.choosing
+        let want = d.s.offers()[1].action.clone()
+        d.click(page().child("choose").child("pick").child("list").child("r1"))
+        assert d.s.at(3) == want && !d.s.keys_ui.choosing
+    }
+}
+
+test "swapping two keys, and the smiley and dials" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        let (a, b) = (d.s.at(2), d.s.at(8))
+        d.take([.Dropped { from: 2, to: 8 }])
+        assert d.s.at(8) == a && d.s.at(2) == b && d.s.slot == 8
+        d.take([.Picked(19)])
+        assert d.s.layer == 1
+        d.take([.Picked(KNOB_PRESS)])
+        assert d.s.slot == KNOB_RIGHT
+        assert d.s.dial_offers().len() == dial_actions().len() / 2
+    }
+}
+
+test "trying an action runs it now, or after a moment when it types" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.s.may_press = true
+        d.take([.Keys(.Give(Action { kind: .Web, target: "https://figma.com" }))])
+        d.take([.Keys(.Try)])
+        assert FakeControl.get().ran == ["5 0 https://figma.com 0"]
+        d.take([.Keys(.Give(Action { kind: .Text, target: "Hi" }))])
+        d.take([.Keys(.Try)])
+        for left in [2u32, 1u32, 0u32] { d.take([.Keys(.Count)]); assert d.s.keys_ui.countdown == left }
+        assert FakeControl.get().ran.len() == 2 && FakeControl.get().ran[1] == "7 0 Hi 0"
+        d.take([.Keys(.Count)])
+        assert FakeControl.get().ran.len() == 2
+    }
+}
+
+test "words for addresses and waits" {
+    assert web_address(" figma.com/files ") == .Some("https://figma.com/files")
+    assert web_address("http://localhost:3000") == .Some("http://localhost:3000")
+    assert web_address("localhost:3000") == .Some("http://localhost:3000") && web_address("figma.com:8080/x") == .Some("https://figma.com:8080/x")
+    assert web_address("FILE:///etc/x.y") == .None && web_address("javascript:alert(1.5)") == .None && web_address("ssh://a.b") == .None && web_address("/etc/a.b") == .None
+    assert web_address("figma://file/x") == .Some("figma://file/x") && web_address("mailto:a@b.co") == .Some("mailto:a@b.co")
+    assert web_address("hello") == .None && web_address("two words.com") == .None && web_address("javascript://x") == .None
+    assert wait_text(500u32) == "0.5 s" && wait_text(250u32) == "0.25 s" && wait_text(2000u32) == "2 s"
+}
+
+test "a first day: plug in, choose a start, change keys by clicking, and put them on the pad" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        for (w, h) in [(1440.0f32, 900.0f32), (960.0, 640.0), (440.0, 640.0)] {
+            let s = State { w, h }
+            s.start("/k$w")
+            s.connect()
+            assert s.link == .Ready && s.first
+            let d = Desk { w: ui.Scene.open<Msg>(2048, w, h), s: move s }
+            d.show()
+            // The way on is on screen at every size, and says when it writes on the pad.
+            let first = ui.key("root").child("page")
+            let side = if w < 500.0 { first.child("rest") } else { first.child("page").child("rest") }
+            let list = side.child("side").child("in").child("o")
+            let go = if h < 800.0 { side.child("foot").child("go") } else { side.child("side").child("in").child("go") }
+            assert d.w.rect_of(go) is .Some(r) && r.y + r.h <= h
+            d.click(list.index(1))
+            assert d.s.first_ui.choice == 1
+            d.click(go)
+            assert !d.s.first && d.s.tab == .Keys && d.s.waiting() == 0 && d.s.live.profiles[0].layers[0].name == "Tools"
+
+            let slim = w < 500.0
+            let panel = if slim { page().child("choose") } else { panel() }
+            let pick = panel.child("pick")
+            let put = first.child("bar").child("r").child("p")
+            d.take([.Keys(.Select(9))])
+            if slim { d.click(page().child("body").child("panel").child("do").child("choose")) }
+            d.click(panel.child("tabs").index(2))
+            d.click(pick.child("list").child("lines").child("l0").child("f"))
+            d.type("Kind regards")
+            assert d.s.at(9).kind == .Text && d.s.at(9).title() == "Kind regards"
+            // Then the same key does that and one thing more.
+            d.click(panel.child("tabs").index(4))
+            d.click(pick.child("list").child("start"))
+            assert d.s.at(9).steps.len() == 1
+            d.click(pick.child("list").child("add").child("b"))
+            d.click(panel.child("tabs").index(3))
+            d.click(pick.child("list").child("r0"))
+            assert d.s.at(9).kind == .Steps && d.s.at(9).steps.len() == 2 && d.s.at(9).steps[1].kind == .Media && d.s.keys_ui.pick == .More
+            if slim { d.click(panel.child("bar").child("x")) }
+            assert d.w.rect_of(put) is .Some(_)
+            d.click(put)
+            assert d.s.waiting() == 0 && d.s.notice == ""
+        }
+    }
+}
+
+test "several steps on an empty key, with one that types" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.take([.Keys(.Clear), .Keys(.AddStep(0)), .Keys(.Pick(.More))])
+        // A step can't be a layer, so none is offered.
+        assert !d.s.offers().any({ o => o.action.kind == .Layer })
+        d.take([.Keys(.Give(Action { kind: .Open, target: "/System/Applications/Mail.app" }))])
+        assert d.s.at(3).kind == .Steps && d.s.at(3).steps.len() == 1 && d.s.keys_ui.pick == .More
+        d.take([.Keys(.AddStep(1)), .Keys(.Pick(.Text))])
+        d.click(text_field(0))
+        d.type("Hello")
+        d.key(.Enter, PLAIN)
+        d.type("Ada")
+        assert d.s.at(3).kind == .Steps && d.s.at(3).steps.len() == 2
+        assert d.s.at(3).steps[1].kind == .Text && d.s.at(3).steps[1].target == "Hello\nAda"
+        d.click(panel().child("adding").child("x"))
+        assert d.s.keys_ui.adding is .None && d.s.keys_ui.pick == .More
+        // Its row opens the text again, and Undo in between doesn't lose the key.
+        d.take([.Keys(.AddStep(1))])
+        assert d.s.keys_ui.pick == .Text && d.s.text_here() == ["Hello", "Ada"]
+    }
+}
+
+test "typed text is edited at the cursor" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1440.0, 900.0)
+        d.take([.Keys(.Pick(.Text))])
+        d.click(text_field(0))
+        d.type("Hello there")
+        for _i in 0..5u64 { d.key(.Left, PLAIN) }
+        d.key(.Enter, PLAIN)
+        d.type("x")
+        assert d.s.at(3).target == "Hello \nxthere"
+        d.key(.Backspace, PLAIN)
+        d.key(.Backspace, PLAIN)
+        assert d.s.at(3).target == "Hello there"
+        d.key(.Char { ch: 'a' }, CMD)
+        d.key(.Char { ch: 'v' }, CMD)
+        assert d.s.at(3).target == "One\ntwo"
+        d.type("!")
+        d.key(.Up, PLAIN)
+        d.type("?")
+        assert d.s.at(3).target == "One?\ntwo!"
+        // Back to the start of a line with the arrows, and Backspace joins it to the one above.
+        d.key(.Down, PLAIN)
+        for _i in 0..4u64 { d.key(.Left, PLAIN) }
+        d.key(.Backspace, PLAIN)
+        assert d.s.at(3).target == "One?two!"
+    }
+}

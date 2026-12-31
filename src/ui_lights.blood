@@ -1,0 +1,492 @@
+/// The Lights tab: what the edge, the keys and the layer lights do.
+namespace keytray
+
+pub struct LightsUi {
+    /// Which effect menu is open: 1 the edge, 2 the keys.
+    pub menu: u64 = 0
+    /// Which colour square is open: 1 the edge, 2 the keys.
+    pub mixing: u64 = 0
+    /// New name for the light look on show, while it's being typed.
+    pub naming: Option<str> = .None
+    /// The lights the user was last told aren't kept yet.
+    pub told: Option<Lights> = .None
+}
+
+pub enum LightsMsg {
+    Look(u32)
+    SaveLook
+    Rename
+    Name(str)
+    Named
+    DropLook
+    /// 1 the edge, 2 the keys, 0 closes it.
+    Menu(u64)
+    Mixer(u64)
+    /// The zone, then the place in `edge_effects` or `key_effects`.
+    Effect { zone: u64, at: u64 }
+    /// Up and down in the open menu.
+    Step(i64)
+    Ink { zone: u64, color: Hsv }
+    Bright { zone: u64, to: f32 }
+    Speed { zone: u64, to: f32 }
+    Turn
+    LayerLights(f32)
+    Keep
+    GoBack
+}
+
+/// What an effect does with the colour, so the rest can be hidden.
+@derive(Copy, Eq, Show) pub enum Inks { Own, Rainbow, Fixed }
+
+/// A light effect as people know it. The edge has one number per speed and direction: `first + step * ways + way`.
+/// The keys have one number, and the speed is separate.
+@derive(Eq) pub struct Glow {
+    pub first: u8
+    pub name: str
+    pub icon: str
+    pub group: str
+    pub inks: Inks = .Own
+    pub steps: u8 = 1u8
+    pub ways: u8 = 1u8
+    /// What the speed slider changes: "Speed", "Spread", or empty when nothing.
+    pub pace: str = ""
+    pub note: str = ""
+    /// The pad ignores the brightness: it always goes up to full.
+    pub full: bool = false
+}
+
+priv const STILL: str = "Still"
+priv const MOVING: str = "Moving"
+priv const EVERY: str = "Every colour"
+priv const SPREADS: str = "Starts at your colour and runs into the ones next to it."
+priv const DRIFTS: str = "Drifts between your colour and the ones next to it."
+
+/// QMK rgblight effects, numbered as this pad's firmware has them (it leaves out RGB Test and Alternating).
+pub fn edge_effects() -> Vec<Glow> {
+    [
+        Glow { first: 0u8, name: "Off", icon: "prohibit", group: STILL }
+        Glow { first: 1u8, name: "One colour", icon: "circle", group: STILL }
+        Glow { first: 25u8, name: "Gradient", icon: "circle-half", group: STILL, steps: 5u8, ways: 2u8, pace: "Spread", note: SPREADS }
+        Glow { first: 2u8, name: "Breathing", icon: "sun-dim", group: MOVING, steps: 4u8, pace: "Speed", note: "Fades in and out. The pad always takes this up to full brightness.", full: true }
+        Glow { first: 15u8, name: "Snake", icon: "waves", group: MOVING, steps: 3u8, ways: 2u8, pace: "Speed", note: "A short light runs around the edge." }
+        Glow { first: 21u8, name: "Back and forth", icon: "swap", group: MOVING, steps: 3u8, pace: "Speed", note: "A light sweeps one way, then back." }
+        Glow { first: 35u8, name: "Twinkle", icon: "sparkle", group: MOVING, steps: 3u8, pace: "Speed", note: "Little lights come and go." }
+        Glow { first: 9u8, name: "Swirl", icon: "spiral", group: EVERY, inks: .Rainbow, steps: 3u8, ways: 2u8, pace: "Speed" }
+        Glow { first: 6u8, name: "Colour change", icon: "rainbow", group: EVERY, inks: .Rainbow, steps: 3u8, pace: "Speed" }
+        Glow { first: 38u8, name: "Colourful twinkle", icon: "star", group: EVERY, inks: .Rainbow, steps: 3u8, pace: "Speed" }
+        Glow { first: 24u8, name: "Christmas", icon: "snowflake", group: EVERY, inks: .Fixed, note: "Christmas is always red and green at full brightness, so there is nothing to pick.", full: true }
+    ]
+}
+
+/// QMK rgb_matrix effects. Number 2 looks the same as One colour on this pad, so it's left out.
+pub fn key_effects() -> Vec<Glow> {
+    [
+        Glow { first: 0u8, name: "Off", icon: "prohibit", group: STILL }
+        Glow { first: 1u8, name: "One colour", icon: "circle", group: STILL, note: "All keys share one colour. The pad can’t light them one by one." }
+        Glow { first: 3u8, name: "Gradient down", icon: "arrow-down", group: STILL, pace: "Spread", note: SPREADS }
+        Glow { first: 4u8, name: "Gradient across", icon: "arrow-right", group: STILL, pace: "Spread", note: "Each column gets its own colour, further from yours as you spread them." }
+        Glow { first: 5u8, name: "Breathing", icon: "sun-dim", group: MOVING, pace: "Speed", note: "Fades in and out." }
+        Glow { first: 25u8, name: "Colour breathing", icon: "drop", group: MOVING, pace: "Speed", note: DRIFTS }
+        Glow { first: 26u8, name: "Colour swing", icon: "swap", group: MOVING, pace: "Speed", note: DRIFTS }
+        Glow { first: 27u8, name: "Colour wave", icon: "waves", group: MOVING, pace: "Speed", note: DRIFTS }
+        Glow { first: 20u8, name: "Colour turn", icon: "arrow-clockwise", group: MOVING, pace: "Speed", note: DRIFTS }
+        Glow { first: 7u8, name: "Bar across", icon: "columns", group: MOVING, pace: "Speed", note: "A bar of your colour moves across dark keys." }
+        Glow { first: 6u8, name: "Bar across white", icon: "columns", group: MOVING, pace: "Speed", note: "A bar of your colour moves across white keys." }
+        Glow { first: 9u8, name: "Pinwheel", icon: "arrow-clockwise", group: MOVING, pace: "Speed", note: "Your colour turns around the middle." }
+        Glow { first: 8u8, name: "Pinwheel on white", icon: "arrow-clockwise", group: MOVING, pace: "Speed", note: "Your colour turns around the middle of white keys." }
+        Glow { first: 11u8, name: "Spiral", icon: "spiral", group: MOVING, pace: "Speed", note: "Your colour winds out from the middle." }
+        Glow { first: 10u8, name: "Spiral on white", icon: "spiral", group: MOVING, pace: "Speed", note: "Your colour winds out over white keys." }
+        Glow { first: 23u8, name: "Raindrops", icon: "drop", group: MOVING, pace: "Speed", note: "Keys change one at a time, between your colour and the one opposite it." }
+        Glow { first: 30u8, name: "Growing lines", icon: "chart-bar", group: MOVING, pace: "Speed", note: "Lines of your colour grow out from the middle." }
+        Glow { first: 12u8, name: "Colour change", icon: "rainbow", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 13u8, name: "Rainbow across", icon: "arrow-right", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 14u8, name: "Rainbow down", icon: "arrow-down", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 15u8, name: "Rainbow arrows", icon: "caret-right", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 16u8, name: "Rainbow rings", icon: "record", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 17u8, name: "Two rainbow rings", icon: "record", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 18u8, name: "Rainbow pinwheel", icon: "arrows-clockwise", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 22u8, name: "Two rainbow pinwheels", icon: "arrows-clockwise", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 19u8, name: "Rainbow spiral", icon: "spiral", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 21u8, name: "Turning rainbow", icon: "arrow-clockwise", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 24u8, name: "Jelly beans", icon: "circles-three-plus", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 28u8, name: "Colourful rain", icon: "sparkle", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 29u8, name: "Colourful flow", icon: "dots-three", group: EVERY, inks: .Rainbow, pace: "Speed" }
+        Glow { first: 32u8, name: "Green rain", icon: "terminal-window", group: EVERY, inks: .Fixed, note: "Green rain is always green, so there is no colour to pick." }
+        Glow { first: 31u8, name: "Warm keys", icon: "fire", group: "When you press", inks: .Fixed, note: "Keys go from blue to red the more you press them, so there is no colour to pick." }
+    ]
+}
+
+/// The effects a zone can have: 1 the edge, 2 the keys.
+priv fn effects(zone: u64) -> Vec<Glow> { if zone == 1 { edge_effects() } else { key_effects() } }
+/// Which of `effects(zone)` a number belongs to.
+priv fn effect_ix(list: [Glow], n: u8) -> u64 {
+    for i in 0..list.len() { if n >= list[i].first && n < list[i].first + list[i].steps * list[i].ways { return i } }
+    std.num.min(1u64, list.len())
+}
+
+/// The plain name of an effect number, for the edge or the keys.
+pub fn effect_name(edge: bool, n: u8) -> str { let l = effects(if edge { 1 } else { 2 })
+    l[effect_ix(l, n)].name.clone() }
+
+/// The colour a zone shines in, 0xRRGGBB. Pink stands for every colour.
+pub fn Zone.shine(z: Zone, edge: bool) -> Option<u32> {
+    if z.effect == 0u8 || z.bright == 0u8 { return .None }
+    let l = effects(if edge { 1 } else { 2 })
+    .Some(match l[effect_ix(l, z.effect)].inks { .Own => z.ink().hex(), .Rainbow => 0xFF3BB5u32, .Fixed => if edge { 0xFF5A5Au32 } else { 0x4BE39Au32 } })
+}
+pub fn Zone.ink(z: Zone) -> Hsv { Hsv { h: z.hue.to_f32() / 255.0 * 360.0, s: z.sat.to_f32() / 255.0, v: 1.0 } }
+
+/// The lights the 3D pad shows.
+pub fn State.shown_lights(s: State) -> Lights { s.doc.lights }
+
+priv fn byte(x: f32) -> u8 { (ui.clamp01(x) * 255.0 + 0.5).to_u8() }
+pub fn near(a: u8, b: u8, by: u32) -> bool { a.to_u32() <= b.to_u32() + by && b.to_u32() <= a.to_u32() + by }
+priv fn percent_of(b: u8) -> u32 { (b.to_u32() * 100u32 + 127u32) / 255u32 }
+
+/// How far along the speed slider a zone is, 0 to 1.
+pub fn Zone.pace(z: Zone, edge: bool) -> f32 {
+    if !edge { return z.speed.to_f32() / 255.0 }
+    let list = edge_effects()
+    let g = list[effect_ix(list, z.effect)].clone()
+    let step = (z.effect - g.first) / g.ways
+    if g.pace == "Spread" { step = g.steps - 1u8 - step }
+    (step + 1u8).to_f32() / g.steps.to_f32()
+}
+priv fn pace_words(g: Glow, at: f32, edge: bool) -> str {
+    if g.pace == "Spread" { return "${(at * 100.0 + 0.5).to_u32()}%" }
+    if edge && g.steps == 3u8 { return if at < 0.5 { "Slow" } else if at < 0.9 { "Medium" } else { "Fast" } }
+    if at < 0.02 { "Stopped" } else if at < 0.17 { "Very slow" } else if at < 0.4 { "Slow" } else if at < 0.65 { "Medium" } else if at < 0.87 { "Fast" } else { "Very fast" }
+}
+
+/// "Swirl, violet keys".
+priv fn light_words(l: Lights) -> str {
+    let edge = effects(1)
+    let keys = effects(2)
+    let e = edge[effect_ix(edge, l.edge.effect)].name.clone()
+    let k = keys[effect_ix(keys, l.keys.effect)].name.clone()
+    let a = if l.edge.effect == 0u8 { "Edge off" } else if l.edge.effect == 1u8 { "${ink_name(l.edge.ink().hex())} edge" } else { e }
+    let b = if l.keys.effect == 0u8 { "keys off" } else if l.keys.effect == 1u8 { "${ink_name(l.keys.ink().hex()).lower()} keys" } else { k.lower() }
+    if l.edge.effect == 0u8 && l.keys.effect == 0u8 { "Dark" } else { "$a, $b" }
+}
+
+pub fn State.light_look(s: State) -> Option<u64> {
+    for i in 0..s.doc.light_looks.len() { if s.doc.lights.tidy().shows(s.doc.light_looks[i].lights.tidy()) { return .Some(i) } }
+    .None
+}
+
+/// Changes one zone. `what` is the line in History.
+priv fn State.set_zone(mut s: State, zone: u64, what: str, change: |mut Zone| -> ()) {
+    let l = s.doc.lights
+    if zone == 1 { change(mut l.edge) } else { change(mut l.keys) }
+    s.set_lights(l, "$what ${if zone == 1 { "around the edge" } else { "under the keys" }}")
+}
+/// The zone doing the effect at `at` of `edge_effects` or `key_effects`, with values that make it work.
+pub fn Zone.doing(z: Zone, edge: bool, at: u64) -> Zone {
+    let g = effects(if edge { 1 } else { 2 })[at].clone()
+    let out = Zone { effect: g.first, ..z }
+    if g.first == 0u8 { return out }
+    // Rainbows take their strength from the saturation, and are white without it.
+    if g.inks != .Own { out.sat = 255u8 }
+    if z.bright == 0u8 { out.bright = 160u8 }
+    if edge { out.speed = 0u8 } else if z.speed < 8u8 { out.speed = 128u8 }
+    out
+}
+pub fn State.set_effect(mut s: State, zone: u64, at: u64) {
+    let list = effects(zone)
+    if at < list.len() { s.set_zone(zone, "Chose ${list[at].name}") { mut z => z = z.doing(zone == 1, at) } }
+}
+
+/// The zone with its speed (or spread) moved to 0 to 1. The edge has a separate effect number for each speed.
+pub fn Zone.paced(z: Zone, edge: bool, to: f32) -> Zone {
+    // Slower than this the pad keeps breathing keys dark.
+    if !edge { return Zone { speed: if z.effect == 5u8 { std.num.max(byte(to), 8u8) } else { byte(to) }, ..z } }
+    let list = edge_effects()
+    let g = list[effect_ix(list, z.effect)].clone()
+    let step = std.num.max((ui.clamp01(to) * g.steps.to_f32() + 0.5).to_u8(), 1u8) - 1u8
+    let out = Zone { speed: std.num.min(step, 3u8), ..z }
+    if g.pace == "Spread" { step = g.steps - 1u8 - step }
+    out.effect = g.first + step * g.ways + (z.effect - g.first) % g.ways
+    out
+}
+pub fn State.set_pace(mut s: State, zone: u64, to: f32) {
+    let list = effects(zone)
+    let g = list[effect_ix(list, if zone == 1 { s.doc.lights.edge.effect } else { s.doc.lights.keys.effect })].clone()
+    s.set_zone(zone, "Changed the ${g.pace.lower()}") { mut z => z = z.paced(zone == 1, to) }
+}
+pub fn State.turn_edge(mut s: State) {
+    let list = effects(1)
+    let g = list[effect_ix(list, s.doc.lights.edge.effect)].clone()
+    if g.ways == 2u8 { s.set_zone(1, "Changed the direction") { mut z => z.effect = g.first + ((z.effect - g.first) ^ 1u8) } }
+}
+
+pub fn on_lights(mut s: State, move m: LightsMsg, mut c: ui.Cmds<Msg>) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    match move m {
+        .Look(id) => {
+            s.lights_ui.naming = .None
+            s.lights_ui.mixing = 0
+            for l in s.doc.light_looks.clone() { if l.id == id { s.set_lights(l.lights, "Changed the lights to ${l.name}") } }
+        }
+        .SaveLook => {
+            let name = "My lights ${s.doc.light_looks.len() + 1}"
+            s.save_light_look(name, light_words(s.doc.lights))
+            s.lights_ui.naming = .Some(name)
+            c.focus(light_name_field(s))
+            s.reach_lights()
+        }
+        .Rename => { if s.light_look() is .Some(i) { s.lights_ui.naming = .Some(s.doc.light_looks[i].name.clone()); c.focus(light_name_field(s)) } }
+        .Name(t) => s.lights_ui.naming = .Some(move t)
+        .Named => {
+            let .Some(t) = std.mem.replace(mut s.lights_ui.naming, .None) else { return }
+            let .Some(i) = s.light_look() else { return }
+            let name = t.trim()
+            if !name.is_empty() { s.edit(.You, "", "Renamed the lights to $name") { mut d => d.light_looks[i].name = name.clone() } }
+        }
+        .DropLook => {
+            let .Some(i) = s.light_look() else { return }
+            s.edit(.You, "", "Deleted the lights ${s.doc.light_looks[i].name}") { mut d => let _ = d.light_looks.try_remove(i) }
+        }
+        .Menu(n) => { s.lights_ui.menu = n; s.reach_effect() }
+        .Mixer(n) => {
+            s.lights_ui.mixing = if s.lights_ui.mixing == n { 0 } else { n }
+            let list = ui.key("root").child("page").child("lights").child("page").child("right")
+            if s.lights_ui.mixing == n { s.reach.push((list, list.child("zone").index(n).child("hue"))) }
+        }
+        .Effect { zone, at } => { s.lights_ui.menu = 0; s.lights_ui.mixing = 0; s.set_effect(zone, at) }
+        .Step(by) => {
+            let zone = s.lights_ui.menu
+            if zone == 0 { return }
+            let n = if zone == 1 { s.doc.lights.edge.effect } else { s.doc.lights.keys.effect }
+            let at = effect_ix(effects(zone), n).to_i64() + by
+            if at >= 0 { s.set_effect(zone, at.to_u64()); s.reach_effect() }
+        }
+        .Ink { zone, color } => s.set_zone(zone, "Changed the colour") { mut z => z.hue = byte(color.h / 360.0); z.sat = byte(color.s) }
+        .Bright { zone, to } => s.set_zone(zone, "Changed the brightness") { mut z => z.bright = byte(to) }
+        .Speed { zone, to } => s.set_pace(zone, to)
+        .Turn => s.turn_edge()
+        .LayerLights(to) => {
+            let l = s.doc.lights
+            l.layer = (ui.clamp01(to) * 5.0 + 0.5).to_u8()
+            s.set_lights(l, "Changed the layer lights")
+        }
+        .Keep => { s.lights_ui.menu = 0; s.keep_lights() }
+        .GoBack => { s.lights_ui.menu = 0; s.lights_ui.mixing = 0; s.undo_lights() }
+    }
+    s.stage.dirty = true
+}
+
+/// Called when the user leaves this tab, to say once that new lights aren't kept yet.
+pub fn State.leave_lights(mut s: State) {
+    s.lights_ui.menu = 0
+    s.lights_ui.naming = .None
+    if s.lights_kept() || s.prefs.right_away && s.link == .Ready || s.lights_ui.told == .Some(s.doc.lights) { return }
+    s.lights_ui.told = .Some(s.doc.lights)
+    s.say_problem("Your new lights aren’t kept yet. They stay in Lights until you keep them or go back.", .None)
+}
+
+/// Scrolls the list of effects to the chosen one.
+pub fn State.reach_effect(mut s: State) {
+    let zone = s.lights_ui.menu
+    if zone == 0 { return }
+    let list = ui.key("root").child("page").child("lights").child("menu").child("at").child("list")
+    s.reach.push((list, list.child("effect").index(effect_ix(effects(zone), if zone == 1 { s.doc.lights.edge.effect } else { s.doc.lights.keys.effect }))))
+}
+/// Scrolls the list of looks to the one that's on.
+pub fn State.reach_lights(mut s: State) {
+    let .Some(i) = s.light_look() else { return }
+    let list = light_rows(s)
+    let scroll = if s.room() == .Slim { ui.key("root").child("page").child("lights").child("page").child("right") } else { list }
+    s.reach.push((scroll, list.child("look").index(i)))
+}
+
+/// The right side of the title bar in this tab.
+pub fn bar_lights(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let same = s.lights_kept()
+    button(mut v, "b", "Go back", Btn { h: 32.0, off: same }, p, .Lights(.GoBack))
+    button(mut v, "k", if s.room() == .Slim { "Keep lights" } else { "Keep these lights" }, Btn { h: 32.0, kind: .Main, off: same }, p, .Lights(.Keep))
+}
+
+pub fn draw_lights(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let h = s.body_h()
+    let room = s.room()
+    let slim = room == .Slim
+    let right: f32 = match room { .Wide => 352.0, .Mid => 300.0, .Slim => s.w }
+    let left: f32 = match room { .Wide => 216.0, .Mid => 180.0, .Slim => 0.0 }
+    let side = v.style(ui.Style { bg: .Some(p.surface) })
+    v.stack("lights", ui.Box { w: .Fill, h: .Fixed { pt: h } }) { mut v =>
+        if slim {
+            let top = (h * 0.42).to_i64().to_f32()
+            v.col("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                draw_stage(s, mut v, s.w, top)
+                v.scroll("right", ui.Box { w: .Fill, h: .Fixed { pt: h - top }, gap: 18.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.all(16.0) }) }) { mut v =>
+                    v.col("looks", ui.Box { w: .Fill, h: .Hug, gap: 4.0 }) { mut v => light_list(s, mut v, p) }
+                    rule(mut v, "r0", p)
+                    draw_settings(s, mut v, p, right - 32.0)
+                }
+            }
+        } else {
+            v.row("page", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+                v.col("left", ui.Box { w: .Fixed { pt: left }, h: .Fill, style: side }) { mut v =>
+                    v.scroll("looks", ui.Box { w: .Fill, h: .Fill, gap: 4.0, style: v.style(ui.Style { pad: ui.Insets { left: 12.0, top: 20.0, right: 12.0, bottom: 12.0 } }) }) { mut v =>
+                        v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 28.0 }, pad: ui.Insets { left: 8.0 } }) { mut v => say(mut v, "t", "Light looks", Ink { size: 15.0, face: FACE_BOLD, color: p.ink }) }
+                        light_list(s, mut v, p)
+                    }
+                    v.row("foot", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets { left: 20.0, top: 8.0, right: 20.0, bottom: 16.0 } }) { mut v =>
+                        note_line(mut v, 0, "lightbulb", 20.0, if s.link != .Ready { "Plug in your pad to see these on it. You can still choose them here." } else if s.lights_kept() { "Your pad lights up as you change things here." } else { "Your pad shows these now. Keep them, or it goes back when you unplug it." }, Ink { size: 12.0, color: p.muted }, p)
+                    }
+                }
+                let w = s.w - left - right
+                v.stack("stage", ui.Box { w: .Fixed { pt: w }, h: .Fill }) { mut v =>
+                    draw_stage(s, mut v, w, h)
+                    v.col("bar", ui.Box { w: .Hug, h: .Fill, justify: .End, pad: ui.Insets { left: 20.0, bottom: 20.0 } }) { mut v => view_bar(s, mut v, p) }
+                }
+                v.scroll("right", ui.Box { w: .Fixed { pt: right }, h: .Fill, gap: 18.0, style: v.style(ui.Style { bg: .Some(p.surface), pad: ui.Insets.all(20.0) }) }) { mut v => draw_settings(s, mut v, p, right - 40.0) }
+            }
+        }
+        if s.lights_ui.menu > 0 { draw_menu(s, mut v, p, right, h) }
+    }
+}
+
+priv fn light_list(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let on = s.light_look()
+    for i in 0..s.doc.light_looks.len() {
+        let l = s.doc.light_looks[i]
+        let me = on == .Some(i)
+        v.row_at("look", i, ui.Box { w: .Fill, h: .Hug, gap: 12.0, align: .Center, style: v.style(ui.Style { bg: .Some(if me { p.raised } else { p.clear }), hover_bg: .Some(if me { p.raised } else { p.ink.with_alpha(0.05) }), border: .Some(if me { p.ink } else { p.clear }), border_w: 1.5, radius: 10.0, pad: ui.Insets.all(12.0) }) }) { mut v =>
+            v.row("pic", ui.Box { w: .Fixed { pt: 36.0 }, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center }) { mut v =>
+                v.row("e", ui.Box { w: .Fixed { pt: 32.0 }, h: .Fixed { pt: 32.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { border: .Some(shine(l.lights.edge, true, p)), border_w: 4.0, radius: 8.0 }) }) { mut v =>
+                    v.rect("k", ui.Box { w: .Fixed { pt: 14.0 }, h: .Fixed { pt: 14.0 }, style: v.style(ui.Style { bg: .Some(shine(l.lights.keys, false, p)), radius: 3.0 }) })
+                }
+            }
+            v.col("t", ui.Box { w: .Fill, h: .Hug, gap: 2.0 }) { mut v =>
+                v.row("n", ui.Box { w: .Fill, h: .Fixed { pt: 20.0 }, align: .Center }) { mut v =>
+                    if me && s.lights_ui.naming is .Some(t) {
+                        v.field("name", "Name", t, ui.FieldSpec { h: .Fixed { pt: 20.0 }, style: v.style(ui.Style { color: .Some(p.ink), bg: .Some(p.surface), border: .Some(p.ink), border_w: 1.0, radius: 4.0, font: ui.Font.sized(13.0, FACE_TEXT) }) }) { move x => .Lights(.Name(move x)) }
+                        v.on_key(.Enter, ui.Mods {}, .Lights(.Named))
+                        icon_button(mut v, "ok", "check", 22.0, 14.0, p, .Lights(.Named))
+                        v.describe_click_label("Keep this name")
+                    } else {
+                        para(mut v, "a", l.name, Ink { size: 14.0, face: FACE_BOLD, color: p.ink })
+                        if me && l.id >= 100u32 {
+                            icon_button(mut v, "r", "pencil-simple", 22.0, 14.0, p, .Lights(.Rename))
+                            v.describe_click_label("Rename these lights")
+                            icon_button(mut v, "d", "trash", 22.0, 14.0, p, .Lights(.DropLook))
+                            v.describe_click_label("Delete these lights")
+                        }
+                    }
+                }
+                para(mut v, "b", l.note, Ink { size: 12.0, color: p.muted })
+            }
+        }
+        v.on_click(.Lights(.Look(l.id)))
+    }
+    if on is .None { v.row("add", ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(12.0, 7.0) }) { mut v => text_button(mut v, "b", "plus", 16.0, "Save these", p, .Lights(.SaveLook)) } }
+}
+priv fn shine(z: Zone, edge: bool, p: Pal) -> ui.Color { match z.shine(edge) { .Some(x) => rgb(x), .None => p.line } }
+priv fn light_rows(s: State) -> ui.Id { ui.key("root").child("page").child("lights").child("page").child(if s.room() == .Slim { "right" } else { "left" }).child("looks") }
+priv fn light_name_field(s: State) -> ui.Id {
+    light_rows(s).child("look").index(s.light_look() ?? 0).child("t").child("n").child("name")
+}
+
+priv fn draw_settings(s: State, mut v: ui.View<Msg>, p: Pal, w: f32) {
+    draw_zone(s, mut v, p, 1, w)
+    rule(mut v, "r1", p)
+    draw_zone(s, mut v, p, 2, w)
+    rule(mut v, "r2", p)
+    let n = s.doc.lights.layer
+    v.col("layer", ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        setting(mut v, "s", "Layer lights", if n == 0u8 { "Off" } else { "${n * 20u8}%" }, n.to_f32() / 5.0, 0.2, w, p) { x, _ => .Lights(.LayerLights(x)) }
+        let names = s.doc.profiles[std.num.min(s.profile, s.doc.profiles.len() - 1)].layers
+        para(mut v, "t", "The first one means ${names[1].name}. On ${names[0].name} they are all off.", Ink { color: p.muted })
+    }
+}
+
+/// A name, its value and a slider under them.
+priv fn setting(mut v: ui.View<Msg>, key: str, name: str, value: str, at: f32, step: f32, w: f32, p: Pal, send: |f32, bool| -> Msg) {
+    v.col(key, ui.Box { w: .Fill, h: .Hug, gap: 6.0 }) { mut v =>
+        v.row("h", ui.Box { w: .Fill, h: .Hug }) { mut v => para(mut v, "a", name, Ink { color: p.ink }); say(mut v, "b", value, Ink { color: p.muted }) }
+        slider(mut v, "s", name, value, at, step, w, p, send)
+    }
+}
+
+priv const SWATCHES: [u32; 7] = [0xFFFFFFu32, 0xFFD9A0u32, 0xFF5A5Au32, 0xFF8FC7u32, 0xA98BFFu32, 0x4FB8FFu32, 0x4BE39Au32]
+priv const SWATCH_NAMES: [str; 7] = ["White", "Warm white", "Red", "Pink", "Violet", "Blue", "Green"]
+
+priv fn draw_zone(s: State, mut v: ui.View<Msg>, p: Pal, zone: u64, w: f32) {
+    let edge = zone == 1
+    let z = if edge { s.doc.lights.edge } else { s.doc.lights.keys }
+    let list = effects(zone)
+    let g = list[effect_ix(list, z.effect)].clone()
+    v.col_at("zone", zone, ui.Box { w: .Fill, h: .Hug, gap: 16.0 }) { mut v =>
+        v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 26.0 }, align: .Center }) { mut v =>
+            para(mut v, "t", if edge { "Edge" } else { "Keys" }, Ink { size: 22.0, face: FACE_BOLD, color: p.ink })
+            v.describe_heading()
+            if g.ways == 2u8 { text_button(mut v, "turn", "arrows-clockwise", 14.0, "Turn the other way", p, .Lights(.Turn)) }
+        }
+        v.row("pick", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), hover_bg: .Some(ui.Color.mix_srgb(p.raised, p.ink, 0.05)), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+            icon(mut v, "i", g.icon, 18.0, p.ink)
+            para(mut v, "n", g.name, Ink { face: FACE_MEDIUM, color: p.ink })
+            icon(mut v, "c", "caret-down", 14.0, p.muted)
+        }
+        v.on_click(.Lights(.Menu(zone)))
+        if z.effect == 0u8 { return }
+        if g.inks == .Own {
+            let mine = z.ink()
+            let hit: Option<u64> = .None
+            for i in 0..7u64 { let c = Hsv.of(SWATCHES[i])
+                if near(byte(c.h / 360.0), z.hue, 3u32) && near(byte(c.s), z.sat, 8u32) { hit = .Some(i) } }
+            if z.sat < 9u8 { hit = .Some(0) }
+            v.row("inks", ui.Box { w: .Fill, h: .Hug, gap: std.f32.clamp((w - 256.0) / 7.0, 0.0, 6.0), align: .Center }) { mut v =>
+                for i in 0..7u64 {
+                    ink_dot(mut v, i, 32.0, rgb(SWATCHES[i]), hit == .Some(i), p, .Lights(.Ink { zone, color: Hsv.of(SWATCHES[i]) }))
+                    v.describe_label(SWATCH_NAMES[i])
+                }
+                if hit is .None { ink_dot(mut v, 7, 32.0, rgb(mine.hex()), true, p, .Lights(.Mixer(zone))); v.describe_label("Your own colour") } else {
+                    icon_button(mut v, "mix", "eyedropper", 32.0, 18.0, p, .Lights(.Mixer(zone)))
+                    v.describe_click_label("Mix a colour")
+                }
+            }
+            if s.lights_ui.mixing == zone { hue_square(mut v, "hue", mine, w, 132.0, p) { x, _ => .Lights(.Ink { zone, color: x }) } }
+        } else { para(mut v, "why", if g.inks == .Rainbow { "${g.name} runs through every colour, so there is none to pick." } else { g.note }, Ink { color: p.muted }) }
+        if !g.full { setting(mut v, "b", "Brightness", "${percent_of(z.bright)}%", z.bright.to_f32() / 255.0, 0.05, w, p) { x, _ => .Lights(.Bright { zone, to: x }) } }
+        if !g.pace.is_empty() {
+            let at = z.pace(edge)
+            setting(mut v, "s", g.pace, pace_words(g, at, edge), at, if edge { 1.0 / g.steps.to_f32() } else { 0.05 }, w, p) { x, _ => .Lights(.Speed { zone, to: x }) }
+        }
+        if g.inks == .Own && !g.note.is_empty() { para(mut v, "note", g.note, Ink { color: p.muted }) }
+    }
+}
+
+/// Every effect of a zone, over the panel it belongs to.
+priv fn draw_menu(s: State, mut v: ui.View<Msg>, p: Pal, w: f32, h: f32) {
+    let zone = s.lights_ui.menu
+    let list = effects(zone)
+    let on = effect_ix(list, if zone == 1 { s.doc.lights.edge.effect } else { s.doc.lights.keys.effect })
+    let top: f32 = if zone == 1 { 60.0 } else { 14.0 }
+    v.key(.Escape, ui.Mods {}, .Lights(.Menu(0)))
+    v.key(.Enter, ui.Mods {}, .Lights(.Menu(0)))
+    v.key(.Up, ui.Mods {}, .Lights(.Step(-1)))
+    v.key(.Down, ui.Mods {}, .Lights(.Step(1)))
+    v.stack("menu", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true }) }) { mut v =>
+        v.rect("away", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { overlay: true, bg: .Some(p.clear) }) })
+        v.on_click(.Lights(.Menu(0)))
+        v.describe_click_label("Close the list")
+        v.row("at", ui.Box { w: .Fill, h: .Fill, justify: .End, pad: ui.Insets { top, right: 12.0, bottom: 20.0 } }) { mut v =>
+            v.scroll("list", ui.Box { w: .Fixed { pt: std.f32.min(w - 24.0, 328.0) }, h: .Hug, max_h: h - top - 20.0, gap: 2.0, style: v.style(ui.Style { overlay: true, bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 12.0, pad: ui.Insets.all(6.0), shadow_blur: 28.0, shadow_dy: 10.0, shadow_alpha: 0.4 }) }) { mut v =>
+                let group = ""
+                for i in 0..list.len() {
+                    if list[i].group != group {
+                        group = list[i].group.clone()
+                        v.row_at("group", i, ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, align: .Center, pad: ui.Insets { left: 10.0, top: 6.0 } }) { mut v => say(mut v, "t", group, Ink { size: 12.0, color: p.muted }) }
+                    }
+                    let me = i == on
+                    v.row_at("effect", i, ui.Box { w: .Fill, h: .Fixed { pt: 34.0 }, gap: 12.0, align: .Center, style: v.style(ui.Style { bg: .Some(if me { p.ink } else { p.clear }), hover_bg: .Some(if me { p.ink } else { p.ink.with_alpha(0.07) }), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+                        let ink = if me { p.raised } else { p.ink }
+                        icon(mut v, "i", list[i].icon, 17.0, ink)
+                        para(mut v, "n", list[i].name, Ink { face: if me { FACE_BOLD } else { FACE_TEXT }, color: ink })
+                    }
+                    v.on_click(.Lights(.Effect { zone, at: i }))
+                }
+            }
+        }
+    }
+}

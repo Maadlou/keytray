@@ -1,0 +1,22 @@
+name: Set up Blood
+description: Installs the pinned Blood compiler on macOS with its official installer and puts it on PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Install Blood 0.0.28
+      shell: bash
+      run: |
+        cd "$RUNNER_TEMP"
+        archive=blood-0.0.28-macos-arm64.tar.gz
+        curl -fsSL --retry 3 -o install-blood.sh https://raw.githubusercontent.com/anomalyco/blood/c3b7430d145ebedb7248e0b92a86780d14c8c211/tools/install/install.sh
+        curl -fsSL --retry 3 -O "https://github.com/anomalyco/blood/releases/download/v0.0.28/$archive"
+        echo "67037f4b13d6e8eacfd9f320dac2a02f9f6fe393263bed06d02ba281db2d9ee1  $archive" > blood-sums.txt
+        sh install-blood.sh --version 0.0.28 --archive "$archive" --checksums blood-sums.txt
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+
+    - name: Fetch locked packages
+      shell: bash
+      run: |
+        blood --version
+        blood pkg fetch

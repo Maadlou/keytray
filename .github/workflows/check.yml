@@ -1,0 +1,40 @@
+name: Check
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: check-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  check:
+    runs-on: macos-15
+    timeout-minutes: 45
+    env:
+      KEYTRAY_PAD: "off"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-blood
+
+      - name: Types
+        run: blood check
+
+      - name: Tests
+        run: blood test
+
+      - name: Native tests
+        if: ${{ !cancelled() }}
+        run: scripts/test-native.sh
+
+      - name: Agent server tests
+        if: ${{ !cancelled() }}
+        run: scripts/test-mcp.sh

@@ -1,0 +1,360 @@
+/// The Stream Deck half: hidden shortcuts come in, actions go out, profiles follow the app in front.
+namespace keytray
+
+/// What the button on a notice does.
+@derive(Copy, Eq, Show) pub enum Fix {
+    None
+    /// Asks macOS to let Keytray press keys.
+    AllowKeys
+    /// Asks the pad again.
+    TryAgain
+    /// Keeps keys that were changed on the pad by something else.
+    TakeFromPad
+    PutOnPad
+}
+/// Words for the button, or empty when there is none.
+pub fn Fix.label(f: Fix) -> str { match f { .None => "", .AllowKeys => "Allow it", .TryAgain => "Try again", .TakeFromPad => "Keep the pad's keys", .PutOnPad => "Put on pad" } }
+
+/// Things only `pad`, `run` and `store` use.
+pub struct Inner {
+    /// Where everything is saved. Empty saves nothing.
+    pub folder: str = ""
+    /// The text of each file as last saved.
+    pub saved: Vec<str> = []
+    /// Something to save, and what it's compared with to notice.
+    pub unsaved: bool = false
+    pub seen_rev: u64 = 0
+    pub seen_prefs: Prefs = Prefs {}
+    pub seen_lines: u64 = 0
+    pub backed_up: bool = false
+    /// The pad as last read, the lights it shows now, and whether a write was cut short.
+    pub image: Option<PadImage> = .None
+    pub shown: Option<Lights> = .None
+    /// When lights were last sent to it.
+    pub lights_at: i64 = -1000
+    pub halfway: bool = false
+    /// Layer and slot of keys that something else changed on the pad.
+    pub outside: Vec<(u64, u64)> = []
+    pub triggers: Vec<u32> = []
+    pub menu: str = ""
+    pub mac_dark: bool = false
+    /// Keys Keytray is holding down: trigger id and code.
+    pub holding: Vec<(u32, u32)> = []
+    /// The layer the pad was sent to, and the slots that hold another one with that layer.
+    pub base_layer: u64 = 0
+    pub held_layers: Vec<(u64, u64)> = []
+    /// Whether the pad's layer was seen since Keytray started, and whether this pad says which keys are down. Without
+    /// both, the smiley could have moved it since.
+    pub layer_seen: bool = false
+    pub sees_keys: bool = false
+    pub peeks: u64 = 0
+    /// The picture stays until the key is pressed again. That key's trigger id while it's down, and when it went down.
+    pub peek_stays: bool = false
+    pub peek_key: Option<u32> = .None
+    pub peek_down: i64 = 0
+    /// Steps still to do, and whether they wait for a moment to pass.
+    pub steps: Vec<Step> = []
+    pub steps_wait: bool = false
+}
+
+/// How long the picture of the keys stays after a change of layer or profile.
+priv const PEEK_MS: i64 = 2200
+/// Holding the peek key longer than this shows the picture only while it's down.
+priv const HOLD_MS: i64 = 400
+
+/// Tells the user something went wrong, with the button that helps.
+pub fn State.say_problem(mut s: State, text: str, fix: Fix) { s.notice = text.clone(); s.fix = fix }
+
+/// Loads what was saved and gets going. Call once, after `Mac.start`.
+pub fn State.start(mut s: State, folder: str) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    s.load(folder)
+    s.inner.mac_dark = Mac.is_dark()
+    s.may_press = Mac.may_press(false)
+    Mac.list(0u32)
+    Mac.list(1u32)
+    if s.open { Mac.front(true) }
+    s.set_triggers()
+    let _ = s.follow()
+}
+
+/// Handles everything `Mac.next` has. `room` is where events land; keep it, it's big.
+pub fn State.on_events(mut s: State, mut room: Vec<u8>, mut c: ui.Cmds<Msg>) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    if room.is_empty() { room = std.Vec.zeroed_u8(1048576) }
+    while true {
+        let n = Mac.next(mut room)
+        if n == 0 { return }
+        let line = std.bytes.to_str(room.view_of()[0..n]) ?? ""
+        s.on_event(line, mut c)
+    }
+}
+/// Handles one line from `Mac.next`.
+pub fn State.on_event(mut s: State, line: str, mut c: ui.Cmds<Msg>) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let cut = std.num.min(line.find(" ") ?? line.len(), line.find("\n") ?? line.len())
+    let rest = if cut < line.len() { line[cut + 1..].clone() } else { "" }
+    match line[0..cut] {
+        "pad" => { if rest == "0" { s.unplugged() }; s.connect() }
+        "hot" => s.hot(event_id(rest), true, mut c)
+        "hotup" => s.hot(event_id(rest), false, mut c)
+        "matrix" => s.matrix(rest, mut c)
+        "app" => { let a = app_info(rest); if a.bundle != "app.keytray.mac" && a.bundle != s.front { s.front = a.bundle.clone(); s.follow_shown(mut c) } }
+        "apps" => s.apps = [app_info(l) for l in rest.lines() if !l.is_empty()]
+        "shortcuts" => s.shortcuts = [l.clone() for l in rest.lines() if !l.is_empty()]
+        "recorded" => c.send(.Keys(.Recorded(event_id(rest))))
+        "chosen" => c.send(.Keys(.Chosen(rest)))
+        "menu" => s.menu_picked(rest, mut c)
+        "ask" => { let at = rest.find(" ") ?? rest.len(); let id = event_id(rest[0..at]); let json = if at < rest.len() { rest[at + 1..].clone() } else { "" }; Mac.reply(id, std.bytes.of_str(s.answer(json))) }
+        "gone" => s.agent_gone(rest)
+        "theme" => s.inner.mac_dark = rest == "1"
+        "press" => { s.may_press = rest == "1"; if !s.may_press { let _ = s.may() } else if s.fix == .AllowKeys { s.notice = ""; s.fix = .None } }
+        "mic" => { s.peek_note = if rest == "1" { "Microphone off" } else { "Microphone on" }; s.show_peek(mut c) }
+        "pinch" => { c.send(.Stage(.Zoom((std.num.parse_f64(rest) ?? 1.0).to_f32()))) }
+        "failed" => { s.say_problem(rest, .None); s.tell_outside(mut c) }
+        "reopen" => s.open_window()
+        _ => {}
+    }
+}
+priv fn event_id(t: str) -> u32 { (std.num.parse_u64(t.trim()) ?? 0).to_u32() }
+priv fn app_info(l: str) -> AppInfo { let f = l.split("\t"); AppInfo { bundle: f[0].clone(), name: if f.len() > 1 { f[1].clone() } else { f[0].clone() }, path: if f.len() > 2 { f[2].clone() } else { "" } } }
+
+/// Everything that follows from what just happened: the lights on the pad, names key presses use, colours, the menu, and
+/// a save in a moment. Runs after every message.
+pub fn State.settle(mut s: State) needs { Mac } {
+    let dark = match s.prefs.theme { 1u32 => false, 2u32 => true, _ => s.inner.mac_dark }
+    if dark != s.dark { s.dark = dark; s.stage.dirty = true }
+    if s.rev != s.inner.seen_rev {
+        s.inner.seen_rev = s.rev
+        s.inner.unsaved = true
+        s.stage.dirty = true
+        s.match_names()
+        let _ = s.follow()
+    }
+    s.follow_lights()
+    if s.prefs != s.inner.seen_prefs || s.history.len() != s.inner.seen_lines {
+        s.inner.seen_prefs = s.prefs.clone()
+        s.inner.seen_lines = s.history.len()
+        s.inner.unsaved = true
+    }
+    let menu = s.menu()
+    if menu != s.inner.menu { Mac.menu(std.bytes.of_str(menu)); s.inner.menu = move menu }
+}
+/// A quiet moment after a change: saves, and puts it on the pad when the user wants that by itself.
+pub fn State.save_soon(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    if s.now - s.edited_at < 400 { return }
+    s.inner.unsaved = false
+    if s.prefs.right_away && s.prefs.first_run_done && s.link == .Ready {
+        if s.waiting() > 0 && s.fix != .TakeFromPad { let _ = s.put_on_pad() }
+        if !s.lights_kept() { s.keep_lights() }
+    }
+    s.save()
+}
+/// Names, icons and apps aren't on the pad, so key presses use the new ones at once.
+priv fn State.match_names(mut s: State) {
+    for p in mut s.live.profiles {
+        let .Some(i) = s.doc.find_profile(p.id) else { continue }
+        p.name = s.doc.profiles[i].name.clone()
+        p.apps = s.doc.profiles[i].apps.clone()
+        for l in 0..LAYERS {
+            p.layers[l].name = s.doc.profiles[i].layers[l].name.clone()
+            for k in 0..SLOTS { if p.layers[l].slots[k].same(s.doc.profiles[i].layers[l].slots[k]) { p.layers[l].slots[k] = s.doc.profiles[i].layers[l].slots[k].clone() } }
+        }
+    }
+}
+
+/// Registers the hidden shortcuts the pad can send right now.
+pub fn State.set_triggers(mut s: State) needs { Mac } {
+    let i = s.inner.image.clone() ?? s.live.compile()
+    let pairs: Vec<u32> = []
+    for l in 0..LAYERS { for k in 0..SLOTS { let h = hidden_code(l, k); if i.at(l, k) == h { pairs.push(h); pairs.push((l * 32 + k).to_u32()) } } }
+    if pairs == s.inner.triggers { return }
+    let n = pairs.len().to_u32() / 2u32
+    let got = Mac.triggers(pairs)
+    if got < n { s.say_problem("Another app already uses ${count_of((n - got).to_u64(), "shortcut", "shortcuts")} Keytray needs, so some keys won't work. Quit other keyboard apps and try again.", .TryAgain) }
+    s.inner.triggers = if got < n { [] } else { move pairs }
+}
+
+/// Works out which profile key presses run. Whether it changed.
+pub fn State.follow(mut s: State) -> bool {
+    let was = s.live.profiles[std.num.min(s.active, s.live.profiles.len() - 1)].id
+    if s.pinned != 0u32 && s.live.find_profile(s.pinned).is_none() { s.pinned = 0u32 }
+    s.active = if s.pinned != 0u32 { s.live.find_profile(s.pinned) ?? 0 } else { s.live.profiles.find_index({ p => p.apps.contains(s.front) }) ?? 0 }
+    s.live.profiles[s.active].id != was
+}
+priv fn State.follow_shown(mut s: State, mut c: ui.Cmds<Msg>) { if s.follow() { s.changed_place(mut c) } }
+/// Holds one profile whatever app is in front; 0 goes back to following the app.
+pub fn State.pin(mut s: State, id: u32, mut c: ui.Cmds<Msg>) { s.pinned = id; s.follow_shown(mut c) }
+
+/// Shows the keys for a moment after the layer or profile changed.
+priv fn State.changed_place(mut s: State, mut c: ui.Cmds<Msg>) {
+    s.stage.dirty = true
+    if s.prefs.peek_on_change && s.link == .Ready && s.prefs.first_run_done && !s.inner.peek_stays { s.peek_note = ""; s.show_peek(mut c) }
+}
+priv fn State.show_peek(mut s: State, mut c: ui.Cmds<Msg>) {
+    s.peek = true
+    s.inner.peeks += 1
+    c.after(std.time.millis(PEEK_MS), .HidePeek(s.inner.peeks))
+}
+/// Says on the floating picture that a key didn't work, because nobody sees a notice in a closed window.
+priv fn State.tell_outside(mut s: State, mut c: ui.Cmds<Msg>) { if !s.open { s.peek_note = "That key didn't work. Open Keytray to see why."; s.show_peek(mut c) } }
+pub fn State.hide_peek(mut s: State, n: u64) { if n == s.inner.peeks { s.peek = s.inner.peek_stays; s.peek_note = "" } }
+priv fn State.flip_peek(mut s: State) {
+    s.inner.peek_stays = !s.inner.peek_stays
+    s.peek = s.inner.peek_stays
+    s.peek_note = ""
+    s.inner.peek_down = s.now
+}
+
+/// A hidden shortcut went down or up. Its number says which layer the pad is on and which slot it was.
+priv fn State.hot(mut s: State, id: u32, down: bool, mut c: ui.Cmds<Msg>) needs { Mac } {
+    let layer = (id / 32u32).to_u64()
+    let slot = (id % 32u32).to_u64()
+    if layer >= LAYERS || slot >= SLOTS { return }
+    if !down {
+        s.pressed.retain { k => k != slot }
+        s.let_go(id)
+        if s.inner.peek_key == .Some(id) {
+            s.inner.peek_key = .None
+            if s.inner.peek_stays && s.now - s.inner.peek_down > HOLD_MS { s.flip_peek() }
+        }
+        return
+    }
+    if !s.pressed.contains(slot) { s.pressed.push(slot) }
+    if layer != s.pad_layer { s.inner.held_layers.clear() }
+    if s.inner.held_layers.is_empty() { s.inner.base_layer = layer }
+    s.pad_layer = layer
+    s.inner.layer_seen = true
+    s.stage.dirty = true
+    let a = s.live.profiles[s.active].layers[layer].slots[slot].clone()
+    if a.kind is .Keys { if s.may() { s.inner.holding.push((id, a.code)); Mac.hold(a.code, true) } } else { s.do_action(a, mut c) }
+    if !s.may_press && (a.kind.presses() || a.steps.any({ x => x.kind.presses() })) { s.tell_outside(mut c) }
+    if a.kind is .Peek { s.inner.peek_key = .Some(id) }
+}
+/// Lets go of what a trigger holds, unless another one holds the same.
+priv fn State.let_go(mut s: State, id: u32) needs { Mac } {
+    let .Some(i) = s.inner.holding.find_index({ h => h.0 == id }) else { return }
+    let .Some(was) = s.inner.holding.try_remove(i) else { return }
+    if !s.inner.holding.any({ h => h.1 == was.1 }) { Mac.hold(was.1, false) }
+}
+/// The pad lost its power: nothing on it is held any more, and it starts again on its first layer.
+pub fn State.unplugged(mut s: State) needs { Mac } {
+    while s.inner.holding.len() > 0 { s.let_go(s.inner.holding[0].0) }
+    s.pressed.clear()
+    s.inner.held_layers.clear()
+    s.inner.base_layer = 0
+    s.pad_layer = 0
+    s.inner.layer_seen = true
+    s.inner.sees_keys = false
+    s.inner.peek_key = .None
+    s.inner.peek_stays = false
+    s.peek = false
+}
+/// Whether the pad is on `pad_layer` for certain. Some pads never say which keys are down, so there the smiley goes unseen.
+pub fn State.knows_layer(s: State) -> bool { s.link == .Ready && s.inner.layer_seen && s.inner.sees_keys }
+/// Which keys are down, four rows of four, from the pad itself. This is how Keytray sees the smiley and keys that work alone.
+priv fn State.matrix(mut s: State, hex: str, mut c: ui.Cmds<Msg>) {
+    let rows = std.enc.hex_decode_vec(hex) catch { std.Malformed { .. } => return }
+    if rows.len() != 4 { return }
+    let down: Vec<u64> = []
+    for r in 0..4u64 { for k in 0..4u64 { if rows[r] >> k.to_u8() & 1u8 != 0u8 { down.push(slot_at(r, k) ?? SMILEY_SLOT) } } }
+    let was = std.mem.replace(mut s.pressed, down.clone())
+    if !down.is_empty() { s.inner.sees_keys = true }
+    let before = s.pad_layer
+    s.inner.held_layers.retain { h => down.contains(h.0) }
+    s.pad_layer = s.top_layer()
+    for k in down {
+        if was.contains(k) { continue }
+        let a = if k == SMILEY_SLOT { Action { kind: .Layer, code: 4u32 } } else { s.live.profiles[0].layers[s.pad_layer].slots[k].clone() }
+        if !(a.kind is .Layer) { continue }
+        let code = a.code.to_u64()
+        if code >= 16 { s.inner.held_layers.push((k, code - 16)) } else {
+            s.inner.base_layer = if code == 4 { (s.pad_layer + 1) % LAYERS } else { code }
+            s.inner.held_layers.clear()
+        }
+        s.pad_layer = s.top_layer()
+    }
+    s.stage.dirty = true
+    if s.pad_layer != before { s.changed_place(mut c) }
+}
+/// The pad uses the highest layer that's on.
+priv fn State.top_layer(s: State) -> u64 { let n = s.inner.base_layer; for h in s.inner.held_layers { n = std.num.max(n, h.1) }; n }
+/// The smiley in `pressed`: after the last slot, like in the 3D view.
+pub const SMILEY_SLOT: u64 = 19
+
+/// Whether Keytray may press keys. Says how to allow it when it may not.
+priv fn State.may(mut s: State) -> bool needs { Mac } {
+    if !s.may_press { s.may_press = Mac.may_press(false) }
+    if !s.may_press { s.say_problem("macOS has to let Keytray press keys for you before this key works.", .AllowKeys) }
+    s.may_press
+}
+/// Tries what a key would do, from the app itself.
+pub fn State.try_action(mut s: State, a: Action, mut c: ui.Cmds<Msg>) needs { Mac } { s.do_action(a, mut c) }
+priv fn State.do_action(mut s: State, a: Action, mut c: ui.Cmds<Msg>) needs { Mac } {
+    if a.kind.presses() || a.steps.any({ x => x.kind.presses() }) { if !s.may() { return } }
+    match a.kind {
+        .None => {}
+        .Peek => s.flip_peek()
+        .Profile => s.pin(a.code, mut c)
+        .Steps => { for x in a.steps { s.inner.steps.push(x.clone()) }; if !s.inner.steps_wait { s.go_on(mut c) } }
+        .Raw | .Layer => s.say_problem("Only the pad can do ${a.title()}, and only when it's the same in every profile.", .None)
+        _ => s.do_step(Step { kind: a.kind, code: a.code, target: a.target.clone() }, mut c)
+    }
+}
+/// Does the steps that are left, up to the next wait. Other keys keep working meanwhile.
+pub fn State.go_on(mut s: State, mut c: ui.Cmds<Msg>) needs { Mac } {
+    s.inner.steps_wait = false
+    while s.inner.steps.try_remove(0) is .Some(x) {
+        s.do_step(x, mut c)
+        if x.wait_ms == 0u32 || s.inner.steps.is_empty() { continue }
+        s.inner.steps_wait = true
+        c.after(std.time.millis(x.wait_ms.to_i64()), .NextStep)
+        return
+    }
+}
+priv fn State.do_step(mut s: State, x: Step, mut c: ui.Cmds<Msg>) needs { Mac } {
+    match x.kind {
+        .Peek => s.flip_peek()
+        .Profile => s.pin(x.code, mut c)
+        _ => Mac.run(x.kind.number(), x.code, std.bytes.of_str(x.target), 0u32)
+    }
+}
+/// The number `Mac.run` knows a kind by.
+priv fn Kind.number(k: Kind) -> u32 { match k { .None => 0u32, .Keys => 1u32, .Media => 2u32, .Layer => 3u32, .Open => 4u32, .Web => 5u32, .Shortcut => 6u32, .Text => 7u32, .Mic => 8u32, .Profile => 9u32, .Peek => 10u32, .Steps => 11u32, .Raw => 12u32 } }
+
+/// The menu bar menu, for `Mac.menu`.
+priv fn State.menu(s: State) -> str {
+    let asks = if s.proposal is .Some(p) { "agent\t${short_name(p.name).replace("\t", " ").replace("\n", " ")} wants to change ${asks_count(p.asks)}\t\n" } else { "" }
+    let out = "${asks}open\tOpen Keytray\t\nsettings\tSettings…\t\n-\nprofile 0\tFollow the app in front\t${if s.pinned == 0u32 { "c" } else { "" }}\n"
+    for p in s.live.profiles { out.push("profile ${p.id}\t${p.name.replace("\t", " ").replace("\n", " ")}\t${if s.pinned == p.id { "c" } else { "" }}\n") }
+    out.push("-\npeek\tShow what keys do\t${if s.inner.peek_stays { "c" } else { "" }}\n-\nquit\tQuit Keytray\t")
+    out
+}
+priv fn State.menu_picked(mut s: State, id: str, mut c: ui.Cmds<Msg>) needs { Mac } {
+    if id == "open" { s.open_window() }
+    if id == "agent" { s.open_window(); c.send(.Go(.Agent)) }
+    if id == "settings" { s.open_window(); s.agent_ui.settings = true }
+    if id == "peek" { s.flip_peek() }
+    if id == "quit" { c.send(.Quit) }
+    if id.starts_with("profile ") { s.pin(event_id(id[8..]), mut c) }
+}
+pub fn State.open_window(mut s: State) needs { Mac } { s.open = true; s.stage.dirty = true; Mac.front(true) }
+/// Closes the window. Keytray stays in the menu bar and keys keep working.
+pub fn State.close_window(mut s: State) needs { Mac } { s.open = false; Mac.record(false); Mac.front(false) }
+/// Leaves everything as it should be before quitting: saved, no key held down, and the saved lights on the pad.
+pub fn State.goodbye(mut s: State) needs { Mac, std.sys.Fs } {
+    for h in s.inner.holding { Mac.hold(h.1, false) }
+    s.save()
+    s.doc.lights = s.live.lights
+    s.show_lights()
+}
+/// Presses the button on the notice.
+pub fn State.use_fix(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let f = s.fix
+    s.notice = ""
+    s.fix = .None
+    match f {
+        .None => {}
+        .AllowKeys => s.may_press = Mac.may_press(true)
+        .TryAgain => { s.connect(); s.set_triggers() }
+        .TakeFromPad => s.take_from_pad()
+        .PutOnPad => { let _ = s.put_on_pad() }
+    }
+}

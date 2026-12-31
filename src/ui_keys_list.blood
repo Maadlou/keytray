@@ -1,0 +1,141 @@
+/// Everything a key can be given, as a list to search, click and drag from.
+namespace keytray
+
+/// Installed apps as things to open.
+pub fn app_actions(apps: Vec<AppInfo>) -> Vec<Offer> { [Offer { group: "Apps", action: Action { kind: .Open, name: a.name.clone(), target: a.path.clone() } } for a in apps] }
+pub fn shortcut_actions(names: Vec<str>) -> Vec<Offer> { [Offer { group: "Shortcuts on this Mac", action: Action { kind: .Shortcut, name: n.clone(), target: n.clone() } } for n in names] }
+/// Switching profiles, and the two things only Keytray does.
+pub fn State.own_actions(s: State) -> Vec<Offer> {
+    let out = [Offer { group: "On screen", action: Action { kind: .Peek, name: "Show what keys do", icon: "eye" } }]
+    out.push(Offer { group: "Profiles", action: Action { kind: .Profile, name: "Follow the app in front", icon: "app-window" } })
+    for p in s.doc.profiles { out.push(Offer { group: "Profiles", action: Action { kind: .Profile, name: p.name.clone(), icon: "squares-four", code: p.id } }) }
+    out
+}
+/// The pad uses the highest layer that's on, so holding one only works from a layer before it. A turn can't be held, and
+/// Keytray can't do it as a step.
+priv fn State.layer_offers(s: State) -> Vec<Offer> { if s.keys_ui.adding is .Some(_) { [] } else { [o.clone() for o in layer_actions([l.name.clone() for l in s.doc.profiles[s.profile].layers]) if o.action.code < 16u32 || s.slot < ROLLER_DOWN && o.action.code.to_u64() - 16 > s.layer] } }
+
+/// Whether every word of `query` is in the name, the group or the shortcut of an offer.
+pub fn matches(o: Offer, query: str) -> bool {
+    let hay = std.text.ascii_lower_str("${o.action.title()} ${o.group} ${if o.action.kind == .Keys { code_text(o.action.code) } else { "" }}")
+    for w in std.text.ascii_lower_str(query).split(" ") { if !w.is_empty() && !hay.contains(w) { return false } }
+    true
+}
+
+/// How many macOS Shortcuts show before asking for all of them, so the apps under them are in sight.
+priv const SHORTCUTS_FIRST: u64 = 3
+
+/// What the list shows for the tab on show, or everything that fits what's typed.
+pub fn State.offers(s: State) -> Vec<Offer> {
+    let q = s.keys_ui.search.trim()
+    let out: Vec<Offer> = []
+    if !q.is_empty() {
+        if code_parse(q) is .Some(code) { let a = named(code); out.push(Offer { group: "Shortcut", action: move a }) }
+        for list in [figma_actions(), mac_actions(), media_actions(), s.layer_offers(), s.own_actions(), shortcut_actions(s.shortcuts), app_actions(s.apps)] {
+            for o in list { if matches(o, q) { out.push(o.clone()) } }
+        }
+        if web_address(q) is .Some(w) { out.push(Offer { group: "Website", action: Action { kind: .Web, target: w.clone() } }) }
+        return out
+    }
+    match s.keys_ui.pick {
+        .Action => {
+            let figma = figma_actions()
+            for o in figma { if o.group == s.keys_ui.lead { out.push(o.clone()) } }
+            for o in figma { if o.group != s.keys_ui.lead { out.push(o.clone()) } }
+            for o in mac_actions() { out.push(Offer { group: if o.group == "Edit" { "Edit in any app" } else { o.group.clone() }, action: o.action.clone() }) }
+        }
+        .Open => {
+            // The key's own shortcut is always there, however far down it is.
+            let mine = s.at(s.slot)
+            let far = mine.kind == .Shortcut && (s.shortcuts.find_index({ n => n == mine.target }) ?? 0) >= SHORTCUTS_FIRST
+            for i in 0..s.shortcuts.len() { if i < SHORTCUTS_FIRST || s.keys_ui.all_shortcuts || far { out.append_move(shortcut_actions([s.shortcuts[i].clone()])) } }
+            out.append_move(app_actions(s.apps))
+        }
+        .Text => {}
+        .Media => out.append_move(media_actions())
+        .More => { out.append_move(s.layer_offers()); out.append_move(s.own_actions()) }
+    }
+    out
+}
+
+/// What suits the dial and the way it's turned.
+pub fn State.dial_offers(s: State) -> Vec<Offer> {
+    let left = s.slot == KNOB_LEFT || s.slot == ROLLER_DOWN
+    let all = dial_actions()
+    let out: Vec<Offer> = []
+    for i in 0..all.len() { if (i % 2 == 0) == left { out.push(all[i].clone()) } }
+    out
+}
+
+pub fn group_head(mut v: ui.View<Msg>, key: str, name: str, p: Pal) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 34.0 }, align: .End, pad: ui.Insets { bottom: 6.0 } }) { mut v =>
+        say(mut v, "t", name, Ink { face: FACE_BOLD, color: p.ink })
+        v.describe_heading()
+    }
+}
+
+/// The rows of `offers` under their group names. Click gives one to the key, dragging puts it on any key of the pad.
+pub fn offer_rows(s: State, mut v: ui.View<Msg>, p: Pal, offers: Vec<Offer>, heads: bool) {
+    let now = s.choice_now()
+    let group = ""
+    let marked = false
+    for i in 0..offers.len() {
+        let o = offers[i]
+        if heads && o.group != group {
+            group = o.group.clone()
+            group_head(mut v, "g$i", group, p)
+        }
+        let on = !marked && now.kind != .None && now.same(o.action)
+        if on { marked = true; s.keys_ui.chosen_id.set(v.scope_id().child("r$i")) }
+        offer_row(mut v, "r$i", o.action, on, p)
+        if group == "Shortcuts on this Mac" && i + 1 < s.shortcuts.len() && (i + 1 == offers.len() || offers[i + 1].group != group) && s.keys_ui.search.is_empty() {
+            plain_row(mut v, "all", "dots-three", "Show all ${s.shortcuts.len()} shortcuts", p, .Keys(.AllShortcuts))
+        }
+    }
+}
+
+/// What the choice being made would replace.
+priv fn State.choice_now(s: State) -> Action {
+    let a = s.at(s.slot)
+    let .Some(i) = s.keys_ui.adding else { return a }
+    if i >= a.steps.len() { return Action {} }
+    Action { kind: a.steps[i].kind, code: a.steps[i].code, target: a.steps[i].target.clone() }
+}
+
+priv fn offer_row(mut v: ui.View<Msg>, key: str, a: Action, on: bool, p: Pal) {
+    let ink = if on { p.surface } else { p.ink }
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 38.0 }, gap: 12.0, align: .Center, style: v.style(ui.Style { bg: .Some(if on { p.ink } else { p.clear }), hover_bg: .Some(if on { p.ink } else { p.wash(0.06) }), radius: 8.0, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+        action_icon(mut v, "i", a, 18.0, ink)
+        v.text_box("t", a.title(), .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(ink), font: ui.Font.sized(13.0, if on { FACE_BOLD } else { FACE_TEXT }) }))
+        if a.kind == .Keys { shortcut(mut v, "k", a.code, 13.0, if on { p.surface } else { p.muted }) }
+    }
+    v.on_click(.Keys(.Give(a.clone())))
+    v.on_drag { ev => match ev.kind {
+        .Start => .Some(.Keys(.DragStart { action: a.clone(), x: ev.x, y: ev.y }))
+        .Move => .Some(.Keys(.DragMove { x: ev.x, y: ev.y }))
+        .End => .Some(.Keys(.DragEnd))
+        .Cancel => .Some(.Keys(.DragCancel))
+    } }
+    v.describe(if on { ui.SELECTED } else { 0u8 }, "")
+}
+
+/// A row that does something other than fill the key.
+pub fn plain_row(mut v: ui.View<Msg>, key: str, glyph: str, name: str, p: Pal, move m: Msg) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 38.0 }, gap: 12.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.clear), hover_bg: .Some(p.wash(0.06)), radius: 8.0, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+        icon(mut v, "i", glyph, 18.0, p.ink)
+        v.text_box("t", name, .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_TEXT) }))
+    }
+    v.on_click(move m)
+}
+
+/// Follows the pointer while something is dragged onto the pad.
+pub fn drag_ghost(s: State, mut v: ui.View<Msg>, p: Pal, d: Drag) {
+    let over = s.stage.hover is .Some(n) && n < SLOTS
+    v.row("ghost", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.num.max<f32>(d.x + 10.0, 0.0), top: std.num.max<f32>(d.y - s.bar_h() - 20.0, 0.0) }, style: v.style(ui.Style { overlay: true, blocks_input: false }) }) { mut v =>
+        v.row("g", ui.Box { w: .Hug, h: .Fixed { pt: 40.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { overlay: true, blocks_input: false, bg: .Some(if over { p.ink } else { p.raised }), border: .Some(if over { p.ink } else { p.line }), border_w: 1.0, radius: 10.0, pad: ui.Insets.xy(12.0, 0.0), shadow_blur: 18.0, shadow_dy: 6.0, shadow_alpha: 0.22 }) }) { mut v =>
+            let ink = if over { p.surface } else { p.ink }
+            action_icon(mut v, "i", d.action, 18.0, ink)
+            say(mut v, "t", d.action.title(), Ink { face: FACE_MEDIUM, color: ink })
+        }
+    }
+}

@@ -1,0 +1,661 @@
+/// What an agent can ask for: the tools, how their arguments become changes, and how the pad reads back.
+/// A key reads back in the same shape it's set in, so an agent can copy one from `get_pad` into `set_keys`.
+namespace keytray
+
+/// Why a request can't be done, and how to fix it. Nothing has changed when one is raised.
+pub struct No { pub why: str }
+
+pub const AGENT_GUIDE: str = "Keytray sets up a Creator Micro, a small USB pad next to the user's keyboard.\n\nThe pad, from the top left: a roller, key 1, key 2, a knob / keys 3 to 6 / keys 7 to 10 / a Figma mark you can touch, key 11, key 12, a smiley. So the 12 keys sit in rows of 2, 4, 4 and 2. The roller and the knob each turn two ways and can be pressed. The smiley always goes to the next layer and can't be changed.\n\nThere are 4 layers, each with its own keys and dials. Layer 1 is the one people use most. A profile is a full set of 4 layers used while one of its apps is in front; the first profile is used everywhere else.\n\nShortcuts, media keys and layer switches are stored on the pad and work on any computer, as long as every profile has the same thing in that place. Everything else (opening apps, websites, macOS Shortcuts, typing text, steps) needs Keytray running on this Mac.\n\nHow to work: call get_pad first. Use find_actions to look up exact shortcuts, apps and icons instead of guessing. Set many keys in one set_keys call, put related keys next to each other, give each a short label (2 words at most, about 12 letters) and an icon, and say why in note. Usually the user has to say yes in Keytray before anything goes on the pad: tell them to look there, then call check_changes."
+
+/// Every check_changes answer that isn't final starts with this.
+pub const STILL_WAITING: str = "Still waiting"
+
+@derive(std.Json) @std.Json(deny_unknown_fields) pub struct StepSpec {
+    @std.Json(omit_empty) pub shortcut: str = ""
+    @std.Json(omit_empty) pub open: str = ""
+    @std.Json(omit_empty) pub website: str = ""
+    @std.Json(omit_empty) pub macos_shortcut: str = ""
+    @std.Json(omit_empty) pub text: str = ""
+    @std.Json(omit_empty) pub media: str = ""
+    @std.Json(omit_empty) pub wait_ms: Option<u32> = .None
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields) pub struct KeySpec {
+    @std.Json(omit_empty) pub key: Option<std.json.Value> = .None
+    @std.Json(omit_empty) pub layer: Option<std.json.Value> = .None
+    @std.Json(omit_empty) pub shortcut: str = ""
+    @std.Json(omit_empty) pub open: str = ""
+    @std.Json(omit_empty) pub website: str = ""
+    @std.Json(omit_empty) pub macos_shortcut: str = ""
+    @std.Json(omit_empty) pub text: str = ""
+    @std.Json(omit_empty) pub media: str = ""
+    @std.Json(omit_empty) pub go_to_layer: Option<std.json.Value> = .None
+    @std.Json(omit_empty) pub hold_layer: Option<std.json.Value> = .None
+    @std.Json(omit_empty) pub switch_profile: str = ""
+    @std.Json(omit_empty) pub show_keys: Option<bool> = .None
+    @std.Json(omit_empty) pub nothing: Option<bool> = .None
+    @std.Json(omit_empty) pub steps: Vec<StepSpec> = []
+    @std.Json(omit_empty) pub label: str = ""
+    @std.Json(omit_empty) pub icon: str = ""
+    /// Only in answers: a code the pad had that Keytray can't describe.
+    @std.Json(omit_empty) pub unknown_code: Option<u32> = .None
+}
+
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct GetArgs { pub profile: str = "", pub layer: Option<std.json.Value> = .None }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct FindArgs { pub query: str, pub kind: str = "", pub limit: u64 = 20 }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct KeysArgs { pub keys: Vec<KeySpec>, pub profile: str = "", pub layer: Option<std.json.Value> = .None, pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct LayerSpec { pub layer: std.json.Value, pub name: str = "", pub clear: bool = false, pub copy_from: Option<std.json.Value> = .None }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct LayersArgs { pub layers: Vec<LayerSpec>, pub profile: str = "", pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct ProfileArgs { pub action: str, pub profile: str = "", pub name: str = "", pub apps: Option<Vec<str>> = .None, pub copy_from: str = "", pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct LightSpec { pub effect: str = "", pub color: str = "", pub brightness: Option<u32> = .None, pub speed: Option<u32> = .None }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct LightArgs { pub edge: Option<LightSpec> = .None, pub keys: Option<LightSpec> = .None, pub layer_lights: Option<u32> = .None, pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct CapSpec { pub key: std.json.Value, pub color: str, pub icon: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct CapArgs { pub look: str = "", pub name: str = "", pub caps: Vec<CapSpec> = [], pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct NewCap { pub color: str, pub icon: str = "", pub label: str = "", pub count: u32 = 1u32 }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct SetArgs { pub name: str, pub caps: Vec<NewCap>, pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) pub struct CheckArgs { pub wait_seconds: u32 = 0u32 }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct NoArgs {}
+
+priv fn read_args<T: std.Json>(raw: str) -> T fails { No } {
+    match try std.json.decode<T>(raw) { .Ok(v) => v, .Err(bad) => fail No { why: "The arguments don't fit this tool: ${bad.format()}." } }
+}
+
+/// Runs one tool. Everything is checked before anything changes.
+pub fn State.serve(mut s: State, call: AgentCall) -> str needs { Mac, std.sys.Fs, std.sys.Clock } fails { No } {
+    match call.tool {
+        "hello" => { Mac.list(0u32); Mac.list(1u32); "Hello" }
+        "get_pad" => s.read_pad(read_args<GetArgs>(call.args)?)?
+        "find_actions" => s.find(read_args<FindArgs>(call.args)?)?
+        "set_keys" => { let a = read_args<KeysArgs>(call.args)?; let asks = s.key_asks(a)?; s.offer(call, a.note, move asks)? }
+        "set_layers" => { let a = read_args<LayersArgs>(call.args)?; let asks = s.layer_asks(a)?; s.offer(call, a.note, move asks)? }
+        "set_profile" => { let a = read_args<ProfileArgs>(call.args)?; let asks = s.profile_asks(a)?; s.offer(call, a.note, move asks)? }
+        "set_lights" => { let a = read_args<LightArgs>(call.args)?; let asks = s.light_asks(a)?; s.offer(call, a.note, move asks)? }
+        "set_caps" => { let a = read_args<CapArgs>(call.args)?; let asks = s.cap_asks(a)?; s.offer(call, a.note, move asks)? }
+        "add_keyset" => { let a = read_args<SetArgs>(call.args)?; let asks = s.set_asks(a)?; s.offer(call, a.note, move asks)? }
+        "check_changes" => { let _ = read_args<CheckArgs>(call.args)?; s.decided(call.by) }
+        "undo" => { let _ = read_args<NoArgs>(call.args)?; s.agent_undo(call)? }
+        _ => fail No { why: "There's no tool called ${call.tool}." }
+    }
+}
+
+priv fn State.offer(mut s: State, call: AgentCall, note: str, move asks: Vec<Ask>) -> str needs { Mac, std.sys.Fs, std.sys.Clock } fails { No } {
+    if s.proposal is .Some(p) { if p.by != call.by { fail No { why: "${p.whose(call)} changes are still waiting for the user. Ask them to decide about those in Keytray first." } } }
+    s.take_asks(call.client, call.by, plain(note, 300), move asks)
+}
+/// Whose changes wait, for an agent that isn't the one.
+priv fn Proposal.whose(p: Proposal, call: AgentCall) -> str { if p.name == call.client { "Another ${p.name} conversation's" } else { "${p.name}'s" } }
+
+priv fn State.decided(s: State, by: str) -> str {
+    if s.proposal is .Some(p) { if p.by == by { return "$STILL_WAITING: ${count_of(p.asks.len(), "change", "changes")} in Keytray's Agent tab.${took_out(p)}" } }
+    if s.agent_ui.told == by && !s.agent_ui.outcome.is_empty() { s.agent_ui.outcome.clone() } else { "Nothing of yours is waiting." }
+}
+
+priv fn State.agent_undo(mut s: State, call: AgentCall) -> str needs { Mac, std.sys.Fs, std.sys.Clock } fails { No } {
+    if s.proposal is .Some(p) {
+        if p.by != call.by { fail No { why: "${p.whose(call)} changes are waiting. Only the user can take them back." } }
+        s.drop_proposal()
+        return "Took back the changes that were waiting. The pad is as it was."
+    }
+    if s.history.is_empty() || !(s.history[s.history.len() - 1].who is .Agent) || s.agent_ui.did != call.by || !s.can_undo() { fail No { why: "The last change wasn't yours, so only the user can undo it, in Keytray under Agent, History." } }
+    if s.prefs.ask_first { fail No { why: "The user said yes to that, so ask them to press Undo in Keytray under Agent, History. Or use set_keys to suggest the old keys again." } }
+    s.undo()
+    s.agent_ui.did = ""
+    if s.put_on_pad() { "Undone, and the pad has what it had before." } else { "Undone in Keytray, but the pad doesn't have it yet. The user can press Put on pad when it's plugged in." }
+}
+
+// ---- finding things by name ----
+
+/// A number or a name, as an agent may write either.
+priv fn word(v: std.json.Value) -> str { match v { .Str { value } => value.trim().clone(), .Number { value } => value.text.clone(), _ => "" } }
+
+priv fn same(a: str, b: str) -> bool { std.text.eq_ignore_ascii_case(a, b) }
+
+priv fn quoted(names: [str]) -> str { std.text.join(["“$n”" for n in names], ", ") }
+
+/// The profile the user is looking at, or the first when it's not in `d`.
+priv fn State.looks_at(s: State, d: Doc) -> u64 { d.find_profile(s.doc.profiles[s.profile].id) ?? 0 }
+priv fn find_profile(d: Doc, name: str, fallback: u64) -> u64 fails { No } {
+    if name.is_empty() { return fallback }
+    if d.profiles.find_index({ p => same(p.name, name) }) is .Some(i) { return i }
+    fail No { why: "There's no profile called “$name”. There is ${quoted(d.profiles.map { p => p.name.clone() })}. Make a new one with set_profile." }
+}
+
+priv fn find_layer(p: Profile, v: std.json.Value) -> u64 fails { No } {
+    let w = word(v)
+    match w { "1" => return 0, "2" => return 1, "3" => return 2, "4" => return 3, _ => () }
+    if p.layers.find_index({ l => same(l.name, w) }) is .Some(i) { return i }
+    fail No { why: "There's no layer “$w”. Use 1 to 4, or a name: ${quoted(p.layers.map { l => l.name.clone() })}." }
+}
+
+const PLACES: [(str, u64); 9] = [("roller press", 12), ("knob press", 13), ("figma mark", 14), ("roller down", 15), ("roller up", 16), ("knob left", 17), ("knob right", 18), ("roller", 12), ("knob", 13)]
+
+/// What an agent calls a slot: "key 5", "knob left".
+pub fn place_name(slot: u64) -> str {
+    if slot < KEYS { return "key ${slot + 1}" }
+    for (n, k) in PLACES { if k == slot { return n.clone() } }
+    ""
+}
+
+priv fn find_place(v: std.json.Value) -> u64 fails { No } {
+    let w = std.text.ascii_lower_str(word(v))
+    for (n, k) in PLACES { if n == w { return k } }
+    let digits = w.replace("key", "").trim().clone()
+    let n = (try std.num.parse_u64(digits)).ok() ?? 0
+    if n >= 1 && n <= KEYS { return n - 1 }
+    if w == "smiley" { fail No { why: "The smiley always goes to the next layer and can't be changed. Pick another key." } }
+    fail No { why: "There's no key “$w”. Use 1 to 12, or roller press, roller up, roller down, knob press, knob left, knob right, figma mark." }
+}
+
+const MEDIA: [(str, u32); 10] = [("mute", 0xA8u32), ("volume up", 0xA9u32), ("volume down", 0xAAu32), ("next track", 0xABu32), ("previous track", 0xACu32), ("stop", 0xADu32), ("play or pause", 0xAEu32), ("screen brighter", 0xBDu32), ("screen dimmer", 0xBEu32), ("mute microphone", 0u32)]
+
+/// The Stop key: a pad can have it, but macOS doesn't do anything with it.
+const NO_STOP: u32 = 0xADu32
+
+priv fn find_media(name: str) -> (Kind, u32) fails { No } {
+    if same(name, "stop") { fail No { why: "macOS has no stop key. Use play or pause." } }
+    for (n, c) in MEDIA { if c != NO_STOP && same(n, name) { return (if c == 0u32 { .Mic } else { .Media }, c) } }
+    fail No { why: "There's no media key “$name”. Use one of ${quoted([m.0.clone() for m in MEDIA if m.1 != NO_STOP])}." }
+}
+
+priv fn media_name(code: u32) -> str { for (n, c) in MEDIA { if c == code { return n.clone() } } ; "" }
+
+priv const APPS_LATER: str = "Keytray is still looking up the apps on this Mac. Try again in a moment."
+
+/// A path for an app name, bundle id or full path.
+priv fn State.find_app(s: State, what: str) -> str needs { std.sys.Fs } fails { No } {
+    if what.starts_with("/") {
+        if (try std.sys.Fs.exists(what)).ok() ?? false { return what.clone() }
+        fail No { why: "There's nothing at $what. Check the path, or use find_actions with kind app." }
+    }
+    for a in s.apps { if same(a.name, what) || same(a.bundle, what) { return a.path.clone() } }
+    if s.apps.is_empty() { fail No { why: APPS_LATER } }
+    let near = s.apps.filter { a => has_words(a.name, what) }
+    let hint = if near.is_empty() { "" } else { " Did you mean ${quoted(near.view_of()[0..std.num.min(near.len(), 4)].to_vec().map { a => a.name.clone() })}?" }
+    fail No { why: "There's no app called “$what” on this Mac.$hint Use find_actions with kind app, or give a full path starting with /." }
+}
+
+priv fn State.find_shortcut(s: State, name: str) -> str fails { No } {
+    if s.shortcuts.is_empty() { return name.clone() }
+    for n in s.shortcuts { if same(n, name) { return n.clone() } }
+    fail No { why: "There's no macOS Shortcut called “$name”. Use find_actions with kind macos_shortcut to see the ones on this Mac." }
+}
+
+priv fn find_code(text: str) -> u32 fails { No } {
+    let .Some(c) = code_parse(text) else { fail No { why: "“$text” isn't one shortcut. Write the modifiers and one key, such as cmd+shift+k, option+left or f5. For several in a row use steps." } }
+    c
+}
+
+priv fn find_web(text: str) -> str fails { No } {
+    if web_address(text) is .Some(w) { return w }
+    fail No { why: "“${plain(text, 60)}” isn't an address a key can open. Write one such as https://figma.com or figma://file/abc. Addresses that open files or run scripts aren't allowed; for a file or folder use open." }
+}
+
+/// `#RRGGBB`, or the name of a cap colour.
+priv fn find_color(text: str) -> u32 fails { No } {
+    let t = std.text.ascii_lower_str(text)
+    match t { "red" => return RED, "pink" => return PINK, "purple" => return PURPLE, "blue" => return BLUE, "green" => return GREEN, "black" => return BLACK, "white" => return 0xFFFFFFu32, _ => () }
+    let h = t.replace("#", "")
+    if h.len() == 6 { if (try std.num.parse_u64_radix(h, 16u8)).ok() is .Some(n) { return n.to_u32() } }
+    fail No { why: "“$text” isn't a colour. Use #RRGGBB, or red, pink, purple, blue, green, black or white." }
+}
+
+priv fn has_words(text: str, query: str) -> bool {
+    let low = std.text.lower(text)
+    for w in std.text.lower(query).split(" ") { if !low.contains(w) { return false } }
+    true
+}
+
+// ---- keys, both ways ----
+
+priv fn State.to_step(s: State, x: StepSpec, at: str) -> Step needs { std.sys.Fs } fails { No } {
+    let n: u64 = 0
+    for off in [x.shortcut.is_empty(), x.open.is_empty(), x.website.is_empty(), x.macos_shortcut.is_empty(), x.text.is_empty(), x.media.is_empty()] { if !off { n += 1 } }
+    clear_words("${x.open}${x.website}${x.macos_shortcut}${x.text}", at)?
+    if n != 1 { fail No { why: "$at: each step does exactly one thing: shortcut, open, website, macos_shortcut, text or media." } }
+    let wait_ms = x.wait_ms ?? 0u32
+    if wait_ms > 10000u32 { fail No { why: "$at: wait_ms can be 10000 at most." } }
+    if x.text.len() > TEXT_MOST { fail No { why: "$at: the text is too long. Keep it under $TEXT_MOST letters." } }
+    if !x.shortcut.is_empty() { Step { kind: .Keys, code: find_code(x.shortcut)?, wait_ms } }
+    else if !x.open.is_empty() { Step { kind: .Open, target: s.find_app(x.open)?, wait_ms } }
+    else if !x.website.is_empty() { Step { kind: .Web, target: find_web(x.website)?, wait_ms } }
+    else if !x.macos_shortcut.is_empty() { Step { kind: .Shortcut, target: s.find_shortcut(x.macos_shortcut)?, wait_ms } }
+    else if !x.text.is_empty() { Step { kind: .Text, target: x.text.clone(), wait_ms } }
+    else { let (kind, code) = find_media(x.media)?; Step { kind, code, wait_ms } }
+}
+
+const TEXT_MOST: u64 = 4000
+/// The user says yes to what they read, so nothing in it may be invisible.
+priv fn clear_words(text: str, at: str) -> () fails { No } {
+    for c in std.text.chars(text) { if unseen(c) { fail No { why: "$at: there's a character in it that can't be seen. Leave it out." } } }
+}
+
+/// Turns what an agent wrote into an action. `at` starts every complaint, such as "key 5".
+priv fn State.to_action(s: State, d: Doc, p: Profile, x: KeySpec, slot: u64, at: str) -> Action needs { std.sys.Fs } fails { No } {
+    let given: Vec<str> = []
+    for (n, off) in [("shortcut", x.shortcut.is_empty()), ("open", x.open.is_empty()), ("website", x.website.is_empty()), ("macos_shortcut", x.macos_shortcut.is_empty()), ("text", x.text.is_empty()), ("media", x.media.is_empty()), ("switch_profile", x.switch_profile.is_empty())] { if !off { given.push(n.clone()) } }
+    if x.go_to_layer.is_some() { given.push("go_to_layer") }
+    if x.hold_layer.is_some() { given.push("hold_layer") }
+    if x.show_keys ?? false { given.push("show_keys") }
+    if x.nothing ?? false { given.push("nothing") }
+    if !x.steps.is_empty() { given.push("steps") }
+    if given.is_empty() && x.unknown_code.is_some() { fail No { why: "$at: Keytray only reads unknown_code, it can't set it. Leave this key out and it stays as it is." } }
+    if given.is_empty() { fail No { why: "$at: say what it does with one of shortcut, open, website, macos_shortcut, text, media, go_to_layer, hold_layer, switch_profile, show_keys, steps, or nothing: true to empty it." } }
+    if given.len() > 1 { fail No { why: "$at: it can only do one thing, and you gave ${std.text.join(given, " and ")}. Use steps for several in a row." } }
+    if !x.icon.is_empty() && !icon_exists(x.icon) { fail No { why: "$at: there's no icon “${x.icon}”. Use find_actions with kind icon." } }
+    clear_words("${x.open}${x.website}${x.macos_shortcut}${x.text}", at)?
+    if std.text.char_count(x.label) > 40 { fail No { why: "$at: the label is too long to fit on a cap. Keep it under 40 letters." } }
+    let base = Action { name: plain(x.label, 40), icon: x.icon.clone() }
+    match given[0] {
+        "shortcut" => Action { kind: .Keys, code: find_code(x.shortcut)?, ..base }
+        "open" => Action { kind: .Open, target: s.find_app(x.open)?, ..base }
+        "website" => Action { kind: .Web, target: find_web(x.website)?, ..base }
+        "macos_shortcut" => Action { kind: .Shortcut, target: s.find_shortcut(x.macos_shortcut)?, ..base }
+        "text" => { if x.text.len() > TEXT_MOST { fail No { why: "$at: the text is too long. Keep it under $TEXT_MOST letters." } }; Action { kind: .Text, target: x.text.clone(), ..base } }
+        "media" => { let (kind, code) = find_media(x.media)?; Action { kind, code, ..base } }
+        "go_to_layer" => { let v = x.go_to_layer ?? .Null; Action { kind: .Layer, code: if same(word(v), "next") { 4u32 } else { find_layer(p, v)?.to_u32() }, ..base } }
+        "hold_layer" => { if slot >= ROLLER_DOWN { fail No { why: "$at: a turn can't be held, so it can't hold a layer. Use a key, or go_to_layer." } }; Action { kind: .Layer, code: 16u32 + find_layer(p, x.hold_layer ?? .Null)?.to_u32(), ..base } }
+        "switch_profile" => Action { kind: .Profile, code: if same(x.switch_profile, "automatic") { 0u32 } else { d.profiles[find_profile(d, x.switch_profile, 0)?].id }, ..base }
+        "show_keys" => Action { kind: .Peek, ..base }
+        "steps" => {
+            if x.steps.len() > 20 { fail No { why: "$at: that's more than 20 steps. Make a macOS Shortcut for it and use macos_shortcut." } }
+            let steps: Vec<Step> = []
+            for i in 0..x.steps.len() { steps.push(s.to_step(x.steps[i], "$at, step ${i + 1}")?) }
+            Action { kind: .Steps, steps, ..base }
+        }
+        _ => Action {}
+    }
+}
+
+/// The other way round, for `get_pad`.
+priv fn to_spec(d: Doc, a: Action, slot: u64) -> KeySpec {
+    let x = KeySpec { key: .Some(.Str { value: place_name(slot) }), label: a.title(), icon: a.icon.clone() }
+    match a.kind {
+        .None => x.nothing = .Some(true)
+        .Keys => x.shortcut = code_text(a.code)
+        .Media => x.media = media_name(a.code)
+        .Mic => x.media = "mute microphone"
+        .Layer => if a.code == 4u32 { x.go_to_layer = .Some(.Str { value: "next" }) } else if a.code >= 16u32 { x.hold_layer = .Some(number(a.code - 15u32)) } else { x.go_to_layer = .Some(number(a.code + 1u32)) }
+        .Open => x.open = a.target.clone()
+        .Web => x.website = a.target.clone()
+        .Shortcut => x.macos_shortcut = a.target.clone()
+        .Text => x.text = a.target.clone()
+        .Profile => x.switch_profile = if d.find_profile(a.code) is .Some(i) { d.profiles[i].name.clone() } else { "automatic" }
+        .Peek => x.show_keys = .Some(true)
+        .Raw => x.unknown_code = .Some(a.code)
+        .Steps => for t in a.steps {
+            let y = StepSpec { wait_ms: if t.wait_ms == 0u32 { .None } else { .Some(t.wait_ms) } }
+            match t.kind { .Keys => y.shortcut = code_text(t.code), .Media => y.media = media_name(t.code), .Mic => y.media = "mute microphone", .Open => y.open = t.target.clone(), .Web => y.website = t.target.clone(), .Shortcut => y.macos_shortcut = t.target.clone(), .Text => y.text = t.target.clone(), _ => () }
+            x.steps.push(move y)
+        }
+    }
+    x
+}
+
+priv fn number(n: u32) -> std.json.Value { .Number { value: std.json.Number { text: "$n" } } }
+
+/// What an action really does, whole, for the person deciding: a label could say anything. Empty when the label is ours
+/// and says it already, and for a shortcut, which is drawn next to it. `shared` is for keys that change in every profile.
+pub fn says_what(a: Action, d: Doc, shared: bool) -> str {
+    let real = Action { name: "", ..a.clone() }.title()
+    let what = match a.kind {
+        .Open | .Web => "Opens ${a.target}"
+        .Shortcut => "Runs the macOS Shortcut ${a.target}"
+        .Text => types_what(a.target)
+        .Steps => { let n: u64 = 0; std.text.join(a.steps.map { t => { n += 1; "$n. ${step_says(t, d)}" } }, "\n") }
+        .Profile => if d.find_profile(a.code) is .Some(i) { "Switches to the ${d.profiles[i].name} profile" } else { real }
+        .None | .Keys => ""
+        _ => if same(a.title(), real) { "" } else { real }
+    }
+    if !shared || d.profiles.len() < 2 { what } else if what.is_empty() { "In every profile" } else { "$what, in every profile" }
+}
+
+priv fn step_says(t: Step, d: Doc) -> str {
+    let a = Action { kind: t.kind, code: t.code, target: t.target.clone() }
+    let what = if t.kind == .Keys { "Presses ${code_text(t.code)}" } else { says_what(a, d, false) }
+    "${if what.is_empty() { a.title() } else { what }}${if t.wait_ms == 0u32 { "" } else { ", then waits ${wait_text(t.wait_ms)}" }}"
+}
+
+/// Types “ls”, presses Return: a line break in a terminal runs what came before it, so say it in words.
+priv fn types_what(text: str) -> str {
+    let out: Vec<str> = []
+    let lines = text.split("\n")
+    for i in 0..lines.len() {
+        if i > 0 { out.push("presses Return") }
+        let parts = lines[i].split("\t")
+        for k in 0..parts.len() { if k > 0 { out.push("presses Tab") }; if !parts[k].is_empty() { out.push("types “${parts[k]}”") } }
+    }
+    upper_first(std.text.join(out, ", "))
+}
+
+priv fn State.key_asks(s: State, a: KeysArgs) -> Vec<Ask> needs { std.sys.Fs } fails { No } {
+    if a.keys.is_empty() { fail No { why: "keys is empty. Give at least one." } }
+    let d = s.preview()
+    let p = find_profile(d, a.profile, s.looks_at(d))?
+    let out: Vec<Ask> = []
+    let seen: Vec<u64> = []
+    for i in 0..a.keys.len() {
+        let x = a.keys[i]
+        let slot = find_place(x.key ?? fail No { why: "keys[$i] doesn't say which key. Add key: 1 to 12, or a name such as knob left." })?
+        let layer = if x.layer is .Some(v) { find_layer(d.profiles[p], v)? } else if a.layer is .Some(v) { find_layer(d.profiles[p], v)? } else { fail No { why: "Say which layer: add layer (1 to 4, or its name) to set_keys or to each key." } }
+        let at = "${place_name(slot)} on ${d.profiles[p].layers[layer].name}"
+        if seen.contains(layer * 32 + slot) { fail No { why: "You set $at twice. Keep one." } }
+        seen.push(layer * 32 + slot)
+        let action = s.to_action(d, d.profiles[p], x, slot, at)?
+        if action.kind == .Layer && action.code >= 16u32 && action.code.to_u64() - 16 <= layer { fail No { why: "$at: holding only works for a layer after the one the key is on. Use go_to_layer." } }
+        out.push(.Key { profile: d.profiles[p].id, layer, slot, action: move action })
+    }
+    out
+}
+
+priv fn State.layer_asks(s: State, a: LayersArgs) -> Vec<Ask> fails { No } {
+    if a.layers.is_empty() || a.layers.len() > LAYERS { fail No { why: "Give 1 to 4 layers." } }
+    let d = s.preview()
+    let p = d.profiles[find_profile(d, a.profile, s.looks_at(d))?]
+    let out: Vec<Ask> = []
+    for x in a.layers {
+        let layer = find_layer(p, x.layer)?
+        let name = plain(x.name, 60)
+        if name.is_empty() && !x.clear && x.copy_from.is_none() { fail No { why: "Say what to do with layer ${layer + 1}: name, clear or copy_from." } }
+        if std.text.char_count(name) > 24 { fail No { why: "“$name” is too long for a layer. Keep it under 24 letters." } }
+        if x.clear && x.copy_from.is_some() { fail No { why: "Layer ${layer + 1} can't be cleared and copied to at once." } }
+        if !name.is_empty() { out.push(.LayerName { profile: p.id, layer, name }) }
+        if x.clear { for slot in 0..SLOTS { out.push(.Key { profile: p.id, layer, slot, action: Action {} }) } }
+        if x.copy_from is .Some(v) { let from = find_layer(p, v)?; for slot in 0..SLOTS { out.push(.Key { profile: p.id, layer, slot, action: p.layers[from].slots[slot].clone() }) } }
+    }
+    out
+}
+
+/// An id for something that waits for a yes. It's far from the next one, which the user may give to something of their own by then.
+priv fn Doc.new_id(d: Doc) -> u32 { d.next_id + 1000u32 }
+
+priv fn State.profile_asks(s: State, a: ProfileArgs) -> Vec<Ask> needs { std.sys.Fs } fails { No } {
+    let d = s.preview()
+    let name = plain(a.name, 60)
+    if std.text.char_count(name) > 32 { fail No { why: "“$name” is too long for a profile. Keep it under 32 letters." } }
+    let apps: Vec<str> = []
+    for n in a.apps ?? [] {
+        let path = s.find_app(n)?
+        let .Some(i) = s.apps.find_index({ x => x.path == path }) else { fail No { why: "“$n” isn't an app a profile can follow. Use find_actions with kind app." } }
+        let id = s.apps[i].bundle.clone()
+        for p in d.profiles { if p.apps.contains(id) && !(a.action == "change" && same(p.name, a.profile)) { fail No { why: "${s.apps[i].name} already belongs to the ${p.name} profile. Change that one, or leave the app out." } } }
+        if !apps.contains(id) { apps.push(id) }
+    }
+    match a.action {
+        "create" => {
+            if name.is_empty() { fail No { why: "Give the new profile a name." } }
+            if d.profiles.find_index({ p => same(p.name, name) }) is .Some(_) { fail No { why: "There's already a profile called “$name”. Use set_keys with that profile, or pick another name." } }
+            if apps.is_empty() { fail No { why: "Say which apps the profile is for, such as [\"Blender\"]. It's used while one of them is in front." } }
+            let from = d.profiles[find_profile(d, a.copy_from, 0)?].clone()
+            let layers = if a.copy_from.is_empty() { from.layers.map { l => l.emptied() } } else { from.layers.clone() }
+            // Filled in like any other, but the first profile of a document can't have apps.
+            let made = Doc { profiles: [Profile { id: d.new_id(), name, layers }] }.normalized()
+            [.AddProfile { profile: Profile { apps, ..made.profiles[0].clone() } }]
+        }
+        "change" => {
+            if a.profile.is_empty() { fail No { why: "Say which profile to change." } }
+            let i = find_profile(d, a.profile, 0)?
+            if i == 0 && a.apps.is_some() { fail No { why: "${d.profiles[0].name} is used whenever no other profile fits, so it has no apps. Create a profile for the app instead." } }
+            if name.is_empty() && a.apps.is_none() { fail No { why: "Give a new name, new apps, or both." } }
+            if !name.is_empty() { if d.profiles.find_index({ p => same(p.name, name) }) is .Some(k) { if k != i { fail No { why: "There's already a profile called “$name”." } } } }
+            [.EditProfile { id: d.profiles[i].id, name: if name.is_empty() { d.profiles[i].name.clone() } else { name }, apps: if a.apps.is_some() { apps } else { d.profiles[i].apps.clone() } }]
+        }
+        "delete" => {
+            if a.profile.is_empty() { fail No { why: "Say which profile to delete." } }
+            let i = find_profile(d, a.profile, 0)?
+            if i == 0 { fail No { why: "${d.profiles[0].name} can't be deleted: it's used whenever no other profile fits." } }
+            [.DropProfile { id: d.profiles[i].id }]
+        }
+        _ => fail No { why: "action is create, change or delete." }
+    }
+}
+
+// ---- lights and caps ----
+
+priv fn effects_of(keys: bool) -> Vec<Glow> { if keys { key_effects() } else { edge_effects() } }
+
+priv fn State.zone_from(s: State, x: LightSpec, old: Zone, keys: bool) -> Zone fails { No } {
+    let part = if keys { "keys" } else { "edge" }
+    let z = old
+    if old.effect == 0u8 && x.effect.is_empty() { fail No { why: "$part: this light is off, so there's nothing to see. Add an effect, such as One colour." } }
+    if !x.effect.is_empty() {
+        let list = effects_of(keys)
+        let .Some(i) = list.find_index({ e => same(e.name, x.effect) }) else { fail No { why: "$part: there's no effect “${x.effect}”. Use one of ${quoted(list.map { e => e.name.clone() })}." } }
+        z = z.doing(!keys, i)
+    }
+    if !x.color.is_empty() {
+        let name = effect_name(!keys, z.effect)
+        if effects_of(keys).any({ e => e.name == name && e.inks != .Own }) { fail No { why: "$part: $name picks its own colours. Leave color out, or use another effect." } }
+        let c = Hsv.of(find_color(x.color)?)
+        if c.v < 0.05 { fail No { why: "$part: lights can't be black. Use effect Off." } }
+        z.hue = (c.h / 360.0 * 255.0 + 0.5).to_u8()
+        z.sat = (c.s * 255.0 + 0.5).to_u8()
+    }
+    if x.brightness is .Some(n) { if n > 100u32 { fail No { why: "$part: brightness goes from 0 to 100." } }; z.bright = (n * 255u32 / 100u32).to_u8() }
+    if x.speed is .Some(n) { if n > 100u32 { fail No { why: "$part: speed goes from 0 to 100." } }; z = z.paced(!keys, n.to_f32() / 100.0) }
+    z
+}
+
+priv fn State.light_asks(s: State, a: LightArgs) -> Vec<Ask> fails { No } {
+    if a.edge.is_none() && a.keys.is_none() && a.layer_lights.is_none() { fail No { why: "Say what to change: edge, keys or layer_lights." } }
+    let l = s.preview().lights
+    if a.edge is .Some(x) { l.edge = s.zone_from(x, l.edge, false)? }
+    if a.keys is .Some(x) { l.keys = s.zone_from(x, l.keys, true)? }
+    if a.layer_lights is .Some(n) { if n > 100u32 { fail No { why: "layer_lights goes from 0 to 100." } }; l.layer = ((n * 5u32 + 50u32) / 100u32).to_u8() }
+    [.Lights { lights: l }]
+}
+
+/// "red", "blue pen": a cap in the words an agent uses.
+priv fn cap_name(c: Cap) -> str { if c.icon.is_empty() { color_word(c.color) } else { "${color_word(c.color)} ${c.icon.replace("cap-", "")}" } }
+
+priv fn color_word(c: u32) -> str {
+    let n = color_name(c)
+    if n == "Your colour" { "#${std.text.fmt_hex_u64_upper(c.to_u64(), 6)}" } else { std.text.ascii_lower_str(n) }
+}
+
+/// Counts equal caps: "3 red, 1 green pen".
+priv fn cap_counts(caps: [Cap]) -> str {
+    let names: Vec<str> = []
+    let counts: Vec<u64> = []
+    for c in caps { let n = cap_name(c); if names.find_index({ m => m == n }) is .Some(i) { counts[i] += 1 } else { names.push(n); counts.push(1) } }
+    let out: Vec<str> = []
+    for i in 0..names.len() { out.push("${counts[i]} ${names[i]}") }
+    std.text.join(out, ", ")
+}
+
+priv fn State.cap_asks(s: State, a: CapArgs) -> Vec<Ask> fails { No } {
+    let d = s.preview()
+    if !a.look.is_empty() {
+        if !a.caps.is_empty() { fail No { why: "Give look to use one that exists, or caps to arrange your own. Not both." } }
+        let .Some(i) = d.looks.find_index({ l => same(l.name, a.look) }) else { fail No { why: "There's no look called “${a.look}”. There is ${quoted(d.looks.map { l => l.name.clone() })}." } }
+        return [.Caps { look: d.looks[i].clone() }]
+    }
+    if a.caps.is_empty() { fail No { why: "Give look, or caps with a colour for each key you want to change." } }
+    let base = d.looks.find_index({ l => l.id == d.look })
+    let look = if base is .Some(i) { d.looks[i].clone() } else { Look { caps: d.caps_on_pad.clone() } }
+    while look.caps.len() < KEYS { look.caps.push(Cap {}) }
+    let all: Vec<Cap> = []
+    for k in d.sets { for c in k.caps { all.push(c.clone()) } }
+    for x in a.caps {
+        let slot = find_place(x.key)?
+        if slot >= KEYS { fail No { why: "Only keys 1 to 12 have caps." } }
+        let color = find_color(x.color)?
+        let print = if x.icon.is_empty() || x.icon.starts_with("cap-") { x.icon.clone() } else { "cap-${x.icon}" }
+        let .Some(i) = all.find_index({ c => c.color == color && c.icon == print }) else { fail No { why: "Key ${slot + 1}: the user has no ${x.color} cap${if x.icon.is_empty() { " without a picture" } else { " with ${x.icon} on it" }}. They have ${cap_counts(all)}." } }
+        look.caps[slot] = all[i].clone()
+    }
+    for c in look.caps {
+        let want = look.caps.filter { b => b.color == c.color && b.icon == c.icon }.len()
+        let have = all.filter { b => b.color == c.color && b.icon == c.icon }.len()
+        if want > have && have > 0 { fail No { why: "That needs $want ${cap_name(c)} caps and the user has $have. They have ${cap_counts(all)}." } }
+    }
+    look.id = d.new_id()
+    look.name = plain(a.name, 40)
+    if look.name.is_empty() { look.name = "From ${short_name(s.agent_ui.caller)}" }
+    [.Caps { look }]
+}
+
+priv fn State.set_asks(s: State, a: SetArgs) -> Vec<Ask> fails { No } {
+    let d = s.preview()
+    let name = plain(a.name, 60)
+    if name.is_empty() || std.text.char_count(name) > 40 { fail No { why: "Give the keyset a name of 1 to 40 letters." } }
+    let id = d.new_id()
+    if d.sets.find_index({ k => same(k.name, name) }) is .Some(_) { fail No { why: "There's already a keyset called “$name”." } }
+    let caps: Vec<Cap> = []
+    for c in a.caps {
+        if c.count == 0u32 || c.count > 60u32 { fail No { why: "count goes from 1 to 60." } }
+        let print = if c.icon.is_empty() || c.icon.starts_with("cap-") || icon_exists(c.icon) { c.icon.clone() } else { "cap-${c.icon}" }
+        if !print.is_empty() && !icon_exists(print) { fail No { why: "There's no icon “${c.icon}”. Use find_actions with kind icon." } }
+        let color = find_color(c.color)?
+        for _i in 0u32..c.count { caps.push(Cap { color, icon: print.clone(), name: plain(c.label, 40), set: id }) }
+    }
+    if caps.is_empty() || caps.len() > 200 { fail No { why: "A keyset has 1 to 200 caps." } }
+    [.AddSet { set: Keyset { id, name, caps } }]
+}
+
+// ---- reading ----
+
+@derive(std.Json) priv struct LayerOut { pub number: u64, pub name: str, pub keys: Vec<KeySpec>, pub empty: Vec<str> }
+@derive(std.Json) priv struct ProfileOut { pub name: str, pub used_for: Vec<str>, pub layers: Vec<LayerOut> }
+@derive(std.Json) priv struct ZoneOut { pub effect: str, pub color: str, pub brightness: u32, pub speed: u32 }
+@derive(std.Json) priv struct LightsOut { pub edge: ZoneOut, pub keys: ZoneOut, pub layer_lights: u32 }
+@derive(std.Json) priv struct CapsOut { pub look: str, pub looks: Vec<str>, pub keys: Vec<str>, pub owned: Vec<str> }
+@derive(std.Json) priv struct PadOut {
+    pub pad: str
+    pub needs_a_yes: bool
+    pub may_press_keys: str
+    pub waiting: Vec<str>
+    pub user_is_looking_at: str
+    pub not_on_the_pad_yet: u64
+    pub profiles: Vec<ProfileOut>
+    pub lights: LightsOut
+    pub caps: CapsOut
+}
+
+priv fn zone_out(z: Zone, keys: bool) -> ZoneOut {
+    ZoneOut { effect: effect_name(!keys, z.effect), color: hex_text(z.ink().hex()), brightness: percent(z.bright), speed: (z.pace(!keys) * 100.0 + 0.5).to_u32() }
+}
+priv fn percent(n: u8) -> u32 { (n.to_u32() * 100u32 + 127u32) / 255u32 }
+
+/// Everything as it is now. What waits for a yes is listed, not mixed in.
+priv fn State.read_pad(s: State, a: GetArgs) -> str fails { No } {
+    let d = s.doc
+    if !a.profile.is_empty() && !d.profiles.any({ p => same(p.name, a.profile) }) && s.preview().profiles.any({ p => same(p.name, a.profile) }) { fail No { why: "“${a.profile}” still waits for the user's yes. You can already fill it with set_keys." } }
+    let only: Option<u64> = if a.profile.is_empty() { .None } else { .Some(find_profile(d, a.profile, 0)?) }
+    let profiles: Vec<ProfileOut> = []
+    for i in 0..d.profiles.len() {
+        if only is .Some(k) { if k != i { continue } }
+        let p = d.profiles[i]
+        let layer: Option<u64> = if a.layer is .Some(v) { .Some(find_layer(p, v)?) } else { .None }
+        let layers: Vec<LayerOut> = []
+        for l in 0..p.layers.len() {
+            if layer is .Some(k) { if k != l { continue } }
+            let keys: Vec<KeySpec> = []
+            let empty: Vec<str> = []
+            for slot in 0..SLOTS { if p.layers[l].slots[slot].kind == .None { empty.push(place_name(slot)) } else { keys.push(to_spec(d, p.layers[l].slots[slot], slot)) } }
+            layers.push(LayerOut { number: l + 1, name: p.layers[l].name.clone(), keys, empty })
+        }
+        let used_for = if p.apps.is_empty() { ["everything else"].to_vec() } else { p.apps.map { id => if s.apps.find_index({ x => x.bundle == id }) is .Some(k) { s.apps[k].name.clone() } else { id.clone() } } }
+        profiles.push(ProfileOut { name: p.name.clone(), used_for, layers })
+    }
+    let owned: Vec<str> = []
+    for k in d.sets { owned.push("${k.name}: ${cap_counts(k.caps)}") }
+    let look = d.looks.find_index({ l => l.id == d.look })
+    std.json.encode(PadOut {
+        pad: match s.link { .Ready => "connected", .Stuck => "plugged in but not answering", .Away => "not plugged in, changes are kept until it is" }
+        needs_a_yes: s.prefs.ask_first
+        may_press_keys: if s.may_press { "yes" } else { "Not yet. Keys that type text, take steps, or differ per profile won't work until the user presses Allow in Keytray, Settings. Tell them when you suggest one." }
+        waiting: if s.proposal is .Some(p) { p.asks.map { x => ask_words(d, x) } } else { [] }
+        user_is_looking_at: "${d.profiles[s.looks_at(d)].name}, layer ${s.layer + 1}"
+        not_on_the_pad_yet: s.changes().len()
+        profiles
+        lights: LightsOut { edge: zone_out(d.lights.edge, false), keys: zone_out(d.lights.keys, true), layer_lights: d.lights.layer.to_u32() * 20u32 }
+        caps: CapsOut {
+            look: if look is .Some(i) { d.looks[i].name.clone() } else { "" }, looks: d.looks.map { l => l.name.clone() }
+            keys: if look is .Some(i) { ["${k + 1}: ${cap_name(d.looks[i].caps[k])}" for k in 0..KEYS] } else { [] }, owned
+        }
+    })
+}
+
+/// One waiting change as a line for the agent.
+pub fn ask_words(d: Doc, a: Ask) -> str {
+    match a {
+        .Key { profile, layer, slot, action } => "${place_name(slot)} on layer ${layer + 1}${if d.find_profile(profile) is .Some(i) { " of ${d.profiles[i].name}" } else { "" }}: ${action.title()}"
+        _ => asks_line(d, [a.clone()])
+    }
+}
+
+/// `set` is what to put in set_keys.
+@derive(std.Json) priv struct Found { pub kind: str, pub name: str, @std.Json(omit_empty) pub group: str = "", @std.Json(omit_empty) pub icon: str = "", @std.Json(omit_empty) pub set: Option<KeySpec> = .None }
+@derive(std.Json) priv struct FoundOut { pub found: Vec<Found>, pub more: u64, @std.Json(omit_empty) pub note: str = "" }
+
+priv fn State.find(mut s: State, a: FindArgs) -> str needs { Mac } fails { No } {
+    let kind = a.kind
+    if !(kind is "" | "shortcut" | "media" | "app" | "macos_shortcut" | "icon") { fail No { why: "kind is shortcut, media, app, macos_shortcut or icon. Leave it out to search them all." } }
+    let all: Vec<Found> = []
+    let any = kind.is_empty()
+    for (group, where_from, offers) in [("shortcut", "Figma, ", figma_actions()), ("shortcut", "Any Mac app, ", mac_actions()), ("media", "", media_actions())] {
+        if any || kind == group {
+            for o in offers {
+                let part = "$where_from${o.group}"
+                // macOS has no such key.
+                if !has_words("$part ${o.action.title()}", a.query) || o.action.code == NO_STOP { continue }
+                let x = to_spec(s.doc, o.action, 0)
+                x.key = .None
+                x.icon = o.action.icon_name()
+                all.push(Found { kind: group.clone(), name: o.action.title(), group: part, set: .Some(x) })
+            }
+        }
+    }
+    if any || kind == "app" { for x in s.apps { if has_words(x.name, a.query) { all.push(Found { kind: "app", name: x.name.clone(), set: .Some(KeySpec { open: x.path.clone(), label: x.name.clone() }) }) } } }
+    if any || kind == "macos_shortcut" { for n in s.shortcuts { if has_words(n, a.query) { all.push(Found { kind: "macos_shortcut", name: n.clone(), set: .Some(KeySpec { macos_shortcut: n.clone(), label: n.clone() }) }) } } }
+    if kind == "icon" || (any && !a.query.trim().is_empty()) { for g in icon_groups() { for n in g.icons { if has_words("${g.name} $n", a.query) { all.push(Found { kind: "icon", name: n.clone(), icon: n.clone() }) } } } }
+    let limit = std.num.clamp(a.limit, 1, 100)
+    let more = if all.len() > limit { all.len() - limit } else { 0 }
+    all.truncate(limit)
+    let note = if s.apps.is_empty() && (any || kind == "app") { APPS_LATER } else if all.is_empty() { "Nothing found. Try one word, or another kind." } else { "" }
+    std.json.encode(FoundOut { found: all, more, note })
+}
+
+// ---- the tools ----
+
+const LAYER_SCHEMA: str = r#"{"type":["integer","string"],"description":"1 to 4, or the layer's name"}"#
+const NOTE_SCHEMA: str = r#"{"type":"string","description":"One or two sentences for the user: why this is a good change. Plain words."}"#
+const STEP_PROPS: str = r#""shortcut":{"type":"string","description":"Such as cmd+shift+k, option+left, f5. Modifiers and one key."},"open":{"type":"string","description":"An app's name, or the full path of an app, file or folder"},"website":{"type":"string","description":"A web address, or an app's own link such as figma://... Not file: or javascript:"},"macos_shortcut":{"type":"string","description":"The exact name of a Shortcut from the macOS Shortcuts app"},"text":{"type":"string","maxLength":4000,"description":"Text to type. A line break presses Return."},"media":{"type":"string","enum":["mute","volume up","volume down","next track","previous track","play or pause","screen brighter","screen dimmer","mute microphone"]}"#
+
+priv fn tool(name: str, title: str, about: str, schema: str, reads: bool) -> mcp.Tool fails { mcp.Error } {
+    mcp.Tool.new(name.clone(), about.clone(), mcp.Schema.parse(schema)?).with_title(title.clone())
+        .with_annotations(mcp.Tool.Annotations { read_only_hint: .Some(reads), destructive_hint: .Some(false), open_world_hint: .Some(false) })
+}
+
+priv fn zone_schema(keys: bool) -> str {
+    let names = std.text.join(["\"${e.name}\"" for e in effects_of(keys)], ",")
+    r##"{"type":"object","properties":{"effect":{"type":"string","enum":[NAMES]},"color":{"type":"string","description":"#RRGGBB. Not for effects that pick their own colours."},"brightness":{"type":"integer","minimum":0,"maximum":100},"speed":{"type":"integer","minimum":0,"maximum":100}},"additionalProperties":false}"##.replace("NAMES", names)
+}
+
+pub fn agent_tools() -> Vec<mcp.Tool> fails { mcp.Error } {
+    let key = r#"{"type":"object","properties":{"key":{"type":["integer","string"],"description":"1 to 12, or: roller press, roller up, roller down, knob press, knob left, knob right, figma mark"},"layer":LAYER,STEPS,"go_to_layer":{"type":["integer","string"],"description":"1 to 4, a layer's name, or next"},"hold_layer":{"type":["integer","string"],"description":"Shows that layer only while the key is held"},"switch_profile":{"type":"string","description":"A profile's name, or automatic to follow the app in front again"},"show_keys":{"type":"boolean","description":"true: shows what every key does, on screen"},"steps":{"type":"array","maxItems":20,"description":"Several things in a row","items":{"type":"object","properties":{STEPS,"wait_ms":{"type":"integer","minimum":0,"maximum":10000,"description":"Pause after this step"}},"additionalProperties":false}},"nothing":{"type":"boolean","description":"true: empties the key"},"label":{"type":"string","description":"What the key says. 2 words at most. Left out, Keytray makes one."},"icon":{"type":"string","description":"An icon name from find_actions"}},"required":["key"],"additionalProperties":false}"#
+        .replace("STEPS", STEP_PROPS).replace("LAYER", LAYER_SCHEMA)
+    [
+        tool("get_pad", "Look at the pad", "Reads everything: profiles, what each key and dial does on each layer, lights, caps, whether the pad is plugged in, and changes that still wait for the user. Call it first. Keys come back in the shape set_keys takes.",
+            r#"{"type":"object","properties":{"profile":{"type":"string","description":"Only this profile"},"layer":LAYER},"additionalProperties":false}"#.replace("LAYER", LAYER_SCHEMA), true)?
+        tool("find_actions", "Find actions and icons", "Searches Figma and Mac shortcuts, media keys, the apps and macOS Shortcuts on this Mac, and icons. Each result's `set` can be copied into set_keys. Use it instead of remembering shortcuts.",
+            r#"{"type":"object","properties":{"query":{"type":"string","description":"Words to look for, such as auto layout. Empty lists everything of one kind."},"kind":{"type":"string","enum":["shortcut","media","app","macos_shortcut","icon"]},"limit":{"type":"integer","minimum":1,"maximum":100,"default":20}},"required":["query"],"additionalProperties":false}"#, true)?
+        tool("set_keys", "Set keys and dials", "Gives keys and dials something to do. Set as many as you need in one call: if one is wrong nothing changes, and the answer says what to fix. Each entry does exactly one thing. Dials turn two ways, so set both, such as roller up and roller down. A key that switches layers is the same in every profile.",
+            r#"{"type":"object","properties":{"keys":{"type":"array","minItems":1,"items":KEY},"layer":LAYER,"profile":{"type":"string","description":"Left out: the profile the user is looking at"},"note":NOTE},"required":["keys","note"],"additionalProperties":false}"#.replace("KEY", key).replace("LAYER", LAYER_SCHEMA).replace("NOTE", NOTE_SCHEMA), false)?
+        tool("set_layers", "Name, empty or copy layers", "Renames layers, empties them, or copies one over another. To fill a layer, use set_keys.",
+            r#"{"type":"object","properties":{"layers":{"type":"array","minItems":1,"items":{"type":"object","properties":{"layer":LAYER,"name":{"type":"string","description":"The new name, one word if you can"},"clear":{"type":"boolean","description":"true: empties every key and dial"},"copy_from":LAYER},"required":["layer"],"additionalProperties":false}},"profile":{"type":"string"},"note":NOTE},"required":["layers","note"],"additionalProperties":false}"#.replace("LAYER", LAYER_SCHEMA).replace("NOTE", NOTE_SCHEMA), false)?
+        tool("set_profile", "Make, change or delete a profile", "A profile is 4 layers used while one of its apps is in front. After create, fill it with set_keys and profile set to its name.",
+            r#"{"type":"object","properties":{"action":{"type":"string","enum":["create","change","delete"]},"profile":{"type":"string","description":"The one to change or delete"},"name":{"type":"string","description":"The name for a new one, or a new name"},"apps":{"type":"array","items":{"type":"string"},"description":"App names or bundle ids"},"copy_from":{"type":"string","description":"With create: start with this profile's keys"},"note":NOTE},"required":["action","note"],"additionalProperties":false}"#.replace("NOTE", NOTE_SCHEMA), false)?
+        tool("set_lights", "Change the lights", "Changes the light around the edge, the light under the keys, or the three little layer lights. What you leave out stays as it is. All keys share one colour: the pad can't light them one by one.",
+            r#"{"type":"object","properties":{"edge":EDGE,"keys":KEYS,"layer_lights":{"type":"integer","minimum":0,"maximum":100},"note":NOTE},"required":["note"],"additionalProperties":false}"#
+                .replace("EDGE", zone_schema(false)).replace("KEYS", zone_schema(true)).replace("NOTE", NOTE_SCHEMA), false)?
+        tool("set_caps", "Arrange the caps", "Suggests which of the user's real caps goes on which key. The user swaps them by hand, so only suggest caps they own (get_pad, caps.owned). This doesn't change what keys do: use set_keys for that. Give look for a ready-made arrangement, or caps for the keys to change.",
+            r#"{"type":"object","properties":{"look":{"type":"string","description":"A look from get_pad"},"name":{"type":"string","description":"With caps: a name for the new look"},"caps":{"type":"array","items":{"type":"object","properties":{"key":{"type":"integer","minimum":1,"maximum":12},"color":{"type":"string","description":"red, pink, purple, blue, green, black or #RRGGBB"},"icon":{"type":"string","description":"The picture printed on it, such as pen. Left out: a plain cap"}},"required":["key","color"],"additionalProperties":false}},"note":NOTE},"required":["note"],"additionalProperties":false}"#.replace("NOTE", NOTE_SCHEMA), false)?
+        tool("add_keyset", "Add a bag of caps", "Adds caps the user bought, so set_caps and the Caps tab can use them. Only what they told you they have.",
+            r##"{"type":"object","properties":{"name":{"type":"string"},"caps":{"type":"array","minItems":1,"items":{"type":"object","properties":{"color":{"type":"string","description":"#RRGGBB or a colour name"},"icon":{"type":"string","description":"The picture printed on it, an icon name"},"label":{"type":"string"},"count":{"type":"integer","minimum":1,"maximum":60,"default":1}},"required":["color"],"additionalProperties":false}},"note":NOTE},"required":["name","caps","note"],"additionalProperties":false}"##.replace("NOTE", NOTE_SCHEMA), false)?
+        tool("check_changes", "Hear what the user decided", "Says whether the user said yes or no to your changes, or took some out. With wait_seconds it waits for them.",
+            r#"{"type":"object","properties":{"wait_seconds":{"type":"integer","minimum":0,"maximum":50,"default":0}},"additionalProperties":false}"#, true)?
+        tool("undo", "Take your changes back", "Takes back your changes that still wait. Once the user said yes, they undo it themselves in Keytray, under Agent, History. When Keytray doesn't ask first, this undoes your last change.",
+            r#"{"type":"object","properties":{},"additionalProperties":false}"#, false)?
+    ]
+}

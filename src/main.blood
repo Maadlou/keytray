@@ -1,0 +1,127 @@
+/// Starts the app, or the agent server with `--mcp`, or saves pictures of screens with `--shot`. `--headless` is the app
+/// without windows, menu bar or pad, for testing agents.
+namespace keytray
+
+pub fn main() -> u8 {
+    provide { ui.WindowHost, ui.MacUnsafeHost, MacSys, Mac.Live, Scene, std.sys.Host } {
+        let args = std.os.args()
+        let assets = std.sys.Env.var("KEYTRAY_ASSETS") ?? assets_dir()
+        if args.len() > 0 && args[0] == "--mcp" { return serve_mcp() }
+        if args.len() > 0 && args[0] == "--shot" { return shots(assets, args) }
+        let fd = Mac.start(std.bytes.of_str(assets), std.bytes.of_str(std.sys.Env.var("HOME") ?? ""))
+        if fd == -2 { return 0 }
+        let s = State { fd, dark: Mac.is_dark(), open: !Mac.quiet() }
+        s.start(home_folder())
+        s.know_self()
+        if args.len() > 0 && args[0] == "--headless" { serve_agents(mut s) }
+        s.keys_ui.layout = keyboard_layout()
+        if Scene.open(std.bytes.of_str(assets)) != 0 { std.sys.Stdio.eprintln("Keytray couldn't open its 3D models in $assets.") }
+        let r = ui.app.Runner.open<WinId, Msg>()
+        defer r.close()
+        r.set_fonts(fonts(assets))
+        r.set_quit_policy(.Explicit)
+        // Straight on to the pad's picture after the first frame.
+        r.wake_now()
+        while r.next(mut s, { s, mut sh => shell(s, mut sh) }, { id, s, mut v => draw(id, s, mut v) }, { mut s, move m, mut c => update(mut s, move m, mut c) }) {
+            if s.open { refresh(mut s, mut r) }
+        }
+        0
+    }
+}
+
+/// Answers agents until the process is stopped.
+priv fn serve_agents(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
+    let room: Vec<u8> = []
+    let c = ui.Cmds.new<Msg>()
+    while true {
+        std.sys.Clock.sleep(std.time.millis(10))
+        s.now = now_ms()
+        s.on_events(mut room, mut c)
+        s.settle()
+        if s.inner.unsaved { s.save_soon() }
+    }
+}
+
+/// Where the fonts and models are.
+priv fn assets_dir() -> str needs { Mac } {
+    let b = std.Vec.zeroed_u8(1024)
+    let n = Mac.assets(mut b)
+    std.bytes.to_str(b[0..n]) ?? "assets"
+}
+
+/// Brings the 3D pictures up to date before the next frame.
+priv fn refresh(mut s: State, mut r: ui.app.Runner<WinId, Msg>) needs { ui.WindowHost, ui.MacUnsafeHost, Scene, std.sys.Clock } {
+    let .Some(at) = r.find_slot(.Main) else { return }
+    let scale = if r.window(.Main) is .Some(i) { i.scale } else { 2.0 }
+    let .Some(w) = r.take_slot(at) else { return }
+    s.stage.calm = w.sh.has_cap(ui.CAP_REDUCE_MOTION)
+    let new = s.scroll_there(mut w.session.scene)
+    if paint_stage(mut s, w.session.scene, mut w.sh, scale) { new = true }
+    r.restore_slot(at, move w)
+    if new { r.invalidate(.Main) }
+    // The next frame may lay the views out differently, so look again right after it.
+    if s.stage.dirty || s.keys_ui.reveal > 0u8 { s.stage.dirty = false; r.wake_now() }
+}
+
+/// How long the picture may take while the camera moves, in nanoseconds.
+priv const LATE: u64 = 12000000
+
+/// Draws the views that are on screen into the window's textures, each exactly as large as its place, or twice that on a
+/// screen with large pixels, which keeps edges and names clean. True when one changed.
+priv fn paint_stage(mut s: State, w: ui.Scene<Msg>, mut sh: ui.Window, scale: f32) -> bool needs { ui.WindowHost, ui.MacUnsafeHost, Scene, std.sys.Clock } {
+    let none = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    let at = [w.rect_of(s.stage.pad_id.get()) ?? none, w.rect_of(s.stage.bag_id.get()) ?? none]
+    let sized = at[0] != s.stage.pad || at[1] != s.stage.bag
+    s.stage.pad = at[0]
+    s.stage.bag = at[1]
+    let caps = (sized || s.stage.dirty) && s.pose()
+    let shots = [s.stage.shot, s.stage.bag_shot]
+    let new = false
+    let fine = std.num.max<f32>(scale, 2.0)
+    if !s.stage.sweeps { s.stage.late = 0u32 }
+    for i in 0..2u64 {
+        let k = if i == 0 && s.stage.late > 3u32 { fine * 0.75 } else { fine }
+        let size = [(at[i].w * k).to_u32(), (at[i].h * k).to_u32()]
+        if size[0] < 2u32 || size[1] < 2u32 { continue }
+        if !caps && s.stage.shown[i] is .Some(was) && was.0 == shots[i] && was.1 == size { continue }
+        let began = std.sys.Clock.now()
+        let tex = Scene.draw(i.to_u32(), shots[i], size[0], size[1])
+        if s.stage.sweeps && std.sys.Clock.now() - began > LATE { s.stage.late += 1u32 }
+        if tex == 0 || !sh.bind_external(ui.ExternalSlot { raw: i.to_u32() + 1u32 }, .MetalTexture, tex, true) { continue }
+        s.stage.shown[i] = .Some((shots[i], size))
+        if i == 0 { s.stage.place_spots(size) }
+        new = true
+    }
+    new
+}
+
+/// `--shot NAME OUT.png [WIDTH HEIGHT [SCALE]]`: one screen with made-up content, without opening a window. Scale is 1 or 2.
+priv fn shots(assets: str, args: [str]) -> u8 needs { ui.WindowHost, ui.MacUnsafeHost, Mac, Scene, std.sys.Stdio, std.sys.Clock } {
+    if args.len() < 3 { std.sys.Stdio.eprintln("keytray --shot NAME OUT.png [WIDTH HEIGHT [SCALE]]"); return 2 }
+    let s = demo(args[1])
+    if args.len() > 4 { s.w = (std.num.parse_f64(args[3]) ?? 1440.0).to_f32(); s.h = (std.num.parse_f64(args[4]) ?? 900.0).to_f32() }
+    if s.peek { s.w = PEEK_W; s.h = PEEK_H }
+    let one = args.len() > 5 && args[5] == "1"
+    let _ = Scene.open(std.bytes.of_str(assets))
+    let sh = ui.Window.open(s.w, s.h, "Keytray", if s.dark { .Dark } else { .Light }, if one { .Headless { scale: .Scale1x } } else { .Headless {} })
+    if !sh.is_open() { return 1 }
+    let f = fonts(assets)
+    for i in 0..f.items.len() { let _ = sh.font(f.items[i].face, f.items[i].spec, 0u8) }
+    let win: WinId = if s.peek { .Peek } else { .Main }
+    let w = ui.Scene.open<Msg>(1024, s.w, s.h)
+    let t: u64 = 500000000
+    s.stage.calm = true
+    s.keys_ui.reveal = 4u8
+    for i in 0..4u64 {
+        let _ = paint_stage(mut s, w, mut sh, if one { 1.0 } else { 2.0 })
+        let _ = s.scroll_there(mut w)
+        w.invalidate()
+        w.input_with(mut s, .Tick { now_ns: t }, { s, mut v => draw(win, s, mut v) }, { mut _s, move _m, move c => c })
+        let k = w.step_host_with(s, mut sh, { s, mut v => draw(win, s, mut v) })
+        let _ = sh.present_offscreen(mut w, k, false)
+        t += 16000000
+    }
+    let ok = sh.screenshot(args[2])
+    sh.close()
+    if ok { 0 } else { 1 }
+}

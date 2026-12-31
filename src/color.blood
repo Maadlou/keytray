@@ -1,0 +1,75 @@
+/// Colours as people mix them, and the colour picker used for caps and lights.
+namespace keytray
+
+/// Hue in degrees, saturation and brightness from 0 to 1.
+@derive(Copy, Eq, Show) pub struct Hsv { pub h: f32 = 0.0, pub s: f32 = 0.0, pub v: f32 = 1.0 }
+
+pub fn Hsv.of(hex: u32) -> Hsv {
+    let r = ((hex >> 16u32) & 255u32).to_f32() / 255.0
+    let g = ((hex >> 8u32) & 255u32).to_f32() / 255.0
+    let b = (hex & 255u32).to_f32() / 255.0
+    let hi = std.f32.max(r, std.f32.max(g, b))
+    let d = hi - std.f32.min(r, std.f32.min(g, b))
+    if d < 0.0001 { return Hsv { v: hi } }
+    let h = if hi == r { (g - b) / d } else if hi == g { (b - r) / d + 2.0 } else { (r - g) / d + 4.0 }
+    Hsv { h: std.f32.rem_euclid(h * 60.0, 360.0), s: d / hi, v: hi }
+}
+
+/// 0xRRGGBB.
+pub fn Hsv.hex(c: Hsv) -> u32 {
+    (hsv_part(c, 5.0) << 16u32) | (hsv_part(c, 3.0) << 8u32) | hsv_part(c, 1.0)
+}
+priv fn hsv_part(c: Hsv, n: f32) -> u32 {
+    let k = std.f32.rem_euclid(n + c.h / 60.0, 6.0)
+    let x = c.v - c.v * c.s * ui.clamp01(std.f32.min(k, 4.0 - k))
+    (x * 255.0 + 0.5).to_u32()
+}
+
+/// "#C6F135".
+pub fn hex_text(c: u32) -> str {
+    let digits = "0123456789ABCDEF"
+    let t = "#"
+    for i in 0..6u32 { let d = ((c >> (20u32 - i * 4u32)) & 15u32).to_u64(); t.push(digits[d..d + 1]) }
+    t
+}
+
+/// Reads "#C6F135" or "c6f135". `.None` until all six digits are there.
+pub fn hex_parse(text: str) -> Option<u32> {
+    let t = text.trim()
+    let n = if t.starts_with("#") { t[1..t.len()].clone() } else { t.clone() }
+    if n.len() != 6 { return .None }
+    let v = std.num.parse_u64_radix(n, 16u8) catch { _ => return .None }
+    .Some(v.to_u32())
+}
+
+/// Hue across, stronger colour towards the top. Dragging sends the new colour and whether the drag has ended.
+pub fn hue_square(mut v: ui.View<Msg>, key: str, c: Hsv, w: f32, h: f32, p: Pal, send: |Hsv, bool| -> Msg) {
+    v.stack(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { radius: 8.0, clip_children: true }) }) { mut v =>
+        v.row("hue", ui.Box { w: .Fill, h: .Fill }) { mut v =>
+            for i in 0..6u64 {
+                let from = Hsv { h: i.to_f32() * 60.0, s: 1.0, v: 1.0 }
+                v.stack_ix(i, ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(from.hex()), to: rgb(Hsv { h: from.h + 60.0, ..from }.hex()) }) }) }) { mut _v => }
+            }
+        }
+        v.rect("pale", ui.Box { w: .Fill, h: .Fill, style: v.style(ui.Style { gradient: .Some(ui.Gradient { from: rgb(0xFFFFFFu32).with_alpha(0.0), to: rgb(0xFFFFFFu32), vertical: true }) }) })
+        v.row("at", ui.Box { w: .Hug, h: .Hug, pad: ui.Insets { left: std.f32.clamp(c.h / 360.0 * w - 9.0, 2.0, w - 20.0), top: std.f32.clamp((1.0 - c.s) * h - 9.0, 2.0, h - 20.0) } }) { mut v =>
+            v.rect("k", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: v.style(ui.Style { bg: .Some(rgb(Hsv { v: 1.0, ..c }.hex())), border: .Some(rgb(0x17171Au32)), border_w: 2.0, corners: .Circle }) })
+        }
+    }
+    v.on_drag { ev => .Some(send(Hsv { h: ev.ratio_x() * 359.9, s: 1.0 - ev.ratio_y(), v: c.v }, ev.kind == .End)) }
+}
+
+/// A plain name for any colour.
+pub fn ink_name(hex: u32) -> str {
+    let c = Hsv.of(hex)
+    if c.v < 0.22 { return "Black" }
+    if c.s < 0.06 { return if c.v > 0.94 { "White" } else if c.v < 0.45 { "Dark grey" } else { "Grey" } }
+    if c.s < 0.18 { return if c.h >= 20.0 && c.h < 70.0 && c.v > 0.8 { "Bone" } else if c.v > 0.85 { "Pale ${hue_name(c).lower()}" } else { "Grey" } }
+    if c.h >= 15.0 && c.h < 45.0 && c.v < 0.6 { return "Brown" }
+    if c.v < 0.45 { return "Dark ${hue_name(c).lower()}" }
+    hue_name(c)
+}
+priv fn hue_name(c: Hsv) -> str {
+    let h = c.h
+    if h < 12.0 { if c.s < 0.6 { "Coral" } else { "Red" } } else if h < 40.0 { "Orange" } else if h < 64.0 { "Yellow" } else if h < 95.0 { "Lime" } else if h < 160.0 { "Green" } else if h < 180.0 { "Teal" } else if h < 250.0 { "Blue" } else if h < 295.0 { "Purple" } else if h < 348.0 { "Pink" } else if c.s < 0.65 { "Pink" } else { "Red" }
+}

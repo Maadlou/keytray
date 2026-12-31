@@ -1,0 +1,242 @@
+/// The building blocks every screen uses. Sizes and colours come from the Ink file (`design/ink/lib.js`).
+namespace keytray
+
+pub const FACE_TEXT: u8 = 16
+pub const FACE_MEDIUM: u8 = 17
+pub const FACE_BOLD: u8 = 18
+pub const FACE_CODE: u8 = 19
+pub const FACE_ICON: u8 = 20
+
+/// Colours of one theme. `action` is only for the one button that acts on the pad, and for what it will change.
+@derive(Copy) pub struct Pal {
+    pub ground: ui.Color
+    pub surface: ui.Color
+    pub raised: ui.Color
+    pub ink: ui.Color
+    pub muted: ui.Color
+    pub line: ui.Color
+    pub action: ui.Color
+    pub on_action: ui.Color
+    pub good: ui.Color
+    pub bad: ui.Color
+    pub clear: ui.Color
+    pub dark: bool
+}
+
+pub fn rgb(hex: u32) -> ui.Color { ui.Color.from_rgb(hex, 1.0) }
+
+pub fn Pal.of(dark: bool) -> Pal {
+    if dark {
+        Pal {
+            ground: rgb(0x101014u32), surface: rgb(0x1B1B21u32), raised: rgb(0x26262Eu32), ink: rgb(0xF1F1F6u32), muted: rgb(0xA3A4B4u32), line: rgb(0x363641u32)
+            action: rgb(0xFFC800u32), on_action: rgb(0x17171Au32), good: rgb(0x5BD79Au32), bad: rgb(0xFF8A80u32), clear: ui.Color.clear(), dark
+        }
+    } else {
+        Pal {
+            ground: rgb(0xE4E5EFu32), surface: rgb(0xF6F6FAu32), raised: rgb(0xFFFFFFu32), ink: rgb(0x17171Au32), muted: rgb(0x565869u32), line: rgb(0xC6C8D8u32)
+            action: rgb(0xFFC800u32), on_action: rgb(0x17171Au32), good: rgb(0x14784Bu32), bad: rgb(0xB3261Eu32), clear: ui.Color.clear(), dark
+        }
+    }
+}
+
+/// A light wash of ink for hovered and chosen rows, on any background. Blending is linear, so dark needs far less.
+pub fn Pal.wash(p: Pal, much: f32) -> ui.Color { p.ink.with_alpha(if p.dark { much * 0.25 } else { much }) }
+
+/// How a piece of text looks. `size` in points; `face` one of `FACE_*`; `color` falls back to ink.
+@derive(Copy) pub struct Ink {
+    pub size: f32 = 13.0
+    pub face: u8 = 16u8
+    pub color: ui.Color
+    pub align: ui.TextAlign = .Left
+}
+
+/// Text on one or more lines. It takes the width it needs; use `para` for text that should wrap.
+pub fn say(mut v: ui.View<Msg>, key: str, text: str, i: Ink) {
+    v.text_box(key, text, .Hug, .Hug, v.style(ui.Style { color: .Some(i.color), font: ui.Font.aligned(i.size, i.face, i.align) }))
+}
+
+/// Text that fills the width and wraps.
+pub fn para(mut v: ui.View<Msg>, key: str, text: str, i: Ink) {
+    let pitch = i.size * (if i.size >= 24.0 { 1.12 } else { 1.42 })
+    v.text_box(key, text, .Fill, .Hug, v.style(ui.Style { color: .Some(i.color), font: ui.Font { line_height: pitch, trim_line_height: false, ..ui.Font.aligned(i.size, i.face, i.align) } }))
+}
+
+/// An icon from `icons.blood` in a square `size` points wide.
+pub fn icon(mut v: ui.View<Msg>, key: str, name: str, size: f32, color: ui.Color) {
+    v.text_box(key, icon_char(name), .Fixed { pt: size }, .Fixed { pt: size }, v.style(ui.Style { color: .Some(color), font: ui.Font.aligned(size, FACE_ICON, .Center) }))
+}
+
+/// The picture for an action: the app's own icon when it opens one, else an icon.
+pub fn action_icon(mut v: ui.View<Msg>, key: str, a: Action, size: f32, color: ui.Color) {
+    if a.icon.is_empty() && a.kind == .Open && a.target.ends_with(".app") {
+        v.icon(key, a.target, ui.Size { w: size, h: size }, ui.IconSpec { kind: .File, tint: .Native {} })
+    } else { icon(mut v, key, a.icon_name(), size, color) }
+}
+
+/// Empty space that pushes what follows to the far edge of a row or column.
+pub fn spring_gap(mut v: ui.View<Msg>, key: str) { v.rect(key, ui.Box { w: .Fill, h: .Fill }) }
+
+pub fn rule(mut v: ui.View<Msg>, key: str, p: Pal) {
+    v.rect(key, ui.Box { w: .Fill, h: .Fixed { pt: 1.0 }, style: v.style(ui.Style { bg: .Some(p.line) }) })
+}
+
+pub fn dot(mut v: ui.View<Msg>, key: str, size: f32, fill: ui.Color, line: ui.Color) {
+    v.rect(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size }, style: v.style(ui.Style { bg: .Some(fill), border: .Some(line), border_w: 1.0, corners: .Circle }) })
+}
+
+@derive(Copy, Eq) pub enum BtnKind { Plain, Main, Quiet }
+
+/// How a button looks. `icon` may be empty. `off` greys it out and ignores clicks.
+pub struct Btn {
+    pub kind: BtnKind = .Plain
+    pub icon: str = ""
+    pub wide: bool = false
+    pub h: f32 = 36.0
+    pub off: bool = false
+}
+
+/// A push button. `Main` is yellow: only for putting things on the pad, or finishing a step.
+pub fn button(mut v: ui.View<Msg>, key: str, label: str, b: Btn, p: Pal, move msg: Msg) {
+    let ink = if b.kind == .Main { p.on_action } else { p.ink }
+    let st = v.style(ui.Style {
+        bg: .Some(match b.kind { .Main => p.action, .Plain => p.raised, .Quiet => p.clear })
+        hover_bg: .Some(match b.kind { .Main => rgb(0xFFD333u32), .Plain => ui.Color.mix_srgb(p.raised, p.ink, 0.05), .Quiet => p.wash(0.06) })
+        border: .Some(if b.kind == .Plain { p.line } else { p.clear }), border_w: if b.kind == .Plain { 1.0 } else { 0.0 }
+        radius: 8.0, opacity: if b.off { 0.45 } else { 1.0 }
+        pad: ui.Insets.xy(if b.h < 34.0 { 12.0 } else { 16.0 }, 0.0)
+    })
+    v.row(key, ui.Box { w: if b.wide { .Fill } else { .Hug }, h: .Fixed { pt: b.h }, gap: 8.0, align: .Center, justify: .Center, style: st }) { mut v =>
+        if !b.icon.is_empty() { icon(mut v, "i", b.icon, 16.0, ink) }
+        say(mut v, "t", label, Ink { face: FACE_BOLD, color: ink })
+    }
+    if !b.off { v.on_click(move msg) }
+}
+
+/// A button that is only an icon. `label` is what it does, for screen readers.
+pub fn icon_button(mut v: ui.View<Msg>, key: str, name: str, box: f32, size: f32, p: Pal, move msg: Msg) {
+    v.row(key, ui.Box { w: .Fixed { pt: box }, h: .Fixed { pt: box }, align: .Center, justify: .Center, style: v.style(ui.Style { radius: 7.0, bg: .Some(p.clear), hover_bg: .Some(p.wash(0.07)) }) }) { mut v => icon(mut v, "i", name, size, p.ink) }
+    v.on_click(move msg)
+}
+
+/// A row of choices where one is on. With `wide` they share the width.
+pub fn tabs(mut v: ui.View<Msg>, key: str, names: [str], on: u64, wide: bool, p: Pal, pick: |u64| -> Msg) {
+    v.row(key, ui.Box { w: if wide { .Fill } else { .Hug }, h: .Fixed { pt: 36.0 }, gap: 2.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.line), radius: 10.0, pad: ui.Insets.all(3.0) }) }) { mut v =>
+        for i in 0..names.len() {
+            let me = i == on
+            v.row_ix(i, ui.Box { w: if wide { .Fill } else { .Hug }, h: .Fixed { pt: 30.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(if me { p.raised } else { p.clear }), hover_bg: .Some(if me { p.raised } else { p.raised.with_alpha(0.35) }), radius: 7.0, pad: ui.Insets.xy(if wide { 4.0 } else { 14.0 }, 0.0) }) }) { mut v =>
+                say(mut v, "t", names[i], Ink { face: if me { FACE_BOLD } else { FACE_MEDIUM }, color: if me { p.ink } else { p.muted } })
+            }
+            v.on_click(pick(i))
+        }
+    }
+}
+
+/// An on and off switch.
+pub fn toggle(mut v: ui.View<Msg>, key: str, on: bool, p: Pal, move msg: Msg) {
+    v.row(key, ui.Box { w: .Fixed { pt: 40.0 }, h: .Fixed { pt: 24.0 }, align: .Center, justify: if on { .End } else { .Start }, style: v.style(ui.Style { bg: .Some(if on { p.ink } else { p.line }), corners: .Capsule, pad: ui.Insets.all(3.0) }) }) { mut v =>
+        v.rect("k", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: v.style(ui.Style { bg: .Some(p.raised), corners: .Circle, animate: true }) })
+    }
+    v.on_click(move msg)
+}
+
+/// A slider from 0 to 1. `send` gets the new value and whether the drag has ended. Arrow keys move it by `step`;
+/// `name` and `value_text` are for screen readers.
+pub fn slider(mut v: ui.View<Msg>, key: str, name: str, value_text: str, value: f32, step: f32, width: f32, p: Pal, send: |f32, bool| -> Msg) {
+    let x = ui.clamp01(value) * (width - 18.0)
+    v.stack(key, ui.Box { w: .Fixed { pt: width }, h: .Fixed { pt: 24.0 } }) { mut v =>
+        let owner = v.scope_id().child("a")
+        v.button_box("a", "", .Fill, .Fill, v.style(ui.Style { bg: .Some(p.clear), hover_bg: .Some(p.clear), pressed_bg: .Some(p.clear) }), send(ui.clamp01(value), true))
+        v.describe_label(name)
+        v.describe(0u8, value_text)
+        v.on_drag { ev => .Some(send(ui.clamp01((ev.x - ev.rect.x - 9.0) / (width - 18.0)), ev.kind == .End)) }
+        for k in 0..4u64 {
+            v.on_key(match k { 0 => .Left, 1 => .Down, 2 => .Right, _ => .Up }, ui.Mods {}, send(ui.clamp01(value + (if k < 2 { -step } else { step })), true))
+        }
+        v.row("t", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center }) { mut v =>
+            v.rect("a", ui.Box { w: .Fixed { pt: x + 9.0 }, h: .Fixed { pt: 4.0 }, style: v.style(ui.Style { bg: .Some(p.ink), radius: 2.0 }) })
+            v.rect("b", ui.Box { w: .Fill, h: .Fixed { pt: 4.0 }, style: v.style(ui.Style { bg: .Some(p.line), radius: 2.0 }) })
+        }
+        v.row("h", ui.Box { h: .Fixed { pt: 24.0 }, align: .Center, pad: ui.Insets { left: x } }) { mut v =>
+            v.rect("k", ui.Box { w: .Fixed { pt: 18.0 }, h: .Fixed { pt: 18.0 }, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.ink), border_w: 1.5, corners: .Circle, focus_for: owner }) })
+        }
+    }
+}
+
+/// Splits "⇧⌘K" into signs and the rest, and draws the signs as icons because Geist has none.
+pub fn shortcut(mut v: ui.View<Msg>, key: str, code: u32, size: f32, color: ui.Color) {
+    v.row(key, ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
+        let parts = code_parts(code)
+        for i in 0..parts.len() {
+            match sign_icon(parts[i]) {
+                "" => say(mut v, "t$i", parts[i], Ink { size, color })
+                _ => icon(mut v, "s$i", sign_icon(parts[i]), size + 1.0, color)
+            }
+        }
+    }
+}
+
+/// The icon for a modifier sign, or empty.
+pub fn sign_icon(t: str) -> str {
+    match t { "⌘" => "command", "⌥" => "option", "⌃" => "control", "⇧" => "arrow-fat-up", _ => "" }
+}
+
+/// A shortcut as big key caps.
+pub fn key_boxes(mut v: ui.View<Msg>, key: str, code: u32, p: Pal) {
+    v.row(key, ui.Box { w: .Hug, gap: 8.0, align: .Center }) { mut v =>
+        let parts = code_parts(code)
+        for i in 0..parts.len() {
+            let s = sign_icon(parts[i])
+            let one = !s.is_empty() || parts[i].len() == 1
+            v.row_ix(i, ui.Box { w: if one { .Fixed { pt: 40.0 } } else { .Hug }, h: .Fixed { pt: 40.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(if one { 0.0 } else { 13.0 }, 0.0) }) }) { mut v =>
+                if s.is_empty() { say(mut v, "t", parts[i], Ink { size: 17.0, face: FACE_MEDIUM, color: p.ink }) } else { icon(mut v, "i", s, 19.0, p.ink) }
+            }
+        }
+    }
+}
+
+/// A one-line text field in the app's style.
+pub fn field(mut v: ui.View<Msg>, key: str, hint: str, value: str, glyph: str, p: Pal, send: |move str| -> Msg) {
+    v.row(key, ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.raised), border: .Some(p.line), border_w: 1.0, radius: 8.0, pad: ui.Insets.xy(12.0, 0.0) }) }) { mut v =>
+        if !glyph.is_empty() { icon(mut v, "i", glyph, 16.0, p.muted) }
+        v.field("f", hint, value, bare_field(mut v, p, 34.0, value.is_empty(), FACE_TEXT), send)
+    }
+}
+
+/// A field without a box of its own, for one drawn around it. `empty` makes the hint quieter than typed text.
+pub fn bare_field(mut v: ui.View<Msg>, p: Pal, h: f32, empty: bool, face: u8) -> ui.FieldSpec {
+    ui.FieldSpec { h: .Fixed { pt: h }, style: v.style(ui.Style { color: .Some(if empty { p.muted } else { p.ink }), caret_ink: .Some(p.ink), bg: .Some(p.clear), pad: ui.Insets.zero(), font: ui.Font.sized(13.0, face) }) }
+}
+
+/// What to draw in one spot of the pad drawing.
+@derive(Copy) pub struct Spot { pub fill: Option<ui.Color> = .None }
+
+/// The line drawing from the box lid, used as a small map of the pad. `spots` has 16 entries, left to right and
+/// down: roller, 2 keys, knob, 8 keys, Figma mark, 2 keys, smiley.
+pub fn lid(mut v: ui.View<Msg>, key: str, size: f32, line: ui.Color, spots: [Spot; 16]) {
+    let u = size / 108.0
+    v.stack(key, ui.Box { w: .Fixed { pt: size }, h: .Fixed { pt: size } }) { mut v =>
+        lid_box(mut v, "o", 0.6 * u, 0.6 * u, 106.8 * u, 14.0 * u, .None, line)
+        lid_box(mut v, "p", 8.0 * u, 8.0 * u, 92.0 * u, 6.0 * u, .None, line)
+        for i in 0..16u64 {
+            let x = 54.0 + ((i % 4u64).to_f32() - 1.5) * 18.0
+            let y = 54.0 + ((i / 4u64).to_f32() - 1.5) * 18.0
+            let r: f32 = match i { 0 => 6.5, 3 => 8.5, 12 | 15 => 5.5, _ => 8.0 }
+            let c: f32 = match i { 0 => 1.5, 3 => 8.5, 12 | 15 => 5.5, _ => 4.0 }
+            lid_box(mut v, "$i", (x - r) * u, (y - r) * u, 2.0 * r * u, c * u, spots[i].fill, line)
+        }
+        if size > 70.0 {
+            for i in 0..4u64 { lid_box(mut v, "s$i", (if i % 2u64 == 0u64 { 11.0 } else { 93.0 }) * u, (if i < 2u64 { 11.0 } else { 93.0 }) * u, 4.0 * u, 2.0 * u, .None, line) }
+        }
+    }
+}
+
+priv fn lid_box(mut v: ui.View<Msg>, key: str, x: f32, y: f32, s: f32, r: f32, fill: Option<ui.Color>, line: ui.Color) {
+    v.row(key, ui.Box { w: .Hug, pad: ui.Insets { left: x, top: y } }) { mut v =>
+        v.rect("b", ui.Box { w: .Fixed { pt: s }, h: .Fixed { pt: s }, style: v.style(ui.Style { bg: fill, border: .Some(line), border_w: 1.0, radius: r }) })
+    }
+}
+
+/// The 16 places of `lid` mapped to slots; 255 for the smiley.
+pub fn spot_slot(i: u64) -> u64 {
+    match i { 0 => ROLLER_PRESS, 1 => 0, 2 => 1, 3 => KNOB_PRESS, 12 => MARK_TOUCH, 13 => 10, 14 => 11, 15 => 255, _ => i - 2 }
+}

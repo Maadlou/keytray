@@ -1,0 +1,8 @@
+build/
+.blood/
+*.db
+/keytray
+.DS_Store
+*.lock.tmp
+/design/ink/
+/design/*.ink
