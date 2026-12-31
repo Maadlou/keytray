@@ -1,0 +1,72 @@
+T3 Code|com.t3tools.t3code
+# Threads
+New thread|⌘N|plus
+New local|⇧⌘N|laptop
+No project|⌥⌘N|chat-circle
+Prev thread|⌃⇧Tab|caret-up
+Next thread|⌃Tab|caret-down
+Thread 1|⌘1|number-one
+Thread 2|⌘2|number-two
+Thread 3|⌘3|number-three
+Thread 4|⌘4|number-four
+Settle|⇧⌘S|check-circle
+Pin thread|⇧⌘P|map-pin
+Copy link|⇧⌘C|link
+Stop|Esc|stop
+Send queued|⇧⌘Return|paper-plane-tilt
+# Composer
+Model|⇧⌘M|brain
+Effort menu|⇧⌘E|lightning
+Less effort|⌃⇧,|minus-square
+More effort|⌃⇧.|plus-square
+Mode|⇧⌘A|sliders-horizontal
+Host|⇧⌘H|desktop
+Workspace|⇧⌘X|folder
+Branch|⇧⌘G|git-branch
+Last worktree|⇧⌘L|clock-counter-clockwise
+Dictate|⇧⌘D|microphone
+Stash|⌘S|archive
+# Panels
+Sidebar|⌘B|sidebar-simple
+Right panel|⌥⌘B|columns
+Maximise|⌥⌘E|arrows-out
+Thread panel|⇧⌘B|list-bullets
+Terminal|⌘J|terminal-window
+Diff|⌘D|git-commit
+Preview|⇧⌘J|browser
+New panel tab|⌘T|tabs
+Close panel|⌘W|x
+Reopen tab|⇧⌘T|arrow-bend-up-left
+Next area|F6|arrow-down
+Prev area|⇧F6|arrow-up
+# Find and open
+Commands|⌘K|command
+Find file|⌘P|file
+Search code|⇧⌘F|code
+Find|⌘F|magnifying-glass
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Open editor|⌘O|arrow-square-out
+Usage|⌘U|chart-bar
+Copy PR no.|⇧⌘K|git-pull-request
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+Choose theme|⌥⌘A|palette
+Light or dark|⌥⇧⌘A|circle-half
+Theme editor|⌥⇧⌘T|paint-brush
+Settings|⌘,|gear-six
+# Editing
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste as text|⇧⌘V|text-t
+Select all|⌘A|selection-all
+@ Everyday|Threads on the roller and effort on the knob, with a second layer for reading what changed.
+- Threads|Stop,New thread,Commands,Dictate,Diff,Terminal,Find file,Model,Mode,Stash,Sidebar,Settle,Thread panel,Effort menu,,Next thread,Prev thread,Less effort,More effort
+- Review|Close panel,Reopen tab,Diff,Preview,Right panel,Maximise,Find,Search code,Open editor,Branch,Copy PR no.,Settle,Thread panel,,,Next thread,Prev thread,Back,Forward
+@ Hard to reach|Composer pickers, panels and thread actions that need two modifiers.
+- Reach|Send queued,New local,Model,Mode,Branch,Workspace,Preview,Right panel,Maximise,Thread panel,Pin thread,Settle,Dictate,Effort menu,,Next thread,Prev thread,Less effort,More effort

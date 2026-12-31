@@ -1,0 +1,85 @@
+Ink|dev.ink.editor
+# Tools
+Select|V|cap-move
+Hand|H|hand
+Scale|K|cap-scale
+Frame|F|cap-frame
+Rectangle|R|cap-rect
+Ellipse|O|cap-ellipse
+Pen|P|cap-pen
+Pencil|⇧P|cap-pencil
+Text|T|cap-text
+Sticky note|N|note
+Insert icon|I|smiley
+Comment|C|cap-comment
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste to replace|⇧⌘R|swap
+Duplicate|⌘D|stack-plus
+Rename layer|F2|pencil-simple
+Show or hide|⇧⌘H|eye
+Lock or unlock|⇧⌘L|cap-lock
+Select parent|⇧Return|arrow-bend-up-left
+Next layer|Tab|caret-right
+Previous layer|⇧Tab|caret-left
+# Layout
+Auto layout|⇧A|rows
+Remove auto layout|⌥⇧A|minus-square
+Group|⌘G|selection-all
+Ungroup|⇧⌘G|corners-out
+Wrap in a frame|⌥⌘G|frame-corners
+New component|⌥⌘K|cap-component
+Detach instance|⌥⌘X|link-break
+# Arrange
+Align left|⌥A|cap-left
+Align right|⌥D|cap-right
+Align top|⌥W|cap-top
+Align bottom|⌥S|cap-bottom
+Centre across|⌥H|cap-center-h
+Centre down|⌥V|cap-center-v
+Bring forward|⌘]|arrow-up
+Send backward|⌘[|arrow-down
+Bring to front|]|arrow-line-up
+Send to back|[|arrow-line-down
+Flip across|⇧H|flip-horizontal
+Flip down|⇧V|flip-vertical
+Turn right|⇧R|arrow-clockwise
+Turn left|⌥⇧R|arrow-counter-clockwise
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|magnifying-glass
+Fit everything|⇧1|corners-out
+Fit selection|⇧2|bounding-box
+Hide panels|⌘\|sidebar-simple
+Pixel grid|⌘'|grid-nine
+Snap to pixels|⇧⌘'|grid-four
+Layers|⌥1|stack
+Components|⌥2|squares-four
+Compact inspector|⇧⌘I|sliders-horizontal
+# Agents and motion
+Chat|⌥4|chat-circle
+Ask in chat|⇧⌘A|sparkle
+Dictate to chat|⇧⌘D|microphone
+Search commands|⌘K|command
+Find a layer|⌘F|cap-zoom
+Timeline|⌥T|film-strip
+Play motion|⌥P|cap-play
+Play prototype|⌥⌘Return|hand-pointing
+# Files and tabs
+Save|⌘S|floppy-disk
+Export|⇧⌘E|upload-simple
+Copy as PNG|⇧⌘C|image
+Copy as HTML|⌥⌘C|code
+Next tab|⇧⌘]|arrow-right
+Previous tab|⇧⌘[|arrow-left
+@ Everyday|Tools first, then arranging layers, then working with your agent. The dials zoom and undo.
+- Draw|Comment,Search commands,Select,Frame,Rectangle,Text,Auto layout,Pen,Ellipse,Insert icon,Duplicate,Hand,Fit everything,Fit selection,,Zoom out,Zoom in,Undo,Redo
+- Arrange|Group,Wrap in a frame,Align left,Centre across,Align right,Auto layout,Align top,Centre down,Align bottom,Duplicate,Show or hide,Lock or unlock,Fit selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Agent|Comment,Hide panels,Layers,Chat,Ask in chat,Dictate to chat,Timeline,Play motion,Play prototype,Copy as PNG,Export,Save,Fit everything,Fit selection,,Zoom out,Zoom in,Undo,Redo
+@ Hard to reach|The two- and three-key shortcuts for layout, components and handing work over.
+- Layout|Group,Ungroup,Align left,Centre across,Align right,Wrap in a frame,Align top,Centre down,Align bottom,Remove auto layout,Flip across,Flip down,Fit selection,Select parent,,Send backward,Bring forward,Turn left,Turn right
+- Hand over|Show or hide,Lock or unlock,New component,Paste to replace,Copy as HTML,Copy as PNG,Ask in chat,Dictate to chat,Play prototype,Export,Rename layer,Detach instance,Hide panels,Select parent,,Previous tab,Next tab,Previous layer,Next layer

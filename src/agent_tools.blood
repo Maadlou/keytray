@@ -5,7 +5,7 @@ namespace keytray
 /// Why a request can't be done, and how to fix it. Nothing has changed when one is raised.
 pub struct No { pub why: str }
 
-pub const AGENT_GUIDE: str = "Keytray sets up a Creator Micro, a small USB pad next to the user's keyboard.\n\nThe pad, from the top left: a roller, key 1, key 2, a knob / keys 3 to 6 / keys 7 to 10 / a Figma mark you can touch, key 11, key 12, a smiley. So the 12 keys sit in rows of 2, 4, 4 and 2. The roller and the knob each turn two ways and can be pressed. The smiley always goes to the next layer and can't be changed.\n\nThere are 4 layers, each with its own keys and dials. Layer 1 is the one people use most. A profile is a full set of 4 layers used while one of its apps is in front; the first profile is used everywhere else.\n\nShortcuts, media keys and layer switches are stored on the pad and work on any computer, as long as every profile has the same thing in that place. Everything else (opening apps, websites, macOS Shortcuts, typing text, steps) needs Keytray running on this Mac.\n\nHow to work: call get_pad first. Use find_actions to look up exact shortcuts, apps and icons instead of guessing. Set many keys in one set_keys call, put related keys next to each other, give each a short label (2 words at most, about 12 letters) and an icon, and say why in note. Usually the user has to say yes in Keytray before anything goes on the pad: tell them to look there, then call check_changes."
+pub const AGENT_GUIDE: str = "Keytray sets up a Creator Micro, a small USB pad next to the user's keyboard.\n\nThe pad, from the top left: a roller, key 1, key 2, a knob / keys 3 to 6 / keys 7 to 10 / a Figma mark you can touch, key 11, key 12, a smiley. So the 12 keys sit in rows of 2, 4, 4 and 2. The roller and the knob each turn two ways and can be pressed. The smiley always goes to the next layer and can't be changed.\n\nThere are 4 layers, each with its own keys and dials. Layer 1 is the one people use most. A profile is a full set of 4 layers used while one of its apps is in front; the first profile is used everywhere else.\n\nShortcuts, media keys and layer switches are stored on the pad and work on any computer, as long as every profile has the same thing in that place. Everything else (opening apps, websites, macOS Shortcuts, typing text, steps) needs Keytray running on this Mac.\n\nHow to work: call get_pad first. For an app such as Ink, Figma or Photoshop, see app_layouts before building your own. Use find_actions to look up exact shortcuts, apps and icons instead of guessing. Set many keys in one set_keys call, put related keys next to each other, give each a short label (2 words at most, about 12 letters) and an icon, and say why in note. Usually the user has to say yes in Keytray before anything goes on the pad: tell them to look there, then call check_changes."
 
 /// Every check_changes answer that isn't final starts with this.
 pub const STILL_WAITING: str = "Still waiting"
@@ -47,6 +47,7 @@ pub const STILL_WAITING: str = "Still waiting"
 @derive(std.Json) @std.Json(deny_unknown_fields) priv struct LayerSpec { pub layer: std.json.Value, pub name: str = "", pub clear: bool = false, pub copy_from: Option<std.json.Value> = .None }
 @derive(std.Json) @std.Json(deny_unknown_fields) priv struct LayersArgs { pub layers: Vec<LayerSpec>, pub profile: str = "", pub note: str = "" }
 @derive(std.Json) @std.Json(deny_unknown_fields) priv struct ProfileArgs { pub action: str, pub profile: str = "", pub name: str = "", pub apps: Option<Vec<str>> = .None, pub copy_from: str = "", pub note: str = "" }
+@derive(std.Json) @std.Json(deny_unknown_fields) priv struct KitArgs { pub app: str = "", pub layout: str = "", pub note: str = "" }
 @derive(std.Json) @std.Json(deny_unknown_fields) priv struct LightSpec { pub effect: str = "", pub color: str = "", pub brightness: Option<u32> = .None, pub speed: Option<u32> = .None }
 @derive(std.Json) @std.Json(deny_unknown_fields) priv struct LightArgs { pub edge: Option<LightSpec> = .None, pub keys: Option<LightSpec> = .None, pub layer_lights: Option<u32> = .None, pub note: str = "" }
 @derive(std.Json) @std.Json(deny_unknown_fields) priv struct CapSpec { pub key: std.json.Value, pub color: str, pub icon: str = "" }
@@ -71,6 +72,7 @@ pub fn State.serve(mut s: State, call: AgentCall) -> str needs { Mac, std.sys.Fs
         "set_profile" => { let a = read_args<ProfileArgs>(call.args)?; let asks = s.profile_asks(a)?; s.offer(call, a.note, move asks)? }
         "set_lights" => { let a = read_args<LightArgs>(call.args)?; let asks = s.light_asks(a)?; s.offer(call, a.note, move asks)? }
         "set_caps" => { let a = read_args<CapArgs>(call.args)?; let asks = s.cap_asks(a)?; s.offer(call, a.note, move asks)? }
+        "app_layouts" => { let a = read_args<KitArgs>(call.args)?; if a.app.is_empty() || a.layout.is_empty() { s.read_kits(a.app)? } else { let asks = s.kit_asks(a)?; s.offer(call, a.note, move asks)? } }
         "add_keyset" => { let a = read_args<SetArgs>(call.args)?; let asks = s.set_asks(a)?; s.offer(call, a.note, move asks)? }
         "check_changes" => { let _ = read_args<CheckArgs>(call.args)?; s.decided(call.by) }
         "undo" => { let _ = read_args<NoArgs>(call.args)?; s.agent_undo(call)? }
@@ -409,6 +411,56 @@ priv fn State.profile_asks(s: State, a: ProfileArgs) -> Vec<Ask> needs { std.sys
     }
 }
 
+// ---- layouts for apps ----
+
+@derive(std.Json) priv struct KitLine { pub app: str, pub layouts: Vec<str>, pub on_this_mac: bool, @std.Json(omit_empty) pub profile: str = "" }
+@derive(std.Json) priv struct KitLayerOut { pub name: str, pub places: Vec<str> }
+@derive(std.Json) priv struct KitSetOut { pub layout: str, pub about: str, pub in_use: bool, pub layers: Vec<KitLayerOut> }
+
+priv fn kit_called(name: str) -> Kit fails { No } {
+    for k in KITS { if same(k.1, name) { return read_kit(k.0) } }
+    fail No { why: "There are no layouts for “${plain(name, 40)}”. There are for ${quoted([k.1.clone() for k in KITS])}. For another app, make a profile with set_profile and fill it with set_keys." }
+}
+priv fn State.read_kits(s: State, app: str) -> str fails { No } {
+    let d = s.preview()
+    if app.is_empty() {
+        let out: Vec<KitLine> = []
+        for x in KITS {
+            let k = read_kit(x.0)
+            out.push(KitLine { app: k.name.clone(), layouts: k.sets.map { t => t.name.clone() }, on_this_mac: s.apps.any({ a => k.apps.contains(a.bundle) }), profile: if d.kit_profile(k) is .Some(i) { d.profiles[i].name.clone() } else { "" } })
+        }
+        return std.json.encode(out)
+    }
+    let k = kit_called(app)?
+    let p = d.kit_profile(k)
+    let out: Vec<KitSetOut> = []
+    for t in k.sets {
+        let layers: Vec<KitLayerOut> = []
+        for n in 0..t.layers.len() {
+            let l = t.layers[n]
+            layers.push(KitLayerOut { name: l.name.clone(), places: ["${place_name(i)}: ${if d.keeps(n, i) { "stays ${d.profiles[0].layers[n].slots[i].title()}, the same in every app" } else { "${l.slots[i].title()}, ${code_text(l.slots[i].code)}" }}" for i in 0..SLOTS if l.slots[i].kind != .None] })
+        }
+        out.push(KitSetOut { layout: t.name.clone(), about: t.about.clone(), in_use: if p is .Some(i) { d.has_kit(i, t) } else { false }, layers })
+    }
+    std.json.encode(out)
+}
+/// The asks that give an app one of its layouts.
+priv fn State.kit_asks(s: State, a: KitArgs) -> Vec<Ask> fails { No } {
+    let k = kit_called(a.app)?
+    let .Some(n) = k.sets.find_index({ t => same(t.name, a.layout) }) else { fail No { why: "${k.name} has no layout called “${plain(a.layout, 40)}”. It has ${quoted(k.sets.map { t => t.name.clone() })}." } }
+    let was = s.preview()
+    let d = was.clone()
+    let i = d.use_kit(k, k.sets[n], [x.bundle.clone() for x in s.apps if k.apps.contains(x.bundle)])
+    if i == was.profiles.len() { return [.AddProfile { profile: Profile { id: was.new_id(), ..d.profiles[i].clone() } }] }
+    let out: Vec<Ask> = []
+    let id = d.profiles[i].id
+    for l in 0..KIT_LAYERS {
+        if d.profiles[i].layers[l].name != was.profiles[i].layers[l].name { out.push(.LayerName { profile: id, layer: l, name: d.profiles[i].layers[l].name.clone() }) }
+        for x in 0..SLOTS { if d.profiles[i].layers[l].slots[x] != was.profiles[i].layers[l].slots[x] { out.push(.Key { profile: id, layer: l, slot: x, action: d.profiles[i].layers[l].slots[x].clone() }) } }
+    }
+    out
+}
+
 // ---- lights and caps ----
 
 priv fn effects_of(keys: bool) -> Vec<Glow> { if keys { key_effects() } else { edge_effects() } }
@@ -593,7 +645,10 @@ priv fn State.find(mut s: State, a: FindArgs) -> str needs { Mac } fails { No } 
     if !(kind is "" | "shortcut" | "media" | "app" | "macos_shortcut" | "icon") { fail No { why: "kind is shortcut, media, app, macos_shortcut or icon. Leave it out to search them all." } }
     let all: Vec<Found> = []
     let any = kind.is_empty()
-    for (group, where_from, offers) in [("shortcut", "Figma, ", figma_actions()), ("shortcut", "Any Mac app, ", mac_actions()), ("media", "", media_actions())] {
+    let lists: Vec<(str, str, Vec<Offer>)> = [("shortcut", "${KITS[i].1}, ", kit_offers(i)) for i in 0..KITS.len()]
+    lists.push(("shortcut", "Any Mac app, ", mac_actions()))
+    lists.push(("media", "", media_actions()))
+    for (group, where_from, offers) in lists {
         if any || kind == group {
             for o in offers {
                 let part = "$where_from${o.group}"
@@ -638,7 +693,7 @@ pub fn agent_tools() -> Vec<mcp.Tool> fails { mcp.Error } {
     [
         tool("get_pad", "Look at the pad", "Reads everything: profiles, what each key and dial does on each layer, lights, caps, whether the pad is plugged in, and changes that still wait for the user. Call it first. Keys come back in the shape set_keys takes.",
             r#"{"type":"object","properties":{"profile":{"type":"string","description":"Only this profile"},"layer":LAYER},"additionalProperties":false}"#.replace("LAYER", LAYER_SCHEMA), true)?
-        tool("find_actions", "Find actions and icons", "Searches Figma and Mac shortcuts, media keys, the apps and macOS Shortcuts on this Mac, and icons. Each result's `set` can be copied into set_keys. Use it instead of remembering shortcuts.",
+        tool("find_actions", "Find actions and icons", "Searches the shortcuts of Mac apps such as Figma, Ink or Photoshop, shortcuts for any Mac app, media keys, the apps and macOS Shortcuts on this Mac, and icons. Each result's `set` can be copied into set_keys. Use it instead of remembering shortcuts.",
             r#"{"type":"object","properties":{"query":{"type":"string","description":"Words to look for, such as auto layout. Empty lists everything of one kind."},"kind":{"type":"string","enum":["shortcut","media","app","macos_shortcut","icon"]},"limit":{"type":"integer","minimum":1,"maximum":100,"default":20}},"required":["query"],"additionalProperties":false}"#, true)?
         tool("set_keys", "Set keys and dials", "Gives keys and dials something to do. Set as many as you need in one call: if one is wrong nothing changes, and the answer says what to fix. Each entry does exactly one thing. Dials turn two ways, so set both, such as roller up and roller down. A key that switches layers is the same in every profile.",
             r#"{"type":"object","properties":{"keys":{"type":"array","minItems":1,"items":KEY},"layer":LAYER,"profile":{"type":"string","description":"Left out: the profile the user is looking at"},"note":NOTE},"required":["keys","note"],"additionalProperties":false}"#.replace("KEY", key).replace("LAYER", LAYER_SCHEMA).replace("NOTE", NOTE_SCHEMA), false)?
@@ -646,6 +701,8 @@ pub fn agent_tools() -> Vec<mcp.Tool> fails { mcp.Error } {
             r#"{"type":"object","properties":{"layers":{"type":"array","minItems":1,"items":{"type":"object","properties":{"layer":LAYER,"name":{"type":"string","description":"The new name, one word if you can"},"clear":{"type":"boolean","description":"true: empties every key and dial"},"copy_from":LAYER},"required":["layer"],"additionalProperties":false}},"profile":{"type":"string"},"note":NOTE},"required":["layers","note"],"additionalProperties":false}"#.replace("LAYER", LAYER_SCHEMA).replace("NOTE", NOTE_SCHEMA), false)?
         tool("set_profile", "Make, change or delete a profile", "A profile is 4 layers used while one of its apps is in front. After create, fill it with set_keys and profile set to its name.",
             r#"{"type":"object","properties":{"action":{"type":"string","enum":["create","change","delete"]},"profile":{"type":"string","description":"The one to change or delete"},"name":{"type":"string","description":"The name for a new one, or a new name"},"apps":{"type":"array","items":{"type":"string"},"description":"App names or bundle ids"},"copy_from":{"type":"string","description":"With create: start with this profile's keys"},"note":NOTE},"required":["action","note"],"additionalProperties":false}"#.replace("NOTE", NOTE_SCHEMA), false)?
+        tool("app_layouts", "Ready-made layouts for apps", "Layouts that come with Keytray, for one app each. Without arguments it lists the apps. With app it shows that app's layouts key by key, so you can compare them. With app and layout it suggests that one for the app's own profile, and makes the profile when there is none. Change single keys afterwards with set_keys.",
+            r#"{"type":"object","properties":{"app":{"type":"string","description":"An app from the list"},"layout":{"type":"string","description":"A layout of that app"},"note":NOTE},"additionalProperties":false}"#.replace("NOTE", NOTE_SCHEMA), false)?
         tool("set_lights", "Change the lights", "Changes the light around the edge, the light under the keys, or the three little layer lights. What you leave out stays as it is. All keys share one colour: the pad can't light them one by one.",
             r#"{"type":"object","properties":{"edge":EDGE,"keys":KEYS,"layer_lights":{"type":"integer","minimum":0,"maximum":100},"note":NOTE},"required":["note"],"additionalProperties":false}"#
                 .replace("EDGE", zone_schema(false)).replace("KEYS", zone_schema(true)).replace("NOTE", NOTE_SCHEMA), false)?

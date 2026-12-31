@@ -1,0 +1,45 @@
+Web browser|company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome
+# Tabs
+New tab|⌘T|plus
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+# Pages
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Reload|⌘R|arrow-clockwise
+Address bar|⌘L|globe-simple
+Bookmark|⌘D|bookmark-simple
+Bookmarks bar|⇧⌘B|star
+History|⌘Y|clock
+Print|⌘P|printer
+Scroll down|↓|arrow-down
+Scroll up|↑|arrow-up
+# Find
+Find|⌘F|magnifying-glass
+Find next|⌘G|arrow-line-down
+Find previous|⇧⌘G|arrow-line-up
+# Zoom
+Zoom in|⇧⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+# Windows
+New window|⌘N|app-window
+Close window|⇧⌘W|x-circle
+Next window|⌘`|browsers
+Minimise|⌘M|minus-square
+Hide browser|⌘H|eye-slash
+Hide others|⌥⌘H|stack-minus
+Settings|⌘,|gear-six
+# Editing
+Undo|⌘Z|arrow-bend-up-left
+Redo|⇧⌘Z|arrow-bend-up-right
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Select all|⌘A|selection-all
+@ Everyday|Tabs on the knob and scrolling on the roller, with back, forward and the address bar in the middle.
+- Browse|Close tab,New tab,Back,Forward,Reload,Address bar,Copy,Paste,Find,Bookmark,Reopen tab,New window,,Next window,,Scroll down,Scroll up,Previous tab,Next tab
+@ Hard to reach|Tab, window and bookmark shortcuts that stretch the hand, with page search and zoom on the dials.
+- Reach|Close window,New window,Previous tab,Next tab,Reopen tab,Bookmarks bar,Undo,Redo,History,Address bar,Next window,Hide others,Find,Actual size,,Find next,Find previous,Zoom out,Zoom in

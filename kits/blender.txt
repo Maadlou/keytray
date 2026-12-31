@@ -1,0 +1,87 @@
+Blender|org.blenderfoundation.blender
+# Objects
+Move|G|cap-move
+Rotate|R|arrows-clockwise
+Scale|S|cap-scale
+Add|⇧A|plus
+Duplicate|⇧D|copy
+Linked copy|⌥D|link
+Join|⌘J|puzzle-piece
+Set parent|⌘P|git-branch
+Clear parent|⌥P|link-break
+Apply|⌘A|check
+Hide|H|eye-slash
+Show hidden|⌥H|eye
+Delete|X|trash
+# Select and edit
+Edit mode|Tab|cube
+Deselect|⌥A|x-circle
+Invert select|⌘I|swap
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Adjust last|F9|sliders-horizontal
+Search|F3|magnifying-glass
+Snap menu|⇧S|grid-four
+# Modelling
+Extrude|E|arrow-line-up
+Inset or key|I|plus-square
+Loop cut|⌘R|square-split-horizontal
+Bevel|⌘B|diamonds-four
+Knife|K|scissors
+Merge|M|git-merge
+Fill face|F|paint-bucket
+Tris to quads|⌥J|squares-four
+Fix normals|⇧N|arrows-out
+Dissolve|⌘X|eraser
+Edge menu|⌘E|cap-line
+Vertex menu|⌘V|dots-nine
+# Mesh selection
+Vertices|1|dots-nine
+Edges|2|cap-line
+Faces|3|square
+Select linked|⌘L|link
+Select more|⌘Pad +|plus
+Select less|⌘Pad -|minus
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Frame all|Home|frame-corners
+Frame selected|Pad .|corners-in
+Orbit left|Pad 4|caret-left
+Orbit right|Pad 6|caret-right
+Orbit up|Pad 8|caret-up
+Orbit down|Pad 2|caret-down
+# Viewpoints
+Front view|Pad 1|square
+Back view|⌘Pad 1|flip-horizontal
+Right view|Pad 3|arrow-right
+Left view|⌘Pad 3|arrow-left
+Top view|Pad 7|arrow-line-up
+Bottom view|⌘Pad 7|arrow-line-down
+Camera view|Pad 0|video-camera
+Perspective|Pad 5|cube
+Camera to view|⌥⌘Pad 0|camera
+# Display
+Local view|/|magnifying-glass
+Shading|Z|circle-half
+X-ray|⌥Z|browsers
+Overlays|⌥⇧Z|stack
+# Animation and file
+Play|Space|play
+Previous frame|←|caret-left
+Next frame|→|caret-right
+Previous key|↑|skip-back
+Next key|↓|skip-forward
+First frame|⇧←|arrow-left
+Last frame|⇧→|arrow-right
+Save|⌘S|floppy-disk
+Save version|⌥⌘S|files
+Render|F12|image
+@ Everyday|Move, model and animate, with undo, zoom and frame stepping on the dials.
+- Objects|Edit mode,Add,Move,Rotate,Scale,Duplicate,Hide,Show hidden,Shading,Frame selected,Save,Delete,Search,Frame all,,Undo,Redo,Zoom out,Zoom in
+- Modelling|Edit mode,Knife,Extrude,Inset or key,Bevel,Loop cut,Vertices,Edges,Faces,Fill face,Merge,Dissolve,Select linked,Frame selected,,Undo,Redo,Zoom out,Zoom in
+- Animation|First frame,Last frame,Previous key,Play,Next key,Inset or key,Move,Rotate,Scale,Camera view,Save,Render,,,,Undo,Redo,Previous frame,Next frame
+@ Hard to reach|Number-pad views and orbiting for keyboards without one, plus the longer object and mesh commands.
+- Views|Local view,Perspective,Front view,Right view,Top view,Camera view,Back view,Left view,Bottom view,Camera to view,X-ray,Overlays,Frame selected,Frame all,,Orbit down,Orbit up,Orbit left,Orbit right
+- Objects|Set parent,Clear parent,Join,Apply,Linked copy,Show hidden,Deselect,Invert select,Snap menu,Adjust last,Save version,Render,Frame selected,Frame all,,Undo,Redo,Zoom out,Zoom in
+- Edit mesh|Edge menu,Vertex menu,Loop cut,Bevel,Dissolve,Select linked,Tris to quads,Fix normals,Invert select,X-ray,Show hidden,Deselect,Adjust last,Frame selected,,Undo,Redo,Select less,Select more

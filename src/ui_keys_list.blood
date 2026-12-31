@@ -30,8 +30,8 @@ pub fn State.offers(s: State) -> Vec<Offer> {
     let q = s.keys_ui.search.trim()
     let out: Vec<Offer> = []
     if !q.is_empty() {
-        if code_parse(q) is .Some(code) { let a = named(code); out.push(Offer { group: "Shortcut", action: move a }) }
-        for list in [figma_actions(), mac_actions(), media_actions(), s.layer_offers(), s.own_actions(), shortcut_actions(s.shortcuts), app_actions(s.apps)] {
+        if code_parse(q) is .Some(code) { let a = s.doc.named_for(s.profile, code); out.push(Offer { group: "Shortcut", action: move a }) }
+        for list in [s.doc.offers_of(s.profile).1, mac_actions(), media_actions(), s.layer_offers(), s.own_actions(), shortcut_actions(s.shortcuts), app_actions(s.apps)] {
             for o in list { if matches(o, q) { out.push(o.clone()) } }
         }
         if web_address(q) is .Some(w) { out.push(Offer { group: "Website", action: Action { kind: .Web, target: w.clone() } }) }
@@ -39,9 +39,9 @@ pub fn State.offers(s: State) -> Vec<Offer> {
     }
     match s.keys_ui.pick {
         .Action => {
-            let figma = figma_actions()
-            for o in figma { if o.group == s.keys_ui.lead { out.push(o.clone()) } }
-            for o in figma { if o.group != s.keys_ui.lead { out.push(o.clone()) } }
+            let own = s.doc.offers_of(s.profile).1
+            for o in own { if o.group == s.keys_ui.lead { out.push(o.clone()) } }
+            for o in own { if o.group != s.keys_ui.lead { out.push(o.clone()) } }
             for o in mac_actions() { out.push(Offer { group: if o.group == "Edit" { "Edit in any app" } else { o.group.clone() }, action: o.action.clone() }) }
         }
         .Open => {

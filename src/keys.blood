@@ -348,6 +348,14 @@ pub fn layer_actions(names: [str]) -> Vec<Offer> {
     for i in 0..names.len() { out.push(Offer { group: "While it's held", action: Action { kind: .Layer, name: "Hold for ${names[i]}", icon: "hand-pointing", code: i.to_u32() + 16u32 } }) }
     out
 }
+/// `named` with the names of the app a profile is for.
+pub fn Doc.named_for(d: Doc, profile: u64, code: u32) -> Action {
+    if d.other_app(profile) {
+        for list in [d.offers_of(profile).1, mac_actions()] { for o in list { if o.action.code == code { return o.action.clone() } } }
+        return Action { kind: .Keys, code }
+    }
+    named(code)
+}
 /// The library's name and icon for a shortcut, or the shortcut itself. Figma first: it's Figma's pad.
 pub fn named(code: u32) -> Action {
     for o in figma_actions() { if o.action.code == code { return o.action.clone() } }

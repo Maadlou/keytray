@@ -1,0 +1,90 @@
+/// Ready-made layouts for apps: what each app's shortcuts are called, and a few ways to put them on the pad.
+namespace keytray
+
+/// One app. `offers` is every action known for it, `sets` the ways to lay them out.
+pub struct Kit { pub id: str = "", pub name: str = "", pub apps: Vec<str> = [], pub offers: Vec<Offer> = [], pub sets: Vec<KitSet> = [] }
+/// One layout: 1 to `KIT_LAYERS` layers.
+pub struct KitSet { pub name: str = "", pub about: str = "", pub layers: Vec<Layer> = [] }
+/// A layout never touches the layers after these.
+pub const KIT_LAYERS: u64 = 3
+
+pub fn read_kit(id: str) -> Kit {
+    let k = Kit { id: id.clone() }
+    let group = ""
+    for line in kit_text(id).lines() {
+        let f = line.trim().split("|")
+        if k.name.is_empty() { k.name = f[0].clone(); if f.len() > 1 { k.apps = f[1].split(",") }; continue }
+        if line.starts_with("# ") { group = line[2..].trim().clone() }
+        else if line.starts_with("@ ") { k.sets.push(KitSet { name: f[0][2..].trim().clone(), about: if f.len() > 1 { f[1].clone() } else { "" } }) }
+        else if line.starts_with("- ") && f.len() > 1 && !k.sets.is_empty() {
+            let slots = [action_named(k.offers, n.trim()) for n in f[1].split(",")]
+            slots.truncate(SLOTS)
+            while slots.len() < SLOTS { slots.push(Action {}) }
+            k.sets[k.sets.len() - 1].layers.push(Layer { name: f[0][2..].trim().clone(), slots })
+        }
+        else if f.len() == 3 { k.offers.push(Offer { group: group.clone(), action: Action { kind: .Keys, name: f[0].clone(), icon: f[2].clone(), code: code_parse(f[1]) ?? 0u32 } }) }
+    }
+    k
+}
+/// The kit for a profile's apps: an index into `KITS`.
+pub fn kit_of(apps: [str]) -> Option<u64> {
+    for i in 0..KITS.len() { for b in KITS[i].2.split(",") { if apps.any({ a => a == b }) { return .Some(i) } } }
+    .None
+}
+/// Every action known for a kit's app. Figma's list has a few more than its layouts use.
+pub fn kit_offers(i: u64) -> Vec<Offer> {
+    let more = read_kit(KITS[i].0).offers
+    if KITS[i].0 != "figma" { return more }
+    let out = figma_actions()
+    // Next to the others of their group.
+    for o in more {
+        if out.any({ x => x.action.name == o.action.name || x.action.code == o.action.code }) { continue }
+        let at = out.len()
+        for k in 0..out.len() { if out[k].group == o.group { at = k + 1 } }
+        out.push(o.clone())
+        for k in 0..out.len() - 1 - at { out.swap(out.len() - 1 - k, out.len() - 2 - k) }
+    }
+    out
+}
+/// The app a profile's keys are for, and its actions. Figma when it's for no app with a kit: it's Figma's pad.
+pub fn Doc.offers_of(d: Doc, profile: u64) -> (str, Vec<Offer>) {
+    let i = if profile < d.profiles.len() { kit_of(d.profiles[profile].apps) ?? figma_kit() } else { figma_kit() }
+    (KITS[i].1.clone(), kit_offers(i))
+}
+priv fn figma_kit() -> u64 { for i in 0..KITS.len() { if KITS[i].0 == "figma" { return i } }; 0 }
+/// Whether a profile is for an app that isn't Figma, so Figma's shortcuts would do something else there.
+pub fn Doc.other_app(d: Doc, profile: u64) -> bool { if kit_of(d.profiles[profile].apps) is .Some(i) { KITS[i].0 != "figma" } else { false } }
+
+/// The profile that's used for any of a kit's apps.
+pub fn Doc.kit_profile(d: Doc, k: Kit) -> Option<u64> {
+    for i in 1..d.profiles.len() { if d.profiles[i].apps.any({ a => k.apps.contains(a) }) { return .Some(i) } }
+    .None
+}
+/// Whether a slot keeps what it does when a layout comes: going to a layer, or holding ⌘ or another modifier. Those only work
+/// from the pad itself, and a slot that differs in one profile goes through Keytray in all of them.
+pub fn Doc.keeps(d: Doc, layer: u64, slot: u64) -> bool { let a = d.profiles[0].layers[layer].slots[slot]; a.kind.pad_only() || a.just_modifier() }
+/// What a slot does once a layer of a layout is on `layer`.
+pub fn Doc.kit_slot(d: Doc, layer: u64, from: Layer, slot: u64) -> Action { if d.keeps(layer, slot) { d.profiles[0].layers[layer].slots[slot].clone() } else { from.slots[slot].clone() } }
+/// Whether a profile has this layout, unchanged.
+pub fn Doc.has_kit(d: Doc, profile: u64, set: KitSet) -> bool {
+    for l in 0..set.layers.len() { for i in 0..SLOTS {
+        if !d.profiles[profile].layers[l].slots[i].same(d.kit_slot(l, set.layers[l], i)) { return false }
+    } }
+    true
+}
+/// Puts one layer of a layout on a layer. What `keeps` says stays.
+pub fn Doc.put_kit_layer(mut d: Doc, profile: u64, layer: u64, from: Layer) {
+    for i in 0..SLOTS { let a = d.kit_slot(layer, from, i); d.profiles[profile].layers[layer].slots[i] = move a }
+    d.profiles[profile].layers[layer].name = from.name.clone()
+}
+/// Gives a kit's app this layout, in its own profile or a new one. `apps` are the ones of the kit that are on this Mac. Returns the profile.
+pub fn Doc.use_kit(mut d: Doc, k: Kit, set: KitSet, apps: [str]) -> u64 {
+    let p = d.kit_profile(k) ?? d.profiles.len()
+    if p == d.profiles.len() {
+        let id = d.take_id()
+        d.profiles.push(Profile { id, name: k.name.clone(), apps: if apps.is_empty() { k.apps.clone() } else { apps.to_vec() }, layers: [l.emptied() for l in d.profiles[0].layers] })
+        for l in 0..LAYERS { d.profiles[p].layers[l].name = "Layer ${l + 1}" }
+    }
+    for l in 0..KIT_LAYERS { if l < set.layers.len() { d.put_kit_layer(p, l, set.layers[l]) } else { let none = d.profiles[0].layers[l].emptied(); d.put_kit_layer(p, l, Layer { name: "Layer ${l + 1}", slots: none.slots }) } }
+    p
+}

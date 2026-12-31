@@ -5,7 +5,7 @@ namespace keytray
 /// "agent", "agent-idle", "agent-many", "connect", "connect-desktop", "connected", "settings", "plug-in", "found",
 /// "stuck", "peek". Add "-dark" for the dark theme, "-unlit" for no lights. "keys-above" and "-front" turn the pad, "keys-mark" picks the touch mark. "keys-open", "-text", "-media",
 /// "-more", "-steps", "-step", "-record", "-drag", "-icons", "-menu", "-profiles", "-apps", "-choose", "-search" and "-notice" show
-/// one part of Keys at work. Add "-worst" for the longest names and most of everything, "-tiny" for one-letter names, "-empty" for nothing.
+/// one part of Keys at work. "layouts" and "layouts-list" show the layouts for apps, "layouts-kept" with keys that hold ⌘ and ⌥. Add "-worst" for the longest names and most of everything, "-tiny" for one-letter names, "-empty" for nothing.
 pub fn demo(name: str) -> State {
     let s = State { w: 1440.0, h: 900.0, link: .Ready, dark: name.ends_with("-dark") || name.starts_with("lights") }
     let n = name.replace("-dark", "").replace("-unlit", "").replace("-worst", "").replace("-tiny", "").replace("-empty", "")
@@ -28,6 +28,7 @@ pub fn demo(name: str) -> State {
             s.first_ui = FirstUi { saved_at: DEMO_NOW - 2040000, karabiner: n == "stuck", logi: n == "stuck" }
         }
         "peek" => { demo_keys(mut s, n); s.peek = true }
+        "layouts" | "layouts-list" | "layouts-kept" => { demo_keys(mut s, "peek"); if n == "layouts-kept" { s.doc.profiles[0].layers[0].slots[0] = Action { kind: .Keys, code: 0xE3u32 }; s.doc.profiles[0].layers[0].slots[ROLLER_PRESS] = Action { kind: .Keys, code: 0xE2u32 } }; for (b, app) in [("dev.ink.editor", "Ink"), ("com.figma.Desktop", "Figma"), ("org.blenderfoundation.blender", "Blender"), ("com.linear", "Linear")] { s.apps.push(AppInfo { bundle: b.clone(), name: app.clone(), path: "/Applications/$app.app" }) }; s.kits_ui = KitsUi { open: true, kit: read_kit("ink"), picked: n != "layouts-list" } }
         _ => demo_keys(mut s, n)
     }
     if n != "plug-in" && !name.contains("-unlit") {

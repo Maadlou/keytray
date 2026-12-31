@@ -1,0 +1,91 @@
+Figma|com.figma.Desktop
+# Tools
+Move|V|cap-move
+Frame|F|cap-frame
+Rectangle|R|cap-rect
+Ellipse|O|cap-ellipse
+Pen|P|cap-pen
+Text|T|cap-text
+Comment|C|cap-comment
+Hand|H|hand
+Place image|⇧⌘K|cap-image
+Actions|⌘K|cap-actions
+# Layout
+Auto layout|⇧A|rows
+Remove auto layout|⌥⇧A|minus-square
+Suggest auto layout|⌃⇧A|magic-wand
+Resize to fit|⌥⇧⌘R|arrows-in
+Group|⌘G|selection-all
+Ungroup|⇧⌘G|corners-out
+Frame selection|⌥⌘G|frame-corners
+# Components
+New component|⌥⌘K|cap-component
+Detach instance|⌥⌘B|link-break
+Go to main|⌃⌥⌘K|arrow-square-out
+Quick insert|⇧I|plus-square
+Edit variants|Q|diamonds-four
+Convert to slot|⇧⌘S|puzzle-piece
+Assets|⌥2|squares-four
+# Arrange
+Align left|⌥A|cap-left
+Align right|⌥D|cap-right
+Align top|⌥W|cap-top
+Align bottom|⌥S|cap-bottom
+Centre across|⌥H|cap-center-h
+Centre down|⌥V|cap-center-v
+Flip across|⇧H|flip-horizontal
+Flip down|⇧V|flip-vertical
+Bring forward|⌘]|arrow-up
+Send backward|⌘[|arrow-down
+# View
+Zoom to fit|⇧1|corners-out
+Zoom to selection|⇧2|bounding-box
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Hide interface|⌘\|sidebar-simple
+Outlines|⇧⌘O|square
+Layout guides|⇧G|columns
+Hide comments|⇧C|eye-slash
+Snap to pixels|⇧⌘'|grid-four
+# Prototype and code
+Dev Mode|⇧D|code
+Present|⌥⌘Return|cap-play
+Preview|⇧Space|eye
+Prototype tab|⇧E|cap-link
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Duplicate|⌘D|stack-plus
+Rename|⌘R|pencil-simple
+Paste over|⇧⌘V|clipboard-text
+Paste to replace|⇧⌘R|swap
+Copy properties|⌥⌘C|copy
+Paste properties|⌥⌘V|paint-brush
+Copy as PNG|⇧⌘C|image
+Export|⇧⌘E|upload-simple
+Show or hide|⇧⌘H|eye-slash
+Lock or unlock|⇧⌘L|cap-lock
+# Select
+Select matching|⌥⌘A|circles-three-plus
+Select parent|⇧Return|arrow-bend-up-left
+Next layer|Tab|caret-right
+Previous layer|⇧Tab|caret-left
+# Shapes
+Union|⌥⇧U|shapes
+Subtract|⌥⇧S|minus
+Intersect|⌥⇧I|circle-half
+Exclude|⌥⇧E|x-circle
+Flatten|⌥⇧F|arrow-line-down
+Outline stroke|⌥⌘O|circle
+Use as mask|⌃⌘M|cap-mask
+@ Everyday|Tools first, then arranging layers, then showing the work. The dials zoom and undo.
+- Draw|Comment,Actions,Move,Frame,Rectangle,Text,Auto layout,Pen,Ellipse,Place image,Duplicate,Hand,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
+- Arrange|Group,Frame selection,Align left,Centre across,Align right,Auto layout,Align top,Centre down,Align bottom,Duplicate,Show or hide,Lock or unlock,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Show|Comment,Hide comments,Preview,Present,Prototype tab,Dev Mode,Copy as PNG,Export,Hide interface,Layout guides,Actions,Rename,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
+@ Components|Build components and variants, find them again, and set up the layout inside them.
+- Build|Rename,Go to main,New component,Quick insert,Edit variants,Duplicate,Auto layout,Assets,Convert to slot,Paste to replace,Select matching,Detach instance,Zoom to selection,Select parent,,Zoom out,Zoom in,Previous layer,Next layer
+- Layout|Group,Ungroup,Auto layout,Suggest auto layout,Resize to fit,Frame selection,Copy properties,Paste properties,Paste to replace,Duplicate,Layout guides,Remove auto layout,Zoom to selection,Select parent,,Zoom out,Zoom in,Previous layer,Next layer
+@ Hard to reach|The two- and three-key shortcuts for aligning, copying and combining shapes.
+- Arrange|Group,Ungroup,Align left,Centre across,Align right,Frame selection,Align top,Centre down,Align bottom,Resize to fit,Flip across,Flip down,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Copy|Go to main,Select matching,Copy properties,Paste properties,Paste over,Paste to replace,Copy as PNG,Export,Show or hide,Lock or unlock,Place image,Frame selection,Hide interface,Select parent,,Zoom out,Zoom in,Previous layer,Next layer
+- Shapes|Frame selection,Use as mask,Union,Subtract,Intersect,Exclude,Outlines,Layout guides,Snap to pixels,Place image,Outline stroke,Flatten,Zoom to selection,Select parent,,Zoom out,Zoom in,Undo,Redo

@@ -68,7 +68,7 @@ try:
     r = a.hello["result"]
     ok("says who it is", r["serverInfo"]["name"] == "keytray" and "12 keys" in r["instructions"], a.hello)
     tools = {t["name"]: t for t in a.ask("tools/list", {})["result"]["tools"]}
-    ok("lists its tools", set(tools) == {"get_pad", "find_actions", "set_keys", "set_layers", "set_profile", "set_lights", "set_caps", "add_keyset", "check_changes", "undo"}, list(tools))
+    ok("lists its tools", set(tools) == {"get_pad", "find_actions", "set_keys", "set_layers", "set_profile", "set_lights", "set_caps", "add_keyset", "app_layouts", "check_changes", "undo"}, list(tools))
     ok("nothing resets or flashes the pad", not any(w in json.dumps(list(tools.values())).lower() for w in ("firmware", "bootloader", "factory", "eeprom")))
     ok("reading tools say so", all(tools[t]["annotations"]["readOnlyHint"] for t in ("get_pad", "find_actions", "check_changes")))
 
@@ -76,6 +76,8 @@ try:
     ok("reads the pad", good and len(pad["profiles"][0]["layers"]) == 4 and pad["needs_a_yes"] and pad["pad"].startswith("not plugged in"), text)
     good, text = a.call("find_actions", query="auto layout"); found = json.loads(text)["found"]
     ok("finds a shortcut", good and found[0]["name"] == "Auto layout", text)
+    good, text = a.call("app_layouts", app="Ink")
+    ok("shows an app's layouts", good and "Everyday" in text and "Hard to reach" in text, text)
     key = {"key": 5, **found[0]["set"]}
     good, text = a.call("set_keys", layer=1, note="You use it a lot.", keys=[key, {"key": 99, "shortcut": "cmd+k"}])
     ok("turns a wrong key down, with help", not good and "Use 1 to 12" in text, text)
@@ -130,7 +132,7 @@ try:
     # The app isn't running, and an agent only says hello.
     h = Home("closed"); homes.append(h)
     a = Agent(h)
-    ok("lists tools while Keytray is closed", len(a.ask("tools/list", {})["result"]["tools"]) == 10)
+    ok("lists tools while Keytray is closed", len(a.ask("tools/list", {})["result"]["tools"]) == 11)
     a.leave()
     ok("and doesn't open it", not os.path.exists(os.path.join(h.dir, "Library")))
 finally:

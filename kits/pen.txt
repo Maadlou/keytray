@@ -1,0 +1,83 @@
+Pen|dev.pencil.desktop
+# Tools
+Move|V|cap-move
+Hand|H|hand
+Scale|K|cap-scale
+Frame|F|cap-frame
+Rectangle|R|cap-rect
+Ellipse|O|cap-ellipse
+Pen tool|P|cap-pen
+Text|T|cap-text
+Sticky note|N|note
+Comment|C|cap-comment
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste to replace|⇧⌘R|swap
+Duplicate|⌘D|stack-plus
+Copy as PNG|⇧⌘C|image
+Copy as code|⌥⌘C|code
+Select all|⌘A|selection-all
+Select parent|⇧Return|arrow-bend-up-left
+Select inside|Return|arrow-line-down
+Move 10 left|⇧←|arrow-left
+Move 10 right|⇧→|arrow-right
+# Layout
+Flex layout|⇧A|rows
+Remove flex|⌥⇧A|minus-square
+Group|⌘G|selection-all
+Ungroup|⇧⌘G|corners-out
+Frame selection|⌥⌘G|frame-corners
+New component|⌥⌘K|cap-component
+Detach instance|⌥⌘X|link-break
+Replace inside|⌥⇧R|arrows-in
+# Arrange
+Align left|⌥A|cap-left
+Align right|⌥D|cap-right
+Align top|⌥W|cap-top
+Align bottom|⌥S|cap-bottom
+Centre across|⌥H|cap-center-h
+Centre down|⌥V|cap-center-v
+Bring forward|⌘]|arrow-up
+Send backward|⌘[|arrow-down
+Bring to front|]|arrow-line-up
+Send to back|[|arrow-line-down
+Flip across|⇧H|flip-horizontal
+Flip down|⇧V|flip-vertical
+# Text
+Text left|⌥⌘L|cap-left
+Text centre|⌥⌘T|cap-center-h
+Text right|⌥⌘R|cap-right
+Justify text|⌥⌘J|list
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Zoom to 100%|⌘0|magnifying-glass
+Zoom to fit|⇧1|corners-out
+Zoom to selection|⇧2|bounding-box
+Hide interface|⌘\|sidebar-simple
+Pixel grid|⌘'|grid-nine
+Snap to pixels|⇧⌘'|grid-four
+Show comments|⇧C|eye
+Present|⌘Return|cap-play
+# Chat and search
+Chat|⌘K|chat-circle
+New chat|⌘T|plus
+Full screen chat|⇧⌘\|arrows-out
+Search commands|⌘P|command
+Find layers|⌘F|cap-zoom
+# Files and tabs
+Save|⌘S|floppy-disk
+New file|⇧⌘N|file
+Next tab|⇧⌘]|arrow-right
+Previous tab|⇧⌘[|arrow-left
+Reopen tab|⇧⌘T|clock-counter-clockwise
+@ Everyday|Tools first, then arranging layers, then chat and files. The dials zoom and undo.
+- Draw|Comment,Search commands,Move,Frame,Rectangle,Text,Flex layout,Pen tool,Ellipse,Sticky note,Duplicate,Hand,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
+- Arrange|Group,Frame selection,Align left,Centre across,Align right,Flex layout,Align top,Centre down,Align bottom,Duplicate,Flip across,Flip down,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Chat|New chat,Full screen chat,Chat,Comment,Copy as code,Copy as PNG,Find layers,Show comments,Present,Hide interface,New file,Save,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Previous tab,Next tab
+@ Hard to reach|The two- and three-key shortcuts for layout, components, text and chat.
+- Layout|Group,Ungroup,Align left,Centre across,Align right,Frame selection,Align top,Centre down,Align bottom,Remove flex,Flip across,Flip down,Zoom to selection,Select parent,,Send backward,Bring forward,Move 10 left,Move 10 right
+- Reuse|Reopen tab,Full screen chat,New component,Replace inside,Paste to replace,Copy as code,Text left,Text centre,Text right,Copy as PNG,Snap to pixels,Detach instance,Hide interface,Select parent,,Zoom out,Zoom in,Previous tab,Next tab

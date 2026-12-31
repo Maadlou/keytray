@@ -1,0 +1,59 @@
+Zoom|us.zoom.xos
+# In a meeting
+Mute|⇧⌘A|microphone-slash
+Video|⇧⌘V|video-camera
+Share screen|⇧⌘S|screencast
+Pause share|⇧⌘T|pause
+Raise hand|⌥Y|hand
+Participants|⌘U|users
+Meeting chat|⇧⌘H|chat-circle-dots
+Switch camera|⇧⌘N|camera
+Invite|⌘I|plus
+Copy invite|⇧⌘I|link
+# Host
+Mute everyone|⌃⌘M|speaker-slash
+Unmute all|⌃⌘U|speaker-high
+Record|⇧⌘R|record
+Cloud record|⇧⌘C|cloud-arrow-up
+Pause record|⇧⌘P|pause
+# View
+Change view|⇧⌘W|squares-four
+Previous page|⌃P|caret-left
+Next page|⌃N|caret-right
+Full screen|⇧⌘F|arrows-out
+Small window|⇧⌘M|arrows-in
+Two monitors|⇧⌘D|monitor
+Pin controls|⌃\|control
+Floating bar|⌃⌥⌘H|app-window
+# Reactions
+Reactions|⇧⌘Y|circles-three-plus
+Clap|⌥⌘4|hand-waving
+Thumbs up|⌥⌘5|thumbs-up
+Heart|⌥⌘6|heart
+Laugh|⌥⌘7|smiley
+Celebrate|⌥⌘9|trophy
+# Zoom window
+New meeting|⌃⌘V|video-camera
+Join meeting|⌘J|phone
+Schedule|⌘D|clock
+Search|⌘E|magnifying-glass
+AI panel|⇧⌘O|robot
+Calendar|⇧⌘J|calendar-blank
+Previous tab|⌃⇧Tab|arrow-left
+Next tab|⌃Tab|arrow-right
+# Chat
+New message|⌘N|note
+Find in chat|⌘F|chat-circle-dots
+Back in chat|⌘[|arrow-bend-up-left
+Next in chat|⌘]|arrow-bend-up-right
+Write message|⇧⌘E|pencil-simple
+First unread|⌃⌘N|bell
+Latest message|⇧⌘U|arrow-line-down
+Chat list|⇧⌘L|list
+Screenshot|⌘T|image
+@ Everyday|Mute, camera, sharing and chat under one hand, then joining and messages outside the call.
+- Meeting|Change view,Full screen,Mute,Video,Share screen,Raise hand,Participants,Meeting chat,Reactions,Pause share,Copy invite,Record,,,,Previous tab,Next tab,Previous page,Next page
+- Between calls|Join meeting,Schedule,Search,New message,Write message,Find in chat,First unread,Latest message,Calendar,AI panel,Screenshot,New meeting,,,,Previous tab,Next tab,Back in chat,Next in chat
+@ Hard to reach|Host controls, recording and quick reactions that normally hide in menus.
+- Host|Mute everyone,Unmute all,Mute,Video,Pause share,Switch camera,Small window,Two monitors,Pin controls,Copy invite,Pause record,Record,,,,Previous tab,Next tab,Previous page,Next page
+- React|Raise hand,Reactions,Clap,Thumbs up,Heart,Laugh,Celebrate,Meeting chat,Participants,AI panel,Full screen,Floating bar,,,,Previous tab,Next tab,Previous page,Next page

@@ -95,6 +95,14 @@ A look is its caps plus what the 12 keys on a profile's first layer do. `Doc.sho
 `Profile.look_keys` and brings back those of the new one; the four built-in looks start from `LOOK_KEYS`. `Doc.put_cap` makes a key do what
 the icon on its cap says, and swaps what two keys do along with their caps. `Doc.fitted_keys` is behind "Set up these keys".
 
+## App layouts
+
+`kits/*.txt` holds each app's shortcuts and two or three layouts for them (format in `kits/README.md`); `scripts/kits.py` makes `src/kits_data.blood`.
+`read_kit` reads one. `ui_kits` shows them in place of the Keys tab while `kits_ui.open`, and the pad shows `State.kit_at`. `Doc.use_kit` fills layers
+1 to 3 of the app's profile, or makes one; `put_kit_layer` puts one layer anywhere, such as in the profile used everywhere, where it's stored on the pad.
+Slots for which `Doc.keeps` holds (going to a layer, or a lone ⌘ or ⌥) stay as they are: they'd stop working from the pad in every app.
+`Doc.offers_of` gives the actions a profile's app has, for the list of actions, the search and what printed caps do. Agents use the `app_layouts` tool.
+
 ## Caps, bag and lights in the 3D views
 
 `pad_caps`, `knob_color`, `lifted_key`, `bag_caps`, `bag_taken` and `shown_lights` (in `ui_caps`, `ui_lights`) say what the 3D views show; the stage

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Compare ready-made layouts for 17 apps, such as Figma, Ink and Photoshop, on the 3D pad, and use one for its app or for every app.
+- See and search an app's own shortcuts while you edit its keys.
+- Let an AI agent compare the layouts and suggest one.
+
 ## 0.1.0
 
 The first release, for Macs with Apple silicon and macOS 15 or later.

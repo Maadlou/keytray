@@ -5,7 +5,7 @@ namespace keytray
 @derive(Copy, Eq, Show) pub enum Angle { Own, Turned, Above, Front }
 
 /// What the pad is being shown for. It decides the camera, what's on the caps and what's lifted.
-@derive(Copy, Eq, Show) pub enum Place { Keys, Knob, Roller, Caps, Swaps, AddSet, Lights, Agent, Connect, Found, Stuck }
+@derive(Copy, Eq, Show) pub enum Place { Keys, Kits, Knob, Roller, Caps, Swaps, AddSet, Lights, Agent, Connect, Found, Stuck }
 
 /// Everything that glides, by its place in `Stage.now`. A cap in the bag is at `BAG` plus its slot.
 priv const YAW: u64 = 0
@@ -115,7 +115,7 @@ pub enum StageMsg {
 pub fn place(s: State) -> Place {
     if s.first { return if s.link == .Stuck { .Stuck } else { .Found } }
     match s.tab {
-        .Keys => match s.slot { KNOB_PRESS | KNOB_LEFT | KNOB_RIGHT => .Knob, ROLLER_PRESS | ROLLER_DOWN | ROLLER_UP => .Roller, _ => .Keys }
+        .Keys => if s.kits_ui.open { .Kits } else { match s.slot { KNOB_PRESS | KNOB_LEFT | KNOB_RIGHT => .Knob, ROLLER_PRESS | ROLLER_DOWN | ROLLER_UP => .Roller, _ => .Keys } }
         .Caps => match s.caps_ui.mode { .Looks => .Caps, .Swaps => .Swaps, .Add => .AddSet }
         .Lights => .Lights
         .Agent => if s.shows_connect() { .Connect } else { .Agent }
@@ -289,7 +289,7 @@ pub fn on_stage(mut s: State, move m: StageMsg, mut c: ui.Cmds<Msg>) needs { Sce
         }
         .Menu { x, y } => {
             let on = slot_under(s, 0u32, x, y)
-            if on >= 0 && s.tab == .Keys && !s.first { c.send(.Keys(.Menu { slot: on.to_u64(), x: s.stage.pad.x + x, y: s.stage.pad.y + y })) }
+            if on >= 0 && s.tab == .Keys && !s.first && !s.kits_ui.open { c.send(.Keys(.Menu { slot: on.to_u64(), x: s.stage.pad.x + x, y: s.stage.pad.y + y })) }
         }
         .Leave => { s.stage.hover = .None; s.stage.bag_hover = .None }
         .Cancel => { s.stage.grip = .None; s.stage.hover = .None }
@@ -371,7 +371,7 @@ priv fn Stage.fill(mut st: Stage) {
 priv fn camera(at: Place, angle: Angle, room: Room) -> View3 {
     let slim = room == .Slim
     let own = match at {
-        .Keys | .Lights | .Agent => if slim { View3 { yaw: 0.0, pitch: 76.0, dist: 40.0, z: -0.4 } } else if room == .Mid && at != .Lights { View3 { yaw: -10.0, pitch: 66.0, dist: 38.0, z: -0.5 } } else { View3 { yaw: -12.0, pitch: 60.0, dist: 40.0 } }
+        .Keys | .Kits | .Lights | .Agent => if slim { View3 { yaw: 0.0, pitch: 76.0, dist: 40.0, z: -0.4 } } else if room == .Mid && at != .Lights { View3 { yaw: -10.0, pitch: 66.0, dist: 38.0, z: -0.5 } } else { View3 { yaw: -12.0, pitch: 60.0, dist: 40.0 } }
         .Knob => View3 { yaw: -30.0, pitch: 42.0, dist: 21.0, x: 2.2, y: 0.6, z: -2.4, tall: 0.8 }
         .Roller => View3 { yaw: 24.0, pitch: 42.0, dist: 21.0, x: -2.2, y: 0.6, z: -2.4, tall: 0.8 }
         .Caps => if slim { View3 { yaw: -12.0, pitch: 62.0, dist: 40.0, y: 0.2, z: -0.3, tall: 0.88 } } else { View3 { yaw: -16.0, pitch: 52.0, dist: 51.0, y: 0.2, z: -0.4, tall: 0.65 } }
@@ -445,7 +445,7 @@ pub fn State.pose(mut s: State) -> bool needs { Scene } {
     s.stage.shot.edge = zone(l.edge, 3.0)
     s.stage.shot.keys = if lit { zone(l.keys, 255.0) } else { [0.0f32; 5] }
     s.stage.shot.leds = if lit { l.layer.to_f32() / 5.0 } else { 0.4 }
-    s.stage.shot.layer = (if s.tab == .Keys && !s.first || !s.knows_layer() { s.layer } else { s.pad_layer }).to_f32()
+    s.stage.shot.layer = (if at == .Kits { s.kits_ui.layer } else if s.tab == .Keys && !s.first || !s.knows_layer() { s.layer } else { s.pad_layer }).to_f32()
     s.stage.shot.hover = if s.stage.hover is .Some(n) { n.to_f32() } else { -1.0 }
     s.stage.shot.selected = if at is .Keys | .Knob | .Roller { s.slot.to_f32() } else { -1.0 }
     s.stage.bag_shot.hover = if s.stage.bag_hover is .Some(n) { 100.0 + n.to_f32() } else { -1.0 }
@@ -474,14 +474,14 @@ priv fn State.paint_caps(mut s: State, at: Place) -> bool needs { Scene } {
     let d = if at == .Agent { s.preview() } else { Doc {} }
     let asked = if at == .Agent { s.proposed_slots() } else { [] }
     let caps = s.pad_caps()
-    let labels = at is .Keys | .Knob | .Roller | .Agent | .Connect
+    let labels = at is .Keys | .Kits | .Knob | .Roller | .Agent | .Connect
     for i in 0..KEYS {
         let look = "color=${hex_text(caps[i].color)}"
         // In Caps a printed cap shows its print, and a plain one what its key does.
         if labels || at == .Caps && caps[i].icon.is_empty() {
-            let a = if at == .Caps { s.cap_action(i) } else if at == .Agent { d.profiles[d.find_profile(s.preview_profile()) ?? 0].layers[s.layer].slots[i].clone() } else { s.at(i) }
+            let a = if at == .Kits { s.kit_at(i) } else if at == .Caps { s.cap_action(i) } else if at == .Agent { d.profiles[d.find_profile(s.preview_profile()) ?? 0].layers[s.layer].slots[i].clone() } else { s.at(i) }
             if a.kind != .None { look = "$look\n${if a.icon.is_empty() && a.kind == .Open && a.target.ends_with(".app") { "app=${a.target}" } else { "icon=${a.icon_name()}" }}\nlabel=${a.title().replace("\n", " ")}" }
-            if !(at is .Agent | .Connect | .Caps) && i == s.slot { look = "$look\nring=$YELLOW\noutline=1" } else if asked.contains(i) { look = "$look\nring=$YELLOW" }
+            if !(at is .Agent | .Connect | .Caps | .Kits) && i == s.slot { look = "$look\nring=$YELLOW\noutline=1" } else if asked.contains(i) { look = "$look\nring=$YELLOW" }
         } else if !caps[i].icon.is_empty() { look = "$look\nicon=${caps[i].icon}" }
         if s.stage.hover == .Some(i) && (s.carrying() || s.keys_ui.drag is .Some(_)) && !look.contains("ring=") { look = "$look\nring=$YELLOW" }
         if Scene.paint(std.bytes.of_str("cap-${i + 1}"), std.bytes.of_str(look)) { new = true }

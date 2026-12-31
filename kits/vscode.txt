@@ -1,0 +1,84 @@
+VS Code|com.microsoft.VSCode
+# Go to
+Open file|⌘P|file
+Commands|⇧⌘P|command
+Symbol|⇧⌘O|at
+Any symbol|⌘T|hash
+Go to line|⌃G|list
+Definition|F12|map-pin
+Peek|⌥F12|eye
+References|⇧F12|link
+Implementation|⌘F12|puzzle-piece
+Go back|⌃-|arrow-left
+Go forward|⌃⇧-|arrow-right
+Next problem|F8|warning
+Previous problem|⇧F8|warning-circle
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Comment line|⌘/|code
+Comment block|⌥⇧A|brackets-curly
+Line up|⌥↑|arrow-up
+Line down|⌥↓|arrow-down
+Copy line up|⌥⇧↑|arrow-line-up
+Copy line down|⌥⇧↓|arrow-line-down
+Delete line|⇧⌘K|trash
+Indent|⌘]|caret-right
+Outdent|⌘[|caret-left
+Format file|⌥⇧F|magic-wand
+Rename|F2|pencil-simple
+Quick fix|⌘.|lightbulb
+# Select
+Add next match|⌘D|plus-square
+All matches|⇧⌘L|selection-all
+Cursor above|⌥⌘↑|caret-up
+Cursor below|⌥⌘↓|caret-down
+Select more|⌃⇧⌘→|arrows-out
+Select less|⌃⇧⌘←|arrows-in
+Select line|⌘L|rows
+Undo cursor|⌘U|arrow-bend-up-left
+Fold|⌥⌘[|stack-minus
+Unfold|⌥⌘]|stack-plus
+# Search
+Find|⌘F|magnifying-glass
+Replace|⌥⌘F|swap
+Find in files|⇧⌘F|files
+Replace in files|⇧⌘H|arrows-clockwise
+Next result|F4|skip-forward
+Previous result|⇧F4|skip-back
+# View
+Side bar|⌘B|sidebar-simple
+Second side bar|⌥⌘B|columns
+Panel|⌘J|layout
+Terminal|⌃`|terminal-window
+New terminal|⌃⇧`|plus
+Explorer|⇧⌘E|folder-open
+Source control|⌃⇧G|git-branch
+Problems|⇧⌘M|bug
+Split editor|⌘\|square-split-horizontal
+Word wrap|⌥Z|text-aa
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Previous tab|⌥⌘←|caret-left
+Next tab|⌥⌘→|caret-right
+# Files
+Save|⌘S|floppy-disk
+Save all|⌥⌘S|stack
+New file|⌘N|note
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+# Run and chat
+Start|F5|play
+Step over|F10|arrow-bend-up-right
+Breakpoint|F9|record
+Restart|⇧⌘F5|repeat
+Stop|⇧F5|stop
+Build|⇧⌘B|wrench
+Chat|⌃⌘I|chat-circle
+Inline chat|⌘I|sparkle
+@ Everyday|Jump around and tidy code with one hand, then run it and step through on the next layer.
+- Code|Save,Commands,Open file,Definition,Go back,Go forward,Comment line,Quick fix,Rename,Format file,Side bar,Terminal,Find,Split editor,,Next tab,Previous tab,Undo,Redo
+- Run|Stop,Restart,Start,Step over,Breakpoint,Build,Explorer,Find in files,Source control,Problems,Chat,Inline chat,Quick fix,Open file,,Next problem,Previous problem,Previous result,Next result
+@ Hard to reach|The two- and three-modifier shortcuts for many cursors, moving lines and getting around code.
+- Select|Delete line,All matches,Cursor above,Cursor below,Copy line up,Copy line down,Fold,Unfold,Format file,Comment block,Replace,Replace in files,Add next match,Undo cursor,,Line down,Line up,Select less,Select more
+- Go to|Reopen tab,Save all,Go back,Go forward,References,Implementation,Symbol,Any symbol,Peek,Go to line,Split editor,Second side bar,Quick fix,Rename,,Next problem,Previous problem,Previous tab,Next tab

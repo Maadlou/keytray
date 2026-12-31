@@ -53,7 +53,7 @@ priv fn menu_item(mut v: ui.View<Msg>, key: str, glyph: str, name: str, code: u3
 priv fn menu_rule(mut v: ui.View<Msg>, key: str, p: Pal) { v.row(key, ui.Box { w: .Fill, h: .Hug, pad: ui.Insets.xy(4.0, 4.0) }) { mut v => rule(mut v, "r", p) } }
 
 priv fn profiles_menu(s: State, mut v: ui.View<Msg>, p: Pal, most: f32) {
-    v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min<f32>(s.doc.profiles.len().to_f32() * 48.0, std.num.min<f32>(most - 204.0, 288.0)) }, style: v.style(ui.Style { pad: ui.Insets.zero() }) }) { mut v =>
+    v.scroll("list", ui.Box { w: .Fill, h: .Fixed { pt: std.num.min<f32>(s.doc.profiles.len().to_f32() * 48.0, std.num.min<f32>(most - 236.0, 288.0)) }, style: v.style(ui.Style { pad: ui.Insets.zero() }) }) { mut v =>
         s.keys_ui.list_id.set(v.scope_id())
         s.keys_ui.chosen_id.set(v.scope_id().index(s.profile))
         for i in 0..s.doc.profiles.len() {
@@ -75,6 +75,7 @@ priv fn profiles_menu(s: State, mut v: ui.View<Msg>, p: Pal, most: f32) {
     menu_item(mut v, "copy", "copy", "Duplicate", 0u32, p, false, .Keys(.CopyProfile))
     menu_item(mut v, "drop", "trash", "Delete", 0u32, p, first, .Keys(.DropProfile))
     menu_rule(mut v, "r2", p)
+    menu_item(mut v, "kits", "squares-four", "App layouts", 0u32, p, false, .Kits(.Open))
     menu_item(mut v, "new", "plus", "New profile", 0u32, p, false, .Keys(.NewProfile))
 }
 
