@@ -373,3 +373,30 @@ test "looking at a suggested profile, then at anything else" {
         assert d.s.doc.profiles.len() == 2 && d.s.profile == 1 && d.s.layer == 1
     }
 }
+
+test "an agent compares an app's layouts and suggests one" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        s.apps = [AppInfo { bundle: "dev.ink.editor", name: "Ink", path: "/Applications/Ink.app" }]
+        let was = s.doc.clone()
+        let k = read_kit("ink")
+        let list = s.call("app_layouts", "{}")
+        assert list.contains("\"Ink\"") && list.contains(k.sets[1].name)
+        let one = s.call("app_layouts", r#"{"app":"ink"}"#)
+        assert one.contains(k.sets[0].about) && one.contains(k.offers[0].action.name) && s.proposal is .None
+        assert s.call("app_layouts", r#"{"app":"Nope"}"#).starts_with("No: ")
+        assert s.call("app_layouts", r#"{"app":"Ink","layout":"Nope"}"#).starts_with("No: ")
+        let said = s.call("app_layouts", r#"{"app":"Ink","layout":"NAME","note":"You draw a lot."}"#.replace("NAME", k.sets[0].name))
+        assert said.contains("wait") && s.doc == was
+        s.accept()
+        let p = s.doc.kit_profile(k) ?? 0
+        assert p > 0 && s.doc.has_kit(p, k.sets[0])
+        // The other one, now that the profile is there.
+        let _ = s.call("app_layouts", r#"{"app":"Ink","layout":"NAME"}"#.replace("NAME", k.sets[1].name))
+        s.accept()
+        assert s.doc.has_kit(p, k.sets[1]) && s.doc.profiles.len() == was.profiles.len() + 1
+        assert s.call("app_layouts", r#"{"app":"Ink"}"#).contains("\"in_use\":true")
+        s.undo(); s.undo()
+        assert s.doc == was
+    }
+}

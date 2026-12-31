@@ -1,0 +1,1255 @@
+/// The layouts for apps. Made by scripts/kits.py from kits/*.txt; do not edit.
+namespace keytray
+
+/// File name, app name, bundle ids.
+pub const KITS: [(str, str, str); 17] = [
+    ("figma", "Figma", "com.figma.Desktop"),
+    ("ink", "Ink", "dev.ink.editor"),
+    ("pen", "Pen", "dev.pencil.desktop"),
+    ("blender", "Blender", "org.blenderfoundation.blender"),
+    ("browser", "Web browser", "company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome"),
+    ("claude", "Claude", "com.anthropic.claudefordesktop"),
+    ("discord", "Discord", "com.hnc.Discord"),
+    ("illustrator", "Illustrator", "com.adobe.illustrator"),
+    ("linear", "Linear", "com.linear"),
+    ("notion", "Notion", "notion.id"),
+    ("obsidian", "Obsidian", "md.obsidian"),
+    ("photoshop", "Photoshop", "com.adobe.Photoshop"),
+    ("spotify", "Spotify", "com.spotify.client"),
+    ("t3code", "T3 Code", "com.t3tools.t3code"),
+    ("vscode", "VS Code", "com.microsoft.VSCode"),
+    ("xcode", "Xcode", "com.apple.dt.Xcode"),
+    ("zoom", "Zoom", "us.zoom.xos"),
+]
+
+pub fn kit_text(id: str) -> str {
+    match id {
+        "figma" => r#"Figma|com.figma.Desktop
+# Tools
+Move|V|cap-move
+Frame|F|cap-frame
+Rectangle|R|cap-rect
+Ellipse|O|cap-ellipse
+Pen|P|cap-pen
+Text|T|cap-text
+Comment|C|cap-comment
+Hand|H|hand
+Place image|⇧⌘K|cap-image
+Actions|⌘K|cap-actions
+# Layout
+Auto layout|⇧A|rows
+Remove auto layout|⌥⇧A|minus-square
+Suggest auto layout|⌃⇧A|magic-wand
+Resize to fit|⌥⇧⌘R|arrows-in
+Group|⌘G|selection-all
+Ungroup|⇧⌘G|corners-out
+Frame selection|⌥⌘G|frame-corners
+# Components
+New component|⌥⌘K|cap-component
+Detach instance|⌥⌘B|link-break
+Go to main|⌃⌥⌘K|arrow-square-out
+Quick insert|⇧I|plus-square
+Edit variants|Q|diamonds-four
+Convert to slot|⇧⌘S|puzzle-piece
+Assets|⌥2|squares-four
+# Arrange
+Align left|⌥A|cap-left
+Align right|⌥D|cap-right
+Align top|⌥W|cap-top
+Align bottom|⌥S|cap-bottom
+Centre across|⌥H|cap-center-h
+Centre down|⌥V|cap-center-v
+Flip across|⇧H|flip-horizontal
+Flip down|⇧V|flip-vertical
+Bring forward|⌘]|arrow-up
+Send backward|⌘[|arrow-down
+# View
+Zoom to fit|⇧1|corners-out
+Zoom to selection|⇧2|bounding-box
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Hide interface|⌘\|sidebar-simple
+Outlines|⇧⌘O|square
+Layout guides|⇧G|columns
+Hide comments|⇧C|eye-slash
+Snap to pixels|⇧⌘'|grid-four
+# Prototype and code
+Dev Mode|⇧D|code
+Present|⌥⌘Return|cap-play
+Preview|⇧Space|eye
+Prototype tab|⇧E|cap-link
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Duplicate|⌘D|stack-plus
+Rename|⌘R|pencil-simple
+Paste over|⇧⌘V|clipboard-text
+Paste to replace|⇧⌘R|swap
+Copy properties|⌥⌘C|copy
+Paste properties|⌥⌘V|paint-brush
+Copy as PNG|⇧⌘C|image
+Export|⇧⌘E|upload-simple
+Show or hide|⇧⌘H|eye-slash
+Lock or unlock|⇧⌘L|cap-lock
+# Select
+Select matching|⌥⌘A|circles-three-plus
+Select parent|⇧Return|arrow-bend-up-left
+Next layer|Tab|caret-right
+Previous layer|⇧Tab|caret-left
+# Shapes
+Union|⌥⇧U|shapes
+Subtract|⌥⇧S|minus
+Intersect|⌥⇧I|circle-half
+Exclude|⌥⇧E|x-circle
+Flatten|⌥⇧F|arrow-line-down
+Outline stroke|⌥⌘O|circle
+Use as mask|⌃⌘M|cap-mask
+@ Everyday|Tools first, then arranging layers, then showing the work. The dials zoom and undo.
+- Draw|Comment,Actions,Move,Frame,Rectangle,Text,Auto layout,Pen,Ellipse,Place image,Duplicate,Hand,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
+- Arrange|Group,Frame selection,Align left,Centre across,Align right,Auto layout,Align top,Centre down,Align bottom,Duplicate,Show or hide,Lock or unlock,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Show|Comment,Hide comments,Preview,Present,Prototype tab,Dev Mode,Copy as PNG,Export,Hide interface,Layout guides,Actions,Rename,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
+@ Components|Build components and variants, find them again, and set up the layout inside them.
+- Build|Rename,Go to main,New component,Quick insert,Edit variants,Duplicate,Auto layout,Assets,Convert to slot,Paste to replace,Select matching,Detach instance,Zoom to selection,Select parent,,Zoom out,Zoom in,Previous layer,Next layer
+- Layout|Group,Ungroup,Auto layout,Suggest auto layout,Resize to fit,Frame selection,Copy properties,Paste properties,Paste to replace,Duplicate,Layout guides,Remove auto layout,Zoom to selection,Select parent,,Zoom out,Zoom in,Previous layer,Next layer
+@ Hard to reach|The two- and three-key shortcuts for aligning, copying and combining shapes.
+- Arrange|Group,Ungroup,Align left,Centre across,Align right,Frame selection,Align top,Centre down,Align bottom,Resize to fit,Flip across,Flip down,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Copy|Go to main,Select matching,Copy properties,Paste properties,Paste over,Paste to replace,Copy as PNG,Export,Show or hide,Lock or unlock,Place image,Frame selection,Hide interface,Select parent,,Zoom out,Zoom in,Previous layer,Next layer
+- Shapes|Frame selection,Use as mask,Union,Subtract,Intersect,Exclude,Outlines,Layout guides,Snap to pixels,Place image,Outline stroke,Flatten,Zoom to selection,Select parent,,Zoom out,Zoom in,Undo,Redo"#
+        "ink" => r#"Ink|dev.ink.editor
+# Tools
+Select|V|cap-move
+Hand|H|hand
+Scale|K|cap-scale
+Frame|F|cap-frame
+Rectangle|R|cap-rect
+Ellipse|O|cap-ellipse
+Pen|P|cap-pen
+Pencil|⇧P|cap-pencil
+Text|T|cap-text
+Sticky note|N|note
+Insert icon|I|smiley
+Comment|C|cap-comment
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste to replace|⇧⌘R|swap
+Duplicate|⌘D|stack-plus
+Rename layer|F2|pencil-simple
+Show or hide|⇧⌘H|eye
+Lock or unlock|⇧⌘L|cap-lock
+Select parent|⇧Return|arrow-bend-up-left
+Next layer|Tab|caret-right
+Previous layer|⇧Tab|caret-left
+# Layout
+Auto layout|⇧A|rows
+Remove auto layout|⌥⇧A|minus-square
+Group|⌘G|selection-all
+Ungroup|⇧⌘G|corners-out
+Wrap in a frame|⌥⌘G|frame-corners
+New component|⌥⌘K|cap-component
+Detach instance|⌥⌘X|link-break
+# Arrange
+Align left|⌥A|cap-left
+Align right|⌥D|cap-right
+Align top|⌥W|cap-top
+Align bottom|⌥S|cap-bottom
+Centre across|⌥H|cap-center-h
+Centre down|⌥V|cap-center-v
+Bring forward|⌘]|arrow-up
+Send backward|⌘[|arrow-down
+Bring to front|]|arrow-line-up
+Send to back|[|arrow-line-down
+Flip across|⇧H|flip-horizontal
+Flip down|⇧V|flip-vertical
+Turn right|⇧R|arrow-clockwise
+Turn left|⌥⇧R|arrow-counter-clockwise
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|magnifying-glass
+Fit everything|⇧1|corners-out
+Fit selection|⇧2|bounding-box
+Hide panels|⌘\|sidebar-simple
+Pixel grid|⌘'|grid-nine
+Snap to pixels|⇧⌘'|grid-four
+Layers|⌥1|stack
+Components|⌥2|squares-four
+Compact inspector|⇧⌘I|sliders-horizontal
+# Agents and motion
+Chat|⌥4|chat-circle
+Ask in chat|⇧⌘A|sparkle
+Dictate to chat|⇧⌘D|microphone
+Search commands|⌘K|command
+Find a layer|⌘F|cap-zoom
+Timeline|⌥T|film-strip
+Play motion|⌥P|cap-play
+Play prototype|⌥⌘Return|hand-pointing
+# Files and tabs
+Save|⌘S|floppy-disk
+Export|⇧⌘E|upload-simple
+Copy as PNG|⇧⌘C|image
+Copy as HTML|⌥⌘C|code
+Next tab|⇧⌘]|arrow-right
+Previous tab|⇧⌘[|arrow-left
+@ Everyday|Tools first, then arranging layers, then working with your agent. The dials zoom and undo.
+- Draw|Comment,Search commands,Select,Frame,Rectangle,Text,Auto layout,Pen,Ellipse,Insert icon,Duplicate,Hand,Fit everything,Fit selection,,Zoom out,Zoom in,Undo,Redo
+- Arrange|Group,Wrap in a frame,Align left,Centre across,Align right,Auto layout,Align top,Centre down,Align bottom,Duplicate,Show or hide,Lock or unlock,Fit selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Agent|Comment,Hide panels,Layers,Chat,Ask in chat,Dictate to chat,Timeline,Play motion,Play prototype,Copy as PNG,Export,Save,Fit everything,Fit selection,,Zoom out,Zoom in,Undo,Redo
+@ Hard to reach|The two- and three-key shortcuts for layout, components and handing work over.
+- Layout|Group,Ungroup,Align left,Centre across,Align right,Wrap in a frame,Align top,Centre down,Align bottom,Remove auto layout,Flip across,Flip down,Fit selection,Select parent,,Send backward,Bring forward,Turn left,Turn right
+- Hand over|Show or hide,Lock or unlock,New component,Paste to replace,Copy as HTML,Copy as PNG,Ask in chat,Dictate to chat,Play prototype,Export,Rename layer,Detach instance,Hide panels,Select parent,,Previous tab,Next tab,Previous layer,Next layer"#
+        "pen" => r#"Pen|dev.pencil.desktop
+# Tools
+Move|V|cap-move
+Hand|H|hand
+Scale|K|cap-scale
+Frame|F|cap-frame
+Rectangle|R|cap-rect
+Ellipse|O|cap-ellipse
+Pen tool|P|cap-pen
+Text|T|cap-text
+Sticky note|N|note
+Comment|C|cap-comment
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste to replace|⇧⌘R|swap
+Duplicate|⌘D|stack-plus
+Copy as PNG|⇧⌘C|image
+Copy as code|⌥⌘C|code
+Select all|⌘A|selection-all
+Select parent|⇧Return|arrow-bend-up-left
+Select inside|Return|arrow-line-down
+Move 10 left|⇧←|arrow-left
+Move 10 right|⇧→|arrow-right
+# Layout
+Flex layout|⇧A|rows
+Remove flex|⌥⇧A|minus-square
+Group|⌘G|selection-all
+Ungroup|⇧⌘G|corners-out
+Frame selection|⌥⌘G|frame-corners
+New component|⌥⌘K|cap-component
+Detach instance|⌥⌘X|link-break
+Replace inside|⌥⇧R|arrows-in
+# Arrange
+Align left|⌥A|cap-left
+Align right|⌥D|cap-right
+Align top|⌥W|cap-top
+Align bottom|⌥S|cap-bottom
+Centre across|⌥H|cap-center-h
+Centre down|⌥V|cap-center-v
+Bring forward|⌘]|arrow-up
+Send backward|⌘[|arrow-down
+Bring to front|]|arrow-line-up
+Send to back|[|arrow-line-down
+Flip across|⇧H|flip-horizontal
+Flip down|⇧V|flip-vertical
+# Text
+Text left|⌥⌘L|cap-left
+Text centre|⌥⌘T|cap-center-h
+Text right|⌥⌘R|cap-right
+Justify text|⌥⌘J|list
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Zoom to 100%|⌘0|magnifying-glass
+Zoom to fit|⇧1|corners-out
+Zoom to selection|⇧2|bounding-box
+Hide interface|⌘\|sidebar-simple
+Pixel grid|⌘'|grid-nine
+Snap to pixels|⇧⌘'|grid-four
+Show comments|⇧C|eye
+Present|⌘Return|cap-play
+# Chat and search
+Chat|⌘K|chat-circle
+New chat|⌘T|plus
+Full screen chat|⇧⌘\|arrows-out
+Search commands|⌘P|command
+Find layers|⌘F|cap-zoom
+# Files and tabs
+Save|⌘S|floppy-disk
+New file|⇧⌘N|file
+Next tab|⇧⌘]|arrow-right
+Previous tab|⇧⌘[|arrow-left
+Reopen tab|⇧⌘T|clock-counter-clockwise
+@ Everyday|Tools first, then arranging layers, then chat and files. The dials zoom and undo.
+- Draw|Comment,Search commands,Move,Frame,Rectangle,Text,Flex layout,Pen tool,Ellipse,Sticky note,Duplicate,Hand,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
+- Arrange|Group,Frame selection,Align left,Centre across,Align right,Flex layout,Align top,Centre down,Align bottom,Duplicate,Flip across,Flip down,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward
+- Chat|New chat,Full screen chat,Chat,Comment,Copy as code,Copy as PNG,Find layers,Show comments,Present,Hide interface,New file,Save,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Previous tab,Next tab
+@ Hard to reach|The two- and three-key shortcuts for layout, components, text and chat.
+- Layout|Group,Ungroup,Align left,Centre across,Align right,Frame selection,Align top,Centre down,Align bottom,Remove flex,Flip across,Flip down,Zoom to selection,Select parent,,Send backward,Bring forward,Move 10 left,Move 10 right
+- Reuse|Reopen tab,Full screen chat,New component,Replace inside,Paste to replace,Copy as code,Text left,Text centre,Text right,Copy as PNG,Snap to pixels,Detach instance,Hide interface,Select parent,,Zoom out,Zoom in,Previous tab,Next tab"#
+        "blender" => r#"Blender|org.blenderfoundation.blender
+# Objects
+Move|G|cap-move
+Rotate|R|arrows-clockwise
+Scale|S|cap-scale
+Add|⇧A|plus
+Duplicate|⇧D|copy
+Linked copy|⌥D|link
+Join|⌘J|puzzle-piece
+Set parent|⌘P|git-branch
+Clear parent|⌥P|link-break
+Apply|⌘A|check
+Hide|H|eye-slash
+Show hidden|⌥H|eye
+Delete|X|trash
+# Select and edit
+Edit mode|Tab|cube
+Deselect|⌥A|x-circle
+Invert select|⌘I|swap
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Adjust last|F9|sliders-horizontal
+Search|F3|magnifying-glass
+Snap menu|⇧S|grid-four
+# Modelling
+Extrude|E|arrow-line-up
+Inset or key|I|plus-square
+Loop cut|⌘R|square-split-horizontal
+Bevel|⌘B|diamonds-four
+Knife|K|scissors
+Merge|M|git-merge
+Fill face|F|paint-bucket
+Tris to quads|⌥J|squares-four
+Fix normals|⇧N|arrows-out
+Dissolve|⌘X|eraser
+Edge menu|⌘E|cap-line
+Vertex menu|⌘V|dots-nine
+# Mesh selection
+Vertices|1|dots-nine
+Edges|2|cap-line
+Faces|3|square
+Select linked|⌘L|link
+Select more|⌘Pad +|plus
+Select less|⌘Pad -|minus
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Frame all|Home|frame-corners
+Frame selected|Pad .|corners-in
+Orbit left|Pad 4|caret-left
+Orbit right|Pad 6|caret-right
+Orbit up|Pad 8|caret-up
+Orbit down|Pad 2|caret-down
+# Viewpoints
+Front view|Pad 1|square
+Back view|⌘Pad 1|flip-horizontal
+Right view|Pad 3|arrow-right
+Left view|⌘Pad 3|arrow-left
+Top view|Pad 7|arrow-line-up
+Bottom view|⌘Pad 7|arrow-line-down
+Camera view|Pad 0|video-camera
+Perspective|Pad 5|cube
+Camera to view|⌥⌘Pad 0|camera
+# Display
+Local view|/|magnifying-glass
+Shading|Z|circle-half
+X-ray|⌥Z|browsers
+Overlays|⌥⇧Z|stack
+# Animation and file
+Play|Space|play
+Previous frame|←|caret-left
+Next frame|→|caret-right
+Previous key|↑|skip-back
+Next key|↓|skip-forward
+First frame|⇧←|arrow-left
+Last frame|⇧→|arrow-right
+Save|⌘S|floppy-disk
+Save version|⌥⌘S|files
+Render|F12|image
+@ Everyday|Move, model and animate, with undo, zoom and frame stepping on the dials.
+- Objects|Edit mode,Add,Move,Rotate,Scale,Duplicate,Hide,Show hidden,Shading,Frame selected,Save,Delete,Search,Frame all,,Undo,Redo,Zoom out,Zoom in
+- Modelling|Edit mode,Knife,Extrude,Inset or key,Bevel,Loop cut,Vertices,Edges,Faces,Fill face,Merge,Dissolve,Select linked,Frame selected,,Undo,Redo,Zoom out,Zoom in
+- Animation|First frame,Last frame,Previous key,Play,Next key,Inset or key,Move,Rotate,Scale,Camera view,Save,Render,,,,Undo,Redo,Previous frame,Next frame
+@ Hard to reach|Number-pad views and orbiting for keyboards without one, plus the longer object and mesh commands.
+- Views|Local view,Perspective,Front view,Right view,Top view,Camera view,Back view,Left view,Bottom view,Camera to view,X-ray,Overlays,Frame selected,Frame all,,Orbit down,Orbit up,Orbit left,Orbit right
+- Objects|Set parent,Clear parent,Join,Apply,Linked copy,Show hidden,Deselect,Invert select,Snap menu,Adjust last,Save version,Render,Frame selected,Frame all,,Undo,Redo,Zoom out,Zoom in
+- Edit mesh|Edge menu,Vertex menu,Loop cut,Bevel,Dissolve,Select linked,Tris to quads,Fix normals,Invert select,X-ray,Show hidden,Deselect,Adjust last,Frame selected,,Undo,Redo,Select less,Select more"#
+        "browser" => r#"Web browser|company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome
+# Tabs
+New tab|⌘T|plus
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+# Pages
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Reload|⌘R|arrow-clockwise
+Address bar|⌘L|globe-simple
+Bookmark|⌘D|bookmark-simple
+Bookmarks bar|⇧⌘B|star
+History|⌘Y|clock
+Print|⌘P|printer
+Scroll down|↓|arrow-down
+Scroll up|↑|arrow-up
+# Find
+Find|⌘F|magnifying-glass
+Find next|⌘G|arrow-line-down
+Find previous|⇧⌘G|arrow-line-up
+# Zoom
+Zoom in|⇧⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+# Windows
+New window|⌘N|app-window
+Close window|⇧⌘W|x-circle
+Next window|⌘`|browsers
+Minimise|⌘M|minus-square
+Hide browser|⌘H|eye-slash
+Hide others|⌥⌘H|stack-minus
+Settings|⌘,|gear-six
+# Editing
+Undo|⌘Z|arrow-bend-up-left
+Redo|⇧⌘Z|arrow-bend-up-right
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Select all|⌘A|selection-all
+@ Everyday|Tabs on the knob and scrolling on the roller, with back, forward and the address bar in the middle.
+- Browse|Close tab,New tab,Back,Forward,Reload,Address bar,Copy,Paste,Find,Bookmark,Reopen tab,New window,,Next window,,Scroll down,Scroll up,Previous tab,Next tab
+@ Hard to reach|Tab, window and bookmark shortcuts that stretch the hand, with page search and zoom on the dials.
+- Reach|Close window,New window,Previous tab,Next tab,Reopen tab,Bookmarks bar,Undo,Redo,History,Address bar,Next window,Hide others,Find,Actual size,,Find next,Find previous,Zoom out,Zoom in"#
+        "claude" => r#"Claude|com.anthropic.claudefordesktop
+# Chats
+New chat|⌘N|plus
+Previous chat|⇧⌘[|caret-left
+Next chat|⇧⌘]|caret-right
+Search chats|⇧⌘K|magnifying-glass
+Commands|⌘K|command
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Side chat|⌘;|chats-circle
+Stop|Esc|stop
+# Code menus
+Model|⇧⌘I|brain
+Effort|⇧⌘E|lightning
+Permissions|⇧⌘M|shield-check
+View mode|⌃O|eye
+Pick element|⇧⌘S|cursor
+Code window|⌥⌘N|app-window
+Open file|⌘O|file
+Open folder|⇧⌘O|folder-open
+# Panes
+Changes|⇧⌘D|git-commit
+Browser|⇧⌘B|browser
+Files|⇧⌘F|files
+Terminal|⌘J|terminal-window
+Close pane|⌘\|x
+Sidebar|⌘B|sidebar-simple
+# Split view
+Split right|⌃⌘\|square-split-horizontal
+Split below|⌃⌘-|square-split-vertical
+Next split|⌃]|arrow-down
+Prev split|⌃[|arrow-up
+Close split|⌃⌘W|stack-minus
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+Full screen|⌃⌘F|corners-out
+Reload|⌘R|arrow-clockwise
+Shortcuts|⌘/|keyboard
+Settings|⌘,|gear-six
+# Window
+Close|⌘W|x-circle
+Minimise|⌘M|minus-square
+# Editing
+Undo|⌘Z|arrow-bend-up-left
+Redo|⇧⌘Z|arrow-bend-up-right
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste plain|⌥⇧⌘V|text-t
+Select all|⌘A|selection-all
+Find|⌘F|file-text
+Find next|⌘G|arrow-line-down
+Find previous|⇧⌘G|arrow-line-up
+@ Everyday|Chats on the knob, with one layer for talking and one for the panes and menus of Claude Code.
+- Chat|New chat,Search chats,Back,Forward,Commands,Sidebar,Copy,Paste,Paste plain,Find,Undo,Redo,Actual size,,,Zoom out,Zoom in,Previous chat,Next chat
+- Code|Stop,New chat,Changes,Terminal,Files,Browser,Model,Effort,Permissions,View mode,Side chat,Close pane,Actual size,Commands,,Zoom out,Zoom in,Previous chat,Next chat
+@ Hard to reach|Claude Code's panes, menus and split views, with split views and chats on the dials.
+- Reach|Close split,Code window,Changes,Files,Browser,Pick element,Model,Effort,Permissions,Paste plain,Split right,Split below,,Search chats,,Next split,Prev split,Previous chat,Next chat"#
+        "discord" => r#"Discord|com.hnc.Discord
+# Getting around
+Quick switch|⌘K|swap
+Prev channel|⌥↑|caret-up
+Next channel|⌥↓|caret-down
+Prev server|⌥⌘↑|arrow-up
+Next server|⌥⌘↓|arrow-down
+Prev unread|⌥⇧↑|arrow-line-up
+Next unread|⌥⇧↓|arrow-line-down
+Prev mention|⌥⇧⌘↑|caret-up
+Next mention|⌥⇧⌘↓|caret-down
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Voice channel|⌥⌘←|speaker-high
+DMs or server|⌥⌘→|envelope-simple
+# Voice
+Mute|⇧⌘M|microphone-slash
+Deafen|⇧⌘D|headphones
+Start call|⌃'|phone
+Answer call|⌘Return|check-circle
+Soundboard|⇧⌘B|music-notes
+# Messages
+Scroll up|Page Up|arrow-up
+Scroll down|Page Down|arrow-down
+Oldest unread|⇧Page Up|clock-counter-clockwise
+Mark read|Esc|check
+Read server|⇧Esc|check
+Emoji|⌘E|smiley
+GIFs|⌘G|film-strip
+Stickers|⌘S|image
+Upload file|⇧⌘U|upload-simple
+New thread|⌥⇧⌘N|chat-circle-dots
+Copy link|⇧⌘L|link
+Bold|⌘B|text-b
+# Search and panels
+Find|⌘F|magnifying-glass
+Search all|⇧⌘F|globe
+Inbox|⌘I|bell
+Pins|⌘P|map-pin
+Member list|⌘U|users
+Add server|⇧⌘N|plus
+Shortcuts|⌘/|keyboard
+Settings|⌘,|gear-six
+Help|⇧⌘H|question
+# Editing
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-bend-up-right
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Select all|⌘A|selection-all
+# Window
+Reload|⌘R|arrow-clockwise
+Minimise|⌘M|minus-square
+Close window|⌘W|x-circle
+@ Everyday|Mute and deafen under your fingers, channels on the knob and the conversation on the roller.
+- Chat|Quick switch,Find,Mute,Deafen,Voice channel,Inbox,Emoji,GIFs,Upload file,Next unread,Member list,Mark read,Oldest unread,Back,,Scroll down,Scroll up,Prev channel,Next channel
+@ Hard to reach|Unread channels, mentions, servers and calls: the ones that need two or three modifiers.
+- Reach|Start call,Answer call,Mute,Deafen,Prev mention,Next mention,Voice channel,Soundboard,Upload file,Copy link,Search all,Read server,Oldest unread,DMs or server,,Next unread,Prev unread,Prev server,Next server"#
+        "illustrator" => r#"Illustrator|com.adobe.illustrator
+# Tools
+Select|V|cursor
+Direct select|A|cap-arrow
+Pen|P|cap-pen
+Curvature|⇧`|spiral
+Type|T|cap-text
+Rectangle|M|cap-rect
+Ellipse|L|cap-ellipse
+Line|\|cap-line
+Brush|B|paint-brush
+Pencil|N|cap-pencil
+Shape builder|⇧M|shapes
+Eyedropper|I|eyedropper
+Gradient|G|circle-half
+Artboard|⇧O|cap-frame
+# More tools
+Scissors|C|scissors
+Eraser|⇧E|eraser
+Rotate|R|arrows-clockwise
+Reflect|O|flip-horizontal
+Scale|S|cap-scale
+Width|⇧W|waves
+Free transform|E|bounding-box
+Smaller brush|[|minus
+Bigger brush|]|plus
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Paste in front|⌘F|copy
+Paste behind|⌘B|stack
+Paste in place|⇧⌘V|clipboard-text
+Transform again|⌘D|repeat
+Move by|⇧⌘M|cap-move
+Deselect|⇧⌘A|x-circle
+# Arrange
+Group|⌘G|folder
+Ungroup|⇧⌘G|folder-open
+Forward|⌘]|arrow-up
+Backward|⌘[|arrow-down
+To front|⇧⌘]|arrow-line-up
+To back|⇧⌘[|arrow-line-down
+Lock|⌘2|lock-simple
+Unlock all|⌥⌘2|lock-simple-open
+Hide|⌘3|eye-slash
+Show all|⌥⌘3|eye
+# Paths
+Join|⌘J|link
+Average|⌥⌘J|diamonds-four
+Clipping mask|⌘7|cap-mask
+Release mask|⌥⌘7|prohibit
+Compound path|⌘8|circles-three-plus
+Split compound|⌥⇧⌘8|link-break
+Outline type|⇧⌘O|text-aa
+Swap fill|⇧X|swap
+No fill|/|prohibit
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Fit artboard|⌘0|frame-corners
+Fit all|⌥⌘0|squares-four
+Outline view|⌘Y|circle-half
+Smart guides|⌘U|ruler
+Guides|⌘;|columns
+Bounding box|⇧⌘B|bounding-box
+Transparency|⇧⌘D|grid-nine
+# Type and file
+Bigger type|⇧⌘.|plus
+Smaller type|⇧⌘,|minus
+Save|⌘S|floppy-disk
+Save a copy|⌥⌘S|files
+Export screens|⌥⌘E|upload-simple
+Place file|⇧⌘P|image
+@ Everyday|Drawing tools and arranging, with undo, zoom and type size on the dials.
+- Draw|Artboard,Type,Select,Direct select,Pen,Shape builder,Rectangle,Ellipse,Brush,Eyedropper,Swap fill,Group,Outline view,Fit artboard,,Undo,Redo,Zoom out,Zoom in
+- Arrange|Group,Ungroup,Backward,Forward,Paste behind,Paste in front,Transform again,Join,Clipping mask,Lock,Hide,Save,Outline view,Fit artboard,,Undo,Redo,Smaller type,Bigger type
+@ Hard to reach|Masks, compound paths, stacking and export: the commands that need two or three modifiers.
+- Arrange|Lock,Unlock all,To back,To front,Ungroup,Paste in place,Hide,Show all,Clipping mask,Release mask,Move by,Deselect,Outline view,Fit all,,Undo,Redo,Zoom out,Zoom in
+- Paths|Outline view,Smart guides,Shape builder,Curvature,Join,Average,Compound path,Split compound,Bounding box,Transparency,Export screens,Outline type,Guides,Fit artboard,,Undo,Redo,Smaller type,Bigger type"#
+        "linear" => r#"Linear|com.linear
+# Issue
+New issue|C|plus
+From template|⌥C|copy
+Status|S|circle-half
+Assign|A|user
+Assign to me|I|hand
+Priority|P|chart-bar
+Labels|L|tag
+Estimate|⇧E|ruler
+Due date|⇧D|calendar-blank
+Project|⇧P|cube
+Cycle|⇧C|repeat
+Milestone|⇧M|diamonds-four
+Add sub-issue|⇧⌘O|stack-plus
+Set parent|⇧⌘P|arrow-fat-up
+# Arrange
+Next issue|J|caret-down
+Previous issue|K|caret-up
+Select|X|check
+Move up|⌥↑|arrow-up
+Move down|⌥↓|arrow-down
+Move to top|⌥⇧↑|arrow-line-up
+Move to bottom|⌥⇧↓|arrow-line-down
+Change team|⇧⌘M|users
+Favourite|⌥F|star
+Open parent|⇧⌘↑|arrow-bend-up-left
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+# Copy and comment
+Copy link|⇧⌘C|link
+Copy ID|⌘.|hash
+Copy branch|⇧⌘.|git-branch
+Copy Markdown|⌥⌘C|file-text
+Add link|⌃L|arrow-square-out
+Comment|⌃M|chat-circle
+# Inbox
+Snooze|H|clock
+Read or unread|U|envelope-simple
+Mark all read|⌥U|check-circle
+Subscribe|⇧S|bell
+# View
+Commands|⌘K|command
+Search|/|magnifying-glass
+Find in view|⌘F|text-t
+Filter|F|funnel
+Clear filters|⌥⇧F|x-circle
+List or board|⌘B|columns
+Display|⇧V|sliders-horizontal
+Save view|⌥V|floppy-disk
+Details|⌘I|info
+Side bar|⌘\|sidebar-simple
+Insights|⇧⌘I|chart-line
+Peek|Space|eye
+Ask Linear|⌘J|sparkle
+# Tabs and window
+Go back|⌘[|arrow-left
+Go forward|⌘]|arrow-right
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+@ Everyday|Set status, people and priority as you roll down the list, then switch to your views and inbox.
+- Issues|New issue,Commands,Status,Assign,Priority,Labels,Project,Assign to me,Copy branch,Comment,Filter,Search,Peek,Select,,Next issue,Previous issue,Undo,Redo
+- Browse|Close tab,Reopen tab,Go back,Go forward,Snooze,Read or unread,Filter,Clear filters,List or board,Display,Side bar,Details,Peek,Ask Linear,,Next issue,Previous issue,Previous tab,Next tab
+@ Hard to reach|The modifier shortcuts for planning, copying and sorting issues that are easy to forget.
+- Plan|From template,Add sub-issue,Estimate,Due date,Cycle,Milestone,Copy branch,Copy link,Copy ID,Copy Markdown,Set parent,Change team,Add link,Project,,Move down,Move up,Undo,Redo
+- Views|Mark all read,Clear filters,Move to top,Move to bottom,Favourite,Subscribe,List or board,Display,Save view,Insights,Side bar,Details,Actual size,Reopen tab,,Zoom out,Zoom in,Previous tab,Next tab"#
+        "notion" => r#"Notion|notion.id
+# Pages
+New page|⌘N|note
+Search|⌘P|magnifying-glass
+Find in page|⌘F|text-t
+Go back|⌘[|arrow-left
+Go forward|⌘]|arrow-right
+Up a level|⇧⌘U|arrow-bend-up-left
+Next row page|⌃⇧J|caret-down
+Previous row page|⌃⇧K|caret-up
+Copy page link|⌘L|link
+Copy page name|⌥⌘L|copy
+Comment|⇧⌘M|chat-circle
+# Blocks
+Text|⌥⌘0|text-aa
+Heading 1|⌥⌘1|number-one
+Heading 2|⌥⌘2|number-two
+Heading 3|⌥⌘3|number-three
+To-do|⌥⌘4|check-circle
+Bullets|⌥⌘5|list-bullets
+Numbers|⌥⌘6|hash
+Toggle list|⌥⌘7|caret-right
+Code block|⌥⌘8|brackets-curly
+Sub-page|⌥⌘9|file
+All toggles|⌥⌘T|rows
+Duplicate|⌘D|plus-square
+Indent|Tab|arrow-right
+Outdent|⇧Tab|arrow-left
+# Edit
+Bold|⌘B|text-b
+Italic|⌘I|text-italic
+Underline|⌘U|text-underline
+Strikethrough|⇧⌘S|minus
+Inline code|⌘E|code
+Add link|⌘K|arrow-square-out
+Last colour|⇧⌘H|paint-bucket
+Edit block|⌘/|pencil-simple
+Open or tick|⌘Return|check
+Block up|⇧⌘↑|arrow-up
+Block down|⇧⌘↓|arrow-down
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Paste plain|⇧⌘V|clipboard-text
+# Tabs and windows
+New tab|⌘T|plus
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+New window|⇧⌘N|app-window
+Previous workspace|⌃⇧[|skip-back
+Next workspace|⌃⇧]|skip-forward
+# View
+Side bar|⌘\|sidebar-simple
+Dark mode|⇧⌘L|moon
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+@ Everyday|Style text and move blocks as you write, then find your way between pages and tabs.
+- Write|New page,Search,Bold,Italic,Add link,Inline code,Heading 2,To-do,Bullets,Toggle list,Comment,Copy page link,Edit block,Open or tick,,Block down,Block up,Undo,Redo
+- Browse|Close tab,New tab,Go back,Go forward,Up a level,Search,Previous row page,Next row page,Find in page,Copy page link,Side bar,Dark mode,Actual size,Reopen tab,,Zoom out,Zoom in,Previous tab,Next tab
+@ Hard to reach|Every block type on its own key, plus the page and workspace shortcuts nobody remembers.
+- Blocks|Sub-page,Code block,Text,Heading 1,Heading 2,Heading 3,To-do,Bullets,Numbers,Toggle list,All toggles,Last colour,Edit block,Duplicate,,Block down,Block up,Outdent,Indent
+- Pages|Reopen tab,New window,Previous row page,Next row page,Up a level,Comment,Copy page name,Copy page link,Paste plain,Strikethrough,Side bar,Dark mode,Open or tick,,,Next tab,Previous tab,Previous workspace,Next workspace"#
+        "obsidian" => r#"Obsidian|md.obsidian
+# Notes
+New note|⌘N|note
+Note to the right|⇧⌘N|columns
+Open note|⌘O|files
+Commands|⌘P|command
+Rename|F2|pencil-simple
+Save|⌘S|floppy-disk
+Reading view|⌘E|book-open
+Add property|⌘;|plus-square
+# Write
+Bold|⌘B|text-b
+Italic|⌘I|text-italic
+Add link|⌘K|link
+Comment|⌘/|code
+Checkbox|⌘L|check-circle
+Delete paragraph|⌘D|trash
+Paste plain|⇧⌘V|clipboard-text
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+# Find
+Find|⌘F|text-t
+Replace|⌥⌘F|swap
+Search vault|⇧⌘F|magnifying-glass
+Graph|⌘G|circles-three-plus
+# Links
+Follow link|⌥Return|hand-pointing
+Link in new tab|⌘Return|arrow-square-out
+Link to the right|⌥⌘Return|square-split-horizontal
+Link in new window|⌥⇧⌘Return|app-window
+Go back|⌥⌘←|arrow-left
+Go forward|⌥⌘→|arrow-right
+# Tabs
+New tab|⌘T|plus
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+First tab|⌘1|number-one
+Last tab|⌘9|skip-forward
+# Move
+Word left|⌥←|caret-left
+Word right|⌥→|caret-right
+Line start|⌘←|skip-back
+Line end|⌘→|skip-forward
+Note start|⌘↑|arrow-line-up
+Note end|⌘↓|arrow-line-down
+Select word left|⌥⇧←|arrow-bend-up-left
+Select word right|⌥⇧→|arrow-bend-up-right
+Select to start|⇧⌘←|arrow-left
+Select to end|⇧⌘→|arrow-right
+Select to top|⇧⌘↑|arrow-up
+Select to bottom|⇧⌘↓|arrow-down
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+Settings|⌘,|gear-six
+@ Everyday|Write and link notes on the first layer, then follow links and flick through tabs.
+- Write|New note,Open note,Bold,Italic,Add link,Checkbox,Follow link,Go back,Go forward,Reading view,Search vault,Commands,Find,New tab,,Next tab,Previous tab,Undo,Redo
+- Browse|Close tab,New tab,Go back,Go forward,Follow link,Link in new tab,Open note,Search vault,Find,Reading view,Graph,Reopen tab,Actual size,Commands,,Zoom out,Zoom in,Previous tab,Next tab
+@ Hard to reach|Open links beside your note, then move and select text by the word, line or whole note.
+- Links|Reopen tab,Add property,Link in new tab,Link to the right,Go back,Go forward,Link in new window,Note to the right,Search vault,Rename,First tab,Last tab,Follow link,Actual size,,Next tab,Previous tab,Zoom out,Zoom in
+- Text|Delete paragraph,Replace,Line start,Line end,Note start,Note end,Select to start,Select to end,Select to top,Select to bottom,Paste plain,Comment,,,,Word left,Word right,Select word left,Select word right"#
+        "photoshop" => r#"Photoshop|com.adobe.Photoshop
+# Tools
+Move|V|cap-move
+Marquee|M|selection-all
+Lasso|L|spiral
+Object select|W|magic-wand
+Crop|C|corners-out
+Eyedropper|I|eyedropper
+Healing|J|sparkle
+Brush|B|paint-brush
+Clone stamp|S|copy
+Eraser|E|eraser
+Gradient|G|circle-half
+Pen|P|cap-pen
+Type|T|cap-text
+Shape|U|shapes
+# Brush and colour
+Smaller brush|[|minus
+Bigger brush|]|plus
+Softer brush|⇧[|sun-dim
+Harder brush|⇧]|sun
+Swap colours|X|swap
+Reset colours|D|circle-half
+Quick mask|Q|cap-mask
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Last state|⌥⌘Z|clock-counter-clockwise
+Transform|⌘T|bounding-box
+Paste in place|⇧⌘V|clipboard-text
+Copy merged|⇧⌘C|copy
+Fill foreground|⌥Delete|paint-bucket
+Fill background|⌘Delete|square
+Repeat filter|⌃⌘F|repeat
+# Layers
+New layer|⇧⌘N|stack-plus
+Copy to layer|⌘J|files
+Cut to layer|⇧⌘J|scissors
+Group|⌘G|folder
+Ungroup|⇧⌘G|folder-open
+Clipping mask|⌥⌘G|cap-mask
+Merge layers|⌘E|git-merge
+Stamp visible|⌥⇧⌘E|stack
+Move up|⌘]|arrow-up
+Move down|⌘[|arrow-down
+Lock layer|⌘/|cap-lock
+Hide layer|⌘,|eye-slash
+# Select
+Deselect|⌘D|x-circle
+Reselect|⇧⌘D|arrows-clockwise
+Invert select|⇧⌘I|swap
+Feather|⇧F6|cloud
+Select & mask|⌥⌘R|selection-all
+All layers|⌥⌘A|selection-all
+Layer above|⌥]|caret-up
+Layer below|⌥[|caret-down
+# Adjust
+Levels|⌘L|chart-bar
+Curves|⌘M|chart-line
+Hue|⌘U|palette
+Colour balance|⌘B|sliders-horizontal
+Black & white|⌥⇧⌘B|circle-half
+Desaturate|⇧⌘U|drop
+Camera Raw|⇧⌘A|camera
+Liquify|⇧⌘X|waves
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Fit screen|⌘0|frame-corners
+Rulers|⌘R|ruler
+Guides|⌘;|columns
+Screen mode|F|monitor
+# File
+Save|⌘S|floppy-disk
+Save a copy|⌥⌘S|files
+Export as|⌥⇧⌘W|upload-simple
+Quick PNG|⇧⌘'|download-simple
+Image size|⌥⌘I|image
+Canvas size|⌥⌘C|arrows-out
+@ Everyday|The tools and layer steps you use most, with undo, brush size and layer choice on the dials.
+- Retouch|Move,Crop,Brush,Eraser,Healing,Clone stamp,Lasso,Object select,Deselect,Transform,Copy to layer,Swap colours,Reset colours,Quick mask,,Undo,Redo,Smaller brush,Bigger brush
+- Layers|New layer,Copy to layer,Move down,Move up,Group,Clipping mask,Curves,Levels,Hue,Transform,Save,Merge layers,Last state,Hide layer,,Undo,Redo,Layer below,Layer above
+@ Hard to reach|The two- and three-modifier commands for layers, selections and export, without the long stretches.
+- Layers|New layer,Cut to layer,Clipping mask,Ungroup,Lock layer,Hide layer,Copy merged,Paste in place,Stamp visible,All layers,Fill foreground,Fill background,Last state,Fit screen,,Undo,Redo,Layer below,Layer above
+- Finish|Image size,Canvas size,Select & mask,Invert select,Camera Raw,Liquify,Feather,Reselect,Black & white,Desaturate,Save a copy,Export as,Repeat filter,Quick mask,,Undo,Redo,Softer brush,Harder brush"#
+        "spotify" => r#"Spotify|com.spotify.client
+# Playback
+Play or pause|Space|play
+Previous|⌘←|skip-back
+Next|⌘→|skip-forward
+Seek back|⇧⌘←|caret-left
+Seek forward|⇧⌘→|caret-right
+Volume down|⌘↓|speaker-low
+Volume up|⌘↑|speaker-high
+Shuffle|⌘S|shuffle
+Repeat|⌘R|repeat
+Like|⌥⇧B|heart
+Slower|⇧,|timer
+Faster|⇧.|lightning
+Devices|⌥⇧D|laptop
+# Go to
+Home|⌥⇧H|house
+Quick search|⌘K|magnifying-glass
+Search page|⌘L|browser
+Back|⌥⌘←|arrow-left
+Forward|⌥⌘→|arrow-right
+Now playing|⌥⇧J|map-pin
+Queue|⌥⇧Q|list-bullets
+Liked songs|⌥⇧S|star
+Made for you|⌥⇧M|sparkle
+New releases|⌥⇧N|rocket
+Charts|⌥⇧C|chart-bar
+Recents|⌥⇧Y|clock-counter-clockwise
+Friend activity|⌥⇧U|users
+# Library
+Library|⌥⇧0|book-open
+Playlists|⌥⇧1|music-notes
+Podcasts|⌥⇧2|microphone
+Artists|⌥⇧3|user
+Albums|⌥⇧4|record
+Audiobooks|⌥⇧5|headphones
+New playlist|⌘N|plus
+New folder|⇧⌘N|folder
+Filter page|⌘F|funnel
+Filter library|⌥⌘F|funnel
+# Window
+Library panel|⌥⇧L|sidebar-simple
+Playing panel|⌥⇧R|square-split-horizontal
+Preferences|⌘,|gear-six
+Zoom in|⇧⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|number-one
+Full screen|⌃⌘F|arrows-out
+@ Everyday|Play, skip and like without hunting for the buttons; volume and seeking on the dials.
+- Listen|Shuffle,Repeat,Previous,Play or pause,Next,Like,Quick search,Liked songs,Playlists,Queue,Devices,Playing panel,,,,Seek back,Seek forward,Volume down,Volume up
+- Browse|Back,Forward,Home,Quick search,Filter page,Library,Artists,Albums,Podcasts,Audiobooks,Recents,Play or pause,,,,Previous,Next,Volume down,Volume up
+@ Hard to reach|Spotify's Option-Shift pages and panels, which few people remember, one press each.
+- Pages|Back,Forward,Like,Liked songs,Queue,Devices,Made for you,New releases,Charts,Recents,Library panel,Playing panel,,,,Previous,Next,Volume down,Volume up
+- Library|New playlist,New folder,Playlists,Artists,Albums,Podcasts,Library,Filter library,Audiobooks,Recents,Now playing,Friend activity,,,,Seek back,Seek forward,Slower,Faster"#
+        "t3code" => r#"T3 Code|com.t3tools.t3code
+# Threads
+New thread|⌘N|plus
+New local|⇧⌘N|laptop
+No project|⌥⌘N|chat-circle
+Prev thread|⌃⇧Tab|caret-up
+Next thread|⌃Tab|caret-down
+Thread 1|⌘1|number-one
+Thread 2|⌘2|number-two
+Thread 3|⌘3|number-three
+Thread 4|⌘4|number-four
+Settle|⇧⌘S|check-circle
+Pin thread|⇧⌘P|map-pin
+Copy link|⇧⌘C|link
+Stop|Esc|stop
+Send queued|⇧⌘Return|paper-plane-tilt
+# Composer
+Model|⇧⌘M|brain
+Effort menu|⇧⌘E|lightning
+Less effort|⌃⇧,|minus-square
+More effort|⌃⇧.|plus-square
+Mode|⇧⌘A|sliders-horizontal
+Host|⇧⌘H|desktop
+Workspace|⇧⌘X|folder
+Branch|⇧⌘G|git-branch
+Last worktree|⇧⌘L|clock-counter-clockwise
+Dictate|⇧⌘D|microphone
+Stash|⌘S|archive
+# Panels
+Sidebar|⌘B|sidebar-simple
+Right panel|⌥⌘B|columns
+Maximise|⌥⌘E|arrows-out
+Thread panel|⇧⌘B|list-bullets
+Terminal|⌘J|terminal-window
+Diff|⌘D|git-commit
+Preview|⇧⌘J|browser
+New panel tab|⌘T|tabs
+Close panel|⌘W|x
+Reopen tab|⇧⌘T|arrow-bend-up-left
+Next area|F6|arrow-down
+Prev area|⇧F6|arrow-up
+# Find and open
+Commands|⌘K|command
+Find file|⌘P|file
+Search code|⇧⌘F|code
+Find|⌘F|magnifying-glass
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Open editor|⌘O|arrow-square-out
+Usage|⌘U|chart-bar
+Copy PR no.|⇧⌘K|git-pull-request
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+Choose theme|⌥⌘A|palette
+Light or dark|⌥⇧⌘A|circle-half
+Theme editor|⌥⇧⌘T|paint-brush
+Settings|⌘,|gear-six
+# Editing
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Paste as text|⇧⌘V|text-t
+Select all|⌘A|selection-all
+@ Everyday|Threads on the roller and effort on the knob, with a second layer for reading what changed.
+- Threads|Stop,New thread,Commands,Dictate,Diff,Terminal,Find file,Model,Mode,Stash,Sidebar,Settle,Thread panel,Effort menu,,Next thread,Prev thread,Less effort,More effort
+- Review|Close panel,Reopen tab,Diff,Preview,Right panel,Maximise,Find,Search code,Open editor,Branch,Copy PR no.,Settle,Thread panel,,,Next thread,Prev thread,Back,Forward
+@ Hard to reach|Composer pickers, panels and thread actions that need two modifiers.
+- Reach|Send queued,New local,Model,Mode,Branch,Workspace,Preview,Right panel,Maximise,Thread panel,Pin thread,Settle,Dictate,Effort menu,,Next thread,Prev thread,Less effort,More effort"#
+        "vscode" => r#"VS Code|com.microsoft.VSCode
+# Go to
+Open file|⌘P|file
+Commands|⇧⌘P|command
+Symbol|⇧⌘O|at
+Any symbol|⌘T|hash
+Go to line|⌃G|list
+Definition|F12|map-pin
+Peek|⌥F12|eye
+References|⇧F12|link
+Implementation|⌘F12|puzzle-piece
+Go back|⌃-|arrow-left
+Go forward|⌃⇧-|arrow-right
+Next problem|F8|warning
+Previous problem|⇧F8|warning-circle
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Comment line|⌘/|code
+Comment block|⌥⇧A|brackets-curly
+Line up|⌥↑|arrow-up
+Line down|⌥↓|arrow-down
+Copy line up|⌥⇧↑|arrow-line-up
+Copy line down|⌥⇧↓|arrow-line-down
+Delete line|⇧⌘K|trash
+Indent|⌘]|caret-right
+Outdent|⌘[|caret-left
+Format file|⌥⇧F|magic-wand
+Rename|F2|pencil-simple
+Quick fix|⌘.|lightbulb
+# Select
+Add next match|⌘D|plus-square
+All matches|⇧⌘L|selection-all
+Cursor above|⌥⌘↑|caret-up
+Cursor below|⌥⌘↓|caret-down
+Select more|⌃⇧⌘→|arrows-out
+Select less|⌃⇧⌘←|arrows-in
+Select line|⌘L|rows
+Undo cursor|⌘U|arrow-bend-up-left
+Fold|⌥⌘[|stack-minus
+Unfold|⌥⌘]|stack-plus
+# Search
+Find|⌘F|magnifying-glass
+Replace|⌥⌘F|swap
+Find in files|⇧⌘F|files
+Replace in files|⇧⌘H|arrows-clockwise
+Next result|F4|skip-forward
+Previous result|⇧F4|skip-back
+# View
+Side bar|⌘B|sidebar-simple
+Second side bar|⌥⌘B|columns
+Panel|⌘J|layout
+Terminal|⌃`|terminal-window
+New terminal|⌃⇧`|plus
+Explorer|⇧⌘E|folder-open
+Source control|⌃⇧G|git-branch
+Problems|⇧⌘M|bug
+Split editor|⌘\|square-split-horizontal
+Word wrap|⌥Z|text-aa
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Previous tab|⌥⌘←|caret-left
+Next tab|⌥⌘→|caret-right
+# Files
+Save|⌘S|floppy-disk
+Save all|⌥⌘S|stack
+New file|⌘N|note
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+# Run and chat
+Start|F5|play
+Step over|F10|arrow-bend-up-right
+Breakpoint|F9|record
+Restart|⇧⌘F5|repeat
+Stop|⇧F5|stop
+Build|⇧⌘B|wrench
+Chat|⌃⌘I|chat-circle
+Inline chat|⌘I|sparkle
+@ Everyday|Jump around and tidy code with one hand, then run it and step through on the next layer.
+- Code|Save,Commands,Open file,Definition,Go back,Go forward,Comment line,Quick fix,Rename,Format file,Side bar,Terminal,Find,Split editor,,Next tab,Previous tab,Undo,Redo
+- Run|Stop,Restart,Start,Step over,Breakpoint,Build,Explorer,Find in files,Source control,Problems,Chat,Inline chat,Quick fix,Open file,,Next problem,Previous problem,Previous result,Next result
+@ Hard to reach|The two- and three-modifier shortcuts for many cursors, moving lines and getting around code.
+- Select|Delete line,All matches,Cursor above,Cursor below,Copy line up,Copy line down,Fold,Unfold,Format file,Comment block,Replace,Replace in files,Add next match,Undo cursor,,Line down,Line up,Select less,Select more
+- Go to|Reopen tab,Save all,Go back,Go forward,References,Implementation,Symbol,Any symbol,Peek,Go to line,Split editor,Second side bar,Quick fix,Rename,,Next problem,Previous problem,Previous tab,Next tab"#
+        "xcode" => r#"Xcode|com.apple.dt.Xcode
+# Build and run
+Run|⌘R|play
+Run without build|⌃⌘R|rocket
+Stop|⌘.|stop
+Build|⌘B|wrench
+Test|⌘U|check-circle
+Test again|⌃⌥⌘G|repeat
+Clean|⇧⌘K|eraser
+Analyse|⇧⌘B|chart-bar
+Profile|⌘I|timer
+Previous device|⌃⌥⌘[|caret-left
+Next device|⌃⌥⌘]|caret-right
+Refresh preview|⌥⌘P|arrows-clockwise
+# Debug
+Pause or continue|⌃⌘Y|pause
+Step over|F6|arrow-bend-up-right
+Step into|F7|arrow-line-down
+Step out|F8|arrow-line-up
+Breakpoint|⌘\|record
+Breakpoints on or off|⌘Y|circle-half
+Run to line|⌃⌘C|skip-forward
+Debug area|⇧⌘Y|bug
+Console|⇧⌘C|terminal-window
+Clear console|⌘K|trash
+# Go to
+Open quickly|⇧⌘O|magnifying-glass
+Definition|⌃⌘J|map-pin
+Go back|⌃⌘←|arrow-left
+Go forward|⌃⌘→|arrow-right
+Counterpart|⌃⌘↑|swap
+Next issue|⌘'|warning
+Previous issue|⇧⌘'|warning-circle
+Fix all issues|⌃⌥⌘F|lightbulb
+Next change|⌃\|arrow-right
+Previous change|⌃⇧\|arrow-left
+Show in project|⇧⌘J|folder-open
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Comment|⌘/|code
+Re-indent|⌃I|list
+Format file|⌃⇧I|magic-wand
+Line up|⌥⌘[|arrow-up
+Line down|⌥⌘]|arrow-down
+Indent|⌘]|caret-right
+Outdent|⌘[|caret-left
+Edit in scope|⌃⌘E|pencil-simple
+Add next match|⌥⌘E|plus-square
+Add docs|⌥⌘/|book-open
+Quick actions|⇧⌘A|lightning
+# Find
+Find|⌘F|text-t
+Replace|⌥⌘F|shuffle
+Find in all|⇧⌘F|files
+Replace in all|⌥⇧⌘F|copy
+Next in all|⌃⌘G|caret-down
+Previous in all|⌃⇧⌘G|caret-up
+Callers|⌃⇧⌘H|link
+# View
+Project|⌘1|folder
+Editor only|⌘Return|file-text
+Preview|⌥⌘Return|eye
+Assistant|⌃⌥⌘Return|columns
+Split right|⌃⌘T|square-split-horizontal
+Split below|⌃⌥⌘T|square-split-vertical
+Coding assistant|⌘0|sparkle
+Library|⇧⌘L|shapes
+Minimap|⌃⇧⌘M|ruler
+Fold|⌥⌘←|stack-minus
+Unfold|⌥⌘→|stack-plus
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+# File
+Save|⌘S|floppy-disk
+New tab|⌘T|plus
+Close tab|⌘W|x
+Commit|⌥⌘C|git-branch
+@ Everyday|Build, run and get around your code, then step through it on the second layer.
+- Code|Stop,Save,Run,Build,Test,Open quickly,Go back,Go forward,Definition,Comment,Preview,Debug area,Find,Refresh preview,,Next issue,Previous issue,Undo,Redo
+- Debug|Stop,Run,Pause or continue,Step over,Step into,Step out,Breakpoint,Breakpoints on or off,Run to line,Console,Debug area,Clear console,Definition,Coding assistant,,Next issue,Previous issue,Previous tab,Next tab
+@ Hard to reach|Xcode's three-finger shortcuts: tidying code, changing the layout and switching devices.
+- Tidy|Clean,Format file,Add next match,Edit in scope,Re-indent,Add docs,Fold,Unfold,Counterpart,Show in project,Replace,Replace in all,Quick actions,Commit,,Line down,Line up,Previous change,Next change
+- Layout|Test again,Run without build,Preview,Refresh preview,Assistant,Editor only,Split right,Split below,Library,Minimap,Callers,Analyse,Find in all,,,Next in all,Previous in all,Previous device,Next device"#
+        "zoom" => r#"Zoom|us.zoom.xos
+# In a meeting
+Mute|⇧⌘A|microphone-slash
+Video|⇧⌘V|video-camera
+Share screen|⇧⌘S|screencast
+Pause share|⇧⌘T|pause
+Raise hand|⌥Y|hand
+Participants|⌘U|users
+Meeting chat|⇧⌘H|chat-circle-dots
+Switch camera|⇧⌘N|camera
+Invite|⌘I|plus
+Copy invite|⇧⌘I|link
+# Host
+Mute everyone|⌃⌘M|speaker-slash
+Unmute all|⌃⌘U|speaker-high
+Record|⇧⌘R|record
+Cloud record|⇧⌘C|cloud-arrow-up
+Pause record|⇧⌘P|pause
+# View
+Change view|⇧⌘W|squares-four
+Previous page|⌃P|caret-left
+Next page|⌃N|caret-right
+Full screen|⇧⌘F|arrows-out
+Small window|⇧⌘M|arrows-in
+Two monitors|⇧⌘D|monitor
+Pin controls|⌃\|control
+Floating bar|⌃⌥⌘H|app-window
+# Reactions
+Reactions|⇧⌘Y|circles-three-plus
+Clap|⌥⌘4|hand-waving
+Thumbs up|⌥⌘5|thumbs-up
+Heart|⌥⌘6|heart
+Laugh|⌥⌘7|smiley
+Celebrate|⌥⌘9|trophy
+# Zoom window
+New meeting|⌃⌘V|video-camera
+Join meeting|⌘J|phone
+Schedule|⌘D|clock
+Search|⌘E|magnifying-glass
+AI panel|⇧⌘O|robot
+Calendar|⇧⌘J|calendar-blank
+Previous tab|⌃⇧Tab|arrow-left
+Next tab|⌃Tab|arrow-right
+# Chat
+New message|⌘N|note
+Find in chat|⌘F|chat-circle-dots
+Back in chat|⌘[|arrow-bend-up-left
+Next in chat|⌘]|arrow-bend-up-right
+Write message|⇧⌘E|pencil-simple
+First unread|⌃⌘N|bell
+Latest message|⇧⌘U|arrow-line-down
+Chat list|⇧⌘L|list
+Screenshot|⌘T|image
+@ Everyday|Mute, camera, sharing and chat under one hand, then joining and messages outside the call.
+- Meeting|Change view,Full screen,Mute,Video,Share screen,Raise hand,Participants,Meeting chat,Reactions,Pause share,Copy invite,Record,,,,Previous tab,Next tab,Previous page,Next page
+- Between calls|Join meeting,Schedule,Search,New message,Write message,Find in chat,First unread,Latest message,Calendar,AI panel,Screenshot,New meeting,,,,Previous tab,Next tab,Back in chat,Next in chat
+@ Hard to reach|Host controls, recording and quick reactions that normally hide in menus.
+- Host|Mute everyone,Unmute all,Mute,Video,Pause share,Switch camera,Small window,Two monitors,Pin controls,Copy invite,Pause record,Record,,,,Previous tab,Next tab,Previous page,Next page
+- React|Raise hand,Reactions,Clap,Thumbs up,Heart,Laugh,Celebrate,Meeting chat,Participants,AI panel,Full screen,Floating bar,,,,Previous tab,Next tab,Previous page,Next page"#
+        _ => ""
+    }
+}

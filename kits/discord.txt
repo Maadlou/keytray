@@ -1,0 +1,59 @@
+Discord|com.hnc.Discord
+# Getting around
+Quick switch|⌘K|swap
+Prev channel|⌥↑|caret-up
+Next channel|⌥↓|caret-down
+Prev server|⌥⌘↑|arrow-up
+Next server|⌥⌘↓|arrow-down
+Prev unread|⌥⇧↑|arrow-line-up
+Next unread|⌥⇧↓|arrow-line-down
+Prev mention|⌥⇧⌘↑|caret-up
+Next mention|⌥⇧⌘↓|caret-down
+Back|⌘[|arrow-left
+Forward|⌘]|arrow-right
+Voice channel|⌥⌘←|speaker-high
+DMs or server|⌥⌘→|envelope-simple
+# Voice
+Mute|⇧⌘M|microphone-slash
+Deafen|⇧⌘D|headphones
+Start call|⌃'|phone
+Answer call|⌘Return|check-circle
+Soundboard|⇧⌘B|music-notes
+# Messages
+Scroll up|Page Up|arrow-up
+Scroll down|Page Down|arrow-down
+Oldest unread|⇧Page Up|clock-counter-clockwise
+Mark read|Esc|check
+Read server|⇧Esc|check
+Emoji|⌘E|smiley
+GIFs|⌘G|film-strip
+Stickers|⌘S|image
+Upload file|⇧⌘U|upload-simple
+New thread|⌥⇧⌘N|chat-circle-dots
+Copy link|⇧⌘L|link
+Bold|⌘B|text-b
+# Search and panels
+Find|⌘F|magnifying-glass
+Search all|⇧⌘F|globe
+Inbox|⌘I|bell
+Pins|⌘P|map-pin
+Member list|⌘U|users
+Add server|⇧⌘N|plus
+Shortcuts|⌘/|keyboard
+Settings|⌘,|gear-six
+Help|⇧⌘H|question
+# Editing
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-bend-up-right
+Cut|⌘X|scissors
+Copy|⌘C|copy
+Paste|⌘V|clipboard-text
+Select all|⌘A|selection-all
+# Window
+Reload|⌘R|arrow-clockwise
+Minimise|⌘M|minus-square
+Close window|⌘W|x-circle
+@ Everyday|Mute and deafen under your fingers, channels on the knob and the conversation on the roller.
+- Chat|Quick switch,Find,Mute,Deafen,Voice channel,Inbox,Emoji,GIFs,Upload file,Next unread,Member list,Mark read,Oldest unread,Back,,Scroll down,Scroll up,Prev channel,Next channel
+@ Hard to reach|Unread channels, mentions, servers and calls: the ones that need two or three modifiers.
+- Reach|Start call,Answer call,Mute,Deafen,Prev mention,Next mention,Voice channel,Soundboard,Upload file,Copy link,Search all,Read server,Oldest unread,DMs or server,,Next unread,Prev unread,Prev server,Next server

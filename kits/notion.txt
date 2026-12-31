@@ -1,0 +1,64 @@
+Notion|notion.id
+# Pages
+New page|⌘N|note
+Search|⌘P|magnifying-glass
+Find in page|⌘F|text-t
+Go back|⌘[|arrow-left
+Go forward|⌘]|arrow-right
+Up a level|⇧⌘U|arrow-bend-up-left
+Next row page|⌃⇧J|caret-down
+Previous row page|⌃⇧K|caret-up
+Copy page link|⌘L|link
+Copy page name|⌥⌘L|copy
+Comment|⇧⌘M|chat-circle
+# Blocks
+Text|⌥⌘0|text-aa
+Heading 1|⌥⌘1|number-one
+Heading 2|⌥⌘2|number-two
+Heading 3|⌥⌘3|number-three
+To-do|⌥⌘4|check-circle
+Bullets|⌥⌘5|list-bullets
+Numbers|⌥⌘6|hash
+Toggle list|⌥⌘7|caret-right
+Code block|⌥⌘8|brackets-curly
+Sub-page|⌥⌘9|file
+All toggles|⌥⌘T|rows
+Duplicate|⌘D|plus-square
+Indent|Tab|arrow-right
+Outdent|⇧Tab|arrow-left
+# Edit
+Bold|⌘B|text-b
+Italic|⌘I|text-italic
+Underline|⌘U|text-underline
+Strikethrough|⇧⌘S|minus
+Inline code|⌘E|code
+Add link|⌘K|arrow-square-out
+Last colour|⇧⌘H|paint-bucket
+Edit block|⌘/|pencil-simple
+Open or tick|⌘Return|check
+Block up|⇧⌘↑|arrow-up
+Block down|⇧⌘↓|arrow-down
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Paste plain|⇧⌘V|clipboard-text
+# Tabs and windows
+New tab|⌘T|plus
+Close tab|⌘W|x
+Reopen tab|⇧⌘T|clock-counter-clockwise
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+New window|⇧⌘N|app-window
+Previous workspace|⌃⇧[|skip-back
+Next workspace|⌃⇧]|skip-forward
+# View
+Side bar|⌘\|sidebar-simple
+Dark mode|⇧⌘L|moon
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|frame-corners
+@ Everyday|Style text and move blocks as you write, then find your way between pages and tabs.
+- Write|New page,Search,Bold,Italic,Add link,Inline code,Heading 2,To-do,Bullets,Toggle list,Comment,Copy page link,Edit block,Open or tick,,Block down,Block up,Undo,Redo
+- Browse|Close tab,New tab,Go back,Go forward,Up a level,Search,Previous row page,Next row page,Find in page,Copy page link,Side bar,Dark mode,Actual size,Reopen tab,,Zoom out,Zoom in,Previous tab,Next tab
+@ Hard to reach|Every block type on its own key, plus the page and workspace shortcuts nobody remembers.
+- Blocks|Sub-page,Code block,Text,Heading 1,Heading 2,Heading 3,To-do,Bullets,Numbers,Toggle list,All toggles,Last colour,Edit block,Duplicate,,Block down,Block up,Outdent,Indent
+- Pages|Reopen tab,New window,Previous row page,Next row page,Up a level,Comment,Copy page name,Copy page link,Paste plain,Strikethrough,Side bar,Dark mode,Open or tick,,,Next tab,Previous tab,Previous workspace,Next workspace

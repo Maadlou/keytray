@@ -394,6 +394,8 @@ test "a menu closes on a click beside it, which does nothing else" {
 test "in a narrow window the list opens over the page" {
     provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
         let d = desk(440.0, 860.0)
+        // As someone comes to it: the list starts with the group of the key's own action.
+        d.take([.Keys(.Select(3))])
         d.click(page().child("body").child("panel").child("do").child("choose"))
         assert d.s.keys_ui.choosing
         let want = d.s.offers()[1].action.clone()

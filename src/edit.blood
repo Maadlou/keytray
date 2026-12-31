@@ -120,27 +120,28 @@ priv fn print_action(all: [Offer], icon: str) -> Action {
     Action {}
 }
 /// Whether a key does what this icon says.
-pub fn Action.fits(a: Action, icon: str) -> bool { a.icon_name() == icon || a.title() == printed_name(icon) || a.kind != .None && a.same(print_action(figma_actions(), icon)) }
+pub fn Action.fits(a: Action, all: [Offer], icon: str) -> bool { a.icon_name() == icon || a.title() == printed_name(icon) || a.kind != .None && a.same(print_action(all, icon)) }
 /// Makes key `i` do what's printed on its cap. A key that did that already gets what this one did, so nothing is lost.
 /// If it still does nothing it gets one of `SPARE_KEYS`.
 priv fn fit_key(all: [Offer], mut keys: Vec<Action>, caps: [Cap], i: u64) {
     let a = print_action(all, caps[i].icon)
-    if a.kind != .None && !keys[i].fits(caps[i].icon) {
+    if a.kind != .None && !keys[i].fits(all, caps[i].icon) {
         if keys.find_index({ k => k.same(a) }) is .Some(j) && caps[j].icon != caps[i].icon { keys[j] = keys[i].clone() }
         keys[i] = move a
     }
     if keys[i].kind != .None { return }
     for name in SPARE_KEYS.split(",") {
         let a = action_named(all, name)
-        if !keys.any({ k => k.same(a) }) { keys[i] = move a; return }
+        if a.kind != .None && !keys.any({ k => k.same(a) }) { keys[i] = move a; return }
     }
+    for o in all { if !keys.any({ k => k.same(o.action) }) { keys[i] = o.action.clone(); return } }
 }
 /// What the 12 keys do on a profile's first layer, the one the caps are about.
 pub fn Doc.top_keys(d: Doc, profile: u64) -> Vec<Action> { [d.profiles[profile].layers[0].slots[i].clone() for i in 0..KEYS] }
 priv fn Doc.put_keys(mut d: Doc, profile: u64, keys: [Action]) { for i in 0..KEYS { if d.profiles[profile].layers[0].slots[i] != keys[i] { d.put_action(profile, 0, i, keys[i].clone()) } } }
 /// The keys of a profile made to fit the caps of the look on show: icons match, and none does nothing.
 pub fn Doc.fitted_keys(d: Doc, profile: u64) -> Vec<Action> {
-    let all = figma_actions()
+    let all = d.offers_of(profile).1
     let keys = d.top_keys(profile)
     let caps = d.looks[d.look_index()].caps.clone()
     // Icons first, so a spare is never one that an icon needs.
@@ -152,10 +153,11 @@ pub fn Doc.fitted_keys(d: Doc, profile: u64) -> Vec<Action> {
 pub fn Doc.look_keys(d: Doc, profile: u64, id: u32) -> Vec<Action> {
     if id == d.look { return d.top_keys(profile) }
     for k in d.profiles[profile].look_keys { if k.look == id { return k.keys.clone() } }
-    let all = figma_actions()
+    let all = d.offers_of(profile).1
     let new = Doc { profiles: [d.profiles[profile].clone()], looks: [l.clone() for l in d.looks if l.id == id], look: id }
     if new.looks.is_empty() { return d.top_keys(profile) }
-    for (look, names) in LOOK_KEYS { if look == id { let n = names.split(","); for i in 0..KEYS { new.profiles[0].layers[0].slots[i] = action_named(all, n[i]) } } }
+    // Another app's keys stay what they are; only its icons have to be right.
+    if !d.other_app(profile) { for (look, names) in LOOK_KEYS { if look == id { let n = names.split(","); for i in 0..KEYS { new.profiles[0].layers[0].slots[i] = action_named(all, n[i]) } } } }
     new.fitted_keys(0)
 }
 /// Remembers what the keys of a profile do in the look on show.
@@ -175,7 +177,7 @@ pub fn Doc.show_look(mut d: Doc, profile: u64, id: u32) {
 pub fn Doc.put_cap(mut d: Doc, profile: u64, key: u64, move c: Cap, from: Option<u64>) {
     let l = d.look_index()
     let keys = d.top_keys(profile)
-    if from is .Some(k) { d.looks[l].caps.swap(k, key); keys.swap(k, key) } else { d.looks[l].caps[key] = move c; fit_key(figma_actions(), mut keys, d.looks[l].caps, key) }
+    if from is .Some(k) { d.looks[l].caps.swap(k, key); keys.swap(k, key) } else { d.looks[l].caps[key] = move c; fit_key(d.offers_of(profile).1, mut keys, d.looks[l].caps, key) }
     d.put_keys(profile, keys)
 }
 /// Makes the keys on show fit their caps.

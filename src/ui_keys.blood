@@ -320,7 +320,7 @@ priv fn State.finish_name(mut s: State) {
 }
 
 /// Gets the panel ready for the slot that's selected now.
-priv fn State.ready_panel(mut s: State) {
+pub fn State.ready_panel(mut s: State) {
     let a = s.at(s.slot)
     s.keys_ui.pick = tab_of(a.kind)
     s.keys_ui.website = if a.kind == .Web { a.target.clone() } else { "" }
@@ -331,7 +331,7 @@ priv fn State.ready_panel(mut s: State) {
     s.keys_ui.everything = false
     s.keys_ui.countdown = 0u32
     s.keys_ui.lead = ""
-    for o in figma_actions() { if o.action.same(a) { s.keys_ui.lead = o.group.clone(); break } }
+    for o in s.doc.offers_of(s.profile).1 { if o.action.same(a) { s.keys_ui.lead = o.group.clone(); break } }
     s.stage.dirty = true
 }
 
@@ -371,7 +371,7 @@ pub fn on_keys(mut s: State, move m: KeysMsg, mut c: ui.Cmds<Msg>) needs { Mac, 
     match move m {
         .Recorded(code) => {
             s.keys_ui.recording = false
-            if code != 0u32 { s.give(named(code)) }
+            if code != 0u32 { s.give(s.doc.named_for(s.profile, code)) }
         }
         .Chosen(path) => s.give(Action { kind: .Open, target: path.clone() })
         .Select(n) => {

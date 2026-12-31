@@ -32,6 +32,7 @@ pub enum Msg {
     /// Something was dragged from one place to another: a slot, or 100 and up for a cap in the bag.
     Dropped { from: u64, to: u64 }
     Keys(KeysMsg)
+    Kits(KitsMsg)
     Caps(CapsMsg)
     Lights(LightsMsg)
     Agent(AgentMsg)
@@ -98,6 +99,7 @@ pub struct State {
     /// Lists that should scroll to something in them: the list, then what.
     pub reach: Vec<(ui.Id, ui.Id)> = []
     pub keys_ui: KeysUi = KeysUi {}
+    pub kits_ui: KitsUi = KitsUi {}
     pub caps_ui: CapsUi = CapsUi {}
     pub lights_ui: LightsUi = LightsUi {}
     pub agent_ui: AgentUi = AgentUi {}
@@ -122,7 +124,7 @@ pub fn draw(id: WinId, s: State, mut v: ui.View<Msg>) {
             if s.first { draw_first(s, mut v, p); return }
             draw_bar(s, mut v, p)
             match s.tab {
-                .Keys => draw_keys(s, mut v, p)
+                .Keys => if s.kits_ui.open { draw_kits(s, mut v, p) } else { draw_keys(s, mut v, p) }
                 .Caps => draw_caps(s, mut v, p)
                 .Lights => draw_lights(s, mut v, p)
                 .Agent => draw_agent(s, mut v, p)
@@ -200,7 +202,7 @@ pub fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Mac, Scene
         .Sized(i) => { s.w = i.w; s.h = i.h; s.stage.away = !i.focused }
         .Close => s.close_window()
         .Quit => { s.goodbye(); c.quit() }
-        .Go(t) => { if s.tab == .Lights && t != .Lights { s.leave_lights() }; s.tab = t; s.stage.dirty = true; if t == .Agent { s.show_suggestion() }; s.reach_chosen() }
+        .Go(t) => { if s.tab == .Lights && t != .Lights { s.leave_lights() }; s.tab = t; s.kits_ui.open = false; s.stage.dirty = true; if t == .Agent { s.show_suggestion() }; s.reach_chosen() }
         .Undo => s.undo()
         .Redo => s.redo()
         .PutOnPad => { let _ = s.put_on_pad() }
@@ -210,10 +212,11 @@ pub fn update(mut s: State, move m: Msg, mut c: ui.Cmds<Msg>) needs { Mac, Scene
         .HidePeek(n) => s.hide_peek(n)
         .NextStep => s.go_on(mut c)
         .Stage(m) => on_stage(mut s, move m, mut c)
-        .Picked(n) => { if s.tab == .Caps { on_caps(mut s, .Pad(n), mut c) } else if s.tab == .Keys { on_keys(mut s, .Select(n), mut c) } }
+        .Picked(n) => { if s.tab == .Caps { on_caps(mut s, .Pad(n), mut c) } else if s.shows_kits() { if n >= SLOTS { on_kits(mut s, .Layer(s.kits_ui.layer + 1)) } } else if s.tab == .Keys { on_keys(mut s, .Select(n), mut c) } }
         .PickedCap(n) => on_caps(mut s, .Bag(n), mut c)
         .Dropped { from, to } => { if s.tab == .Caps { on_caps(mut s, .Drop { from, to }, mut c) } else if s.tab == .Keys { on_keys(mut s, .Swap { from, to }, mut c) } }
         .Keys(m) => on_keys(mut s, move m, mut c)
+        .Kits(m) => { on_kits(mut s, move m); if !s.kits_ui.open { s.ready_panel() } }
         .Caps(m) => on_caps(mut s, move m, mut c)
         .Lights(m) => on_lights(mut s, move m, mut c)
         .Agent(m) => on_agent(mut s, move m, mut c)

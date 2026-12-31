@@ -1,0 +1,121 @@
+/// Layouts for apps: the files that come with Keytray, and using them.
+namespace keytray
+
+test "every layout is whole: known shortcuts, icons that exist, twelve keys and four turns" {
+    for (id, name, bundles) in KITS {
+        let k = read_kit(id)
+        assert k.name == name && k.apps == bundles.split(",") && k.sets.len() >= 2
+        for i in 0..k.offers.len() {
+            let a = k.offers[i].action
+            assert a.code != 0u32 && icon_exists(a.icon) && !a.name.is_empty() && !k.offers[i].group.is_empty()
+            for j in 0..i { assert k.offers[j].action.name != a.name }
+        }
+        for t in k.sets {
+            assert !t.about.is_empty() && !t.layers.is_empty() && t.layers.len() <= KIT_LAYERS
+            for l in t.layers {
+                assert l.slots.len() == SLOTS && !l.name.is_empty()
+                for i in 0..SLOTS {
+                    if i == MARK_TOUCH { assert l.slots[i].kind == .None }
+                    else if i != ROLLER_PRESS && i != KNOB_PRESS { assert l.slots[i].kind == .Keys && l.slots[i].code != 0u32 }
+                }
+                // Twelve different things.
+                for i in 0..KEYS { for j in 0..i { assert !l.slots[i].same(l.slots[j]) } }
+            }
+        }
+    }
+}
+test "an app gets its own profile, and another layout replaces only its keys" {
+    let s = State { link: .Ready }
+    s.doc.profiles = [figma_profile()]
+    s.doc.profiles[0].layers[0].slots[3] = Action { kind: .Layer, code: 1u32 }
+    s.doc = std.mem.replace(mut s.doc, Doc {}).normalized()
+    let was = s.doc.clone()
+    let k = read_kit("ink")
+    let p: u64 = 0
+    s.edit(.You, "", "a") { mut d => p = d.use_kit(k, k.sets[0], []) }
+    assert p == 1 && s.doc.profiles.len() == 2 && s.doc.profiles[1].apps == k.apps && s.doc.profiles[0] == was.profiles[0]
+    assert s.doc.has_kit(1, k.sets[0]) && !s.doc.has_kit(1, k.sets[1])
+    // The key that goes to a layer is the pad's own, so it's the same everywhere.
+    assert s.doc.profiles[1].layers[0].slots[3].kind == .Layer
+    let mine = Action { kind: .Keys, name: "Mine", code: code_parse("⌃⌥K") ?? 0u32 }
+    s.edit(.You, "", "b") { mut d => d.profiles[1].layers[3].slots[0] = mine.clone() }
+    s.edit(.You, "", "c") { mut d => p = d.use_kit(k, k.sets[1], []) }
+    assert p == 1 && s.doc.profiles.len() == 2 && s.doc.has_kit(1, k.sets[1]) && s.doc.profiles[1].layers[3].slots[0].same(mine)
+    // Going back to one with fewer layers leaves nothing behind.
+    s.edit(.You, "", "d") { mut d => p = d.use_kit(k, k.sets[0], []) }
+    for l in k.sets[0].layers.len()..KIT_LAYERS { for i in 0..SLOTS { let kind = s.doc.profiles[1].layers[l].slots[i].kind; assert kind == .None || kind.pad_only() } }
+    for i in 0..4u64 { s.undo() }
+    assert s.doc == was
+}
+test "one layer for every app stays on the pad" {
+    let d = Doc { profiles: [figma_profile()] }.normalized()
+    let k = read_kit("ink")
+    let was = d.clone()
+    d.put_kit_layer(0, 2, k.sets[0].layers[0])
+    assert d.profiles[0].layers[2].name == k.sets[0].layers[0].name
+    for i in 0..KEYS { assert d.profiles[0].layers[2].slots[i].same(k.sets[0].layers[0].slots[i]) }
+    for l in [0u64, 1, 3] { assert d.profiles[0].layers[l] == was.profiles[0].layers[l] }
+}
+test "a key that holds a modifier keeps doing that in every app" {
+    let d = Doc { profiles: [figma_profile()] }.normalized()
+    let k = read_kit("ink")
+    let hold = Action { kind: .Keys, code: 0xE3u32 }
+    for l in 0..LAYERS { d.profiles[0].layers[l].slots[0] = hold.clone() }
+    let was = d.profiles[0].clone()
+    let p = d.use_kit(k, k.sets[0], [])
+    assert d.profiles[0] == was && d.has_kit(p, k.sets[0])
+    for l in 0..LAYERS { assert d.profiles[p].layers[l].slots[0].same(hold) }
+    assert d.profiles[p].layers[0].slots[1].same(k.sets[0].layers[0].slots[1])
+    // So the pad still does it by itself.
+    assert d.slot_code(0, 0) == hold.code && d.slot_code(0, 1) == hidden_code(0, 1)
+}
+test "another tab closes the layouts, so Change in Caps shows its key" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        let d = desk(1280.0, 820.0)
+        d.take([.Kits(.Open), .Go(.Caps)])
+        d.s.caps_ui.key = .Some(4)
+        d.take([.Caps(.Edit)])
+        assert d.s.tab == .Keys && !d.s.shows_kits() && d.s.slot == 4
+    }
+}
+
+test "an app's own actions are offered in its profile" {
+    let d = Doc { profiles: [figma_profile()] }.normalized()
+    let k = read_kit("ink")
+    assert d.offers_of(0).0 == "Figma" && !d.other_app(0)
+    let p = d.use_kit(k, k.sets[0], [])
+    let (name, all) = d.offers_of(p)
+    assert name == "Ink" && all.len() == k.offers.len() && d.other_app(p)
+    assert kit_of(["com.example.nothing"]) is .None
+}
+
+priv fn kits_id() -> ui.Id { ui.key("root").child("page").child("kits") }
+test "looking through layouts changes nothing until one is used" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        for (w, h) in [(1280.0f32, 820.0f32), (900.0f32, 640.0f32), (440.0f32, 780.0f32)] {
+            let d = desk(w, h)
+            d.s.apps = [AppInfo { bundle: "dev.ink.editor", name: "Ink", path: "/Applications/Ink.app" }]
+            let was = d.s.doc.clone()
+            d.take([.Kits(.Open)])
+            assert d.s.shows_kits()
+            d.click(kits_id().child("apps").child("list").child("ink"))
+            assert d.s.kits_ui.kit.id == "ink" && d.s.doc == was
+            let right = kits_id().child("right")
+            d.take([.Kits(.Set(1))])
+            assert d.s.kits_ui.set == 1 && d.s.kit_at(0).same(d.s.kits_ui.kit.sets[1].layers[0].slots[0])
+            d.key(.Right, ui.Mods {})
+            let n = d.s.kits_ui.kit.sets[1].layers.len()
+            assert d.s.kits_ui.layer == 1 % n && d.s.doc == was
+            d.click(right.child("go").child("use"))
+            assert !d.s.shows_kits() && d.s.profile == d.s.doc.profiles.len() - 1 && d.s.doc.has_kit(d.s.profile, read_kit("ink").sets[1])
+            assert d.s.doc.profiles[d.s.profile].apps == ["dev.ink.editor"]
+            // It opens on the one in use.
+            d.take([.Kits(.Open)])
+            assert d.s.kits_ui.kit.id == "ink" && d.s.kits_ui.set == 1
+            d.key(.Escape, ui.Mods {})
+            assert !d.s.shows_kits()
+            d.s.undo()
+            assert d.s.doc == was
+        }
+    }
+}

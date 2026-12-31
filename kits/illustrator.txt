@@ -1,0 +1,79 @@
+Illustrator|com.adobe.illustrator
+# Tools
+Select|V|cursor
+Direct select|A|cap-arrow
+Pen|P|cap-pen
+Curvature|⇧`|spiral
+Type|T|cap-text
+Rectangle|M|cap-rect
+Ellipse|L|cap-ellipse
+Line|\|cap-line
+Brush|B|paint-brush
+Pencil|N|cap-pencil
+Shape builder|⇧M|shapes
+Eyedropper|I|eyedropper
+Gradient|G|circle-half
+Artboard|⇧O|cap-frame
+# More tools
+Scissors|C|scissors
+Eraser|⇧E|eraser
+Rotate|R|arrows-clockwise
+Reflect|O|flip-horizontal
+Scale|S|cap-scale
+Width|⇧W|waves
+Free transform|E|bounding-box
+Smaller brush|[|minus
+Bigger brush|]|plus
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Paste in front|⌘F|copy
+Paste behind|⌘B|stack
+Paste in place|⇧⌘V|clipboard-text
+Transform again|⌘D|repeat
+Move by|⇧⌘M|cap-move
+Deselect|⇧⌘A|x-circle
+# Arrange
+Group|⌘G|folder
+Ungroup|⇧⌘G|folder-open
+Forward|⌘]|arrow-up
+Backward|⌘[|arrow-down
+To front|⇧⌘]|arrow-line-up
+To back|⇧⌘[|arrow-line-down
+Lock|⌘2|lock-simple
+Unlock all|⌥⌘2|lock-simple-open
+Hide|⌘3|eye-slash
+Show all|⌥⌘3|eye
+# Paths
+Join|⌘J|link
+Average|⌥⌘J|diamonds-four
+Clipping mask|⌘7|cap-mask
+Release mask|⌥⌘7|prohibit
+Compound path|⌘8|circles-three-plus
+Split compound|⌥⇧⌘8|link-break
+Outline type|⇧⌘O|text-aa
+Swap fill|⇧X|swap
+No fill|/|prohibit
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Fit artboard|⌘0|frame-corners
+Fit all|⌥⌘0|squares-four
+Outline view|⌘Y|circle-half
+Smart guides|⌘U|ruler
+Guides|⌘;|columns
+Bounding box|⇧⌘B|bounding-box
+Transparency|⇧⌘D|grid-nine
+# Type and file
+Bigger type|⇧⌘.|plus
+Smaller type|⇧⌘,|minus
+Save|⌘S|floppy-disk
+Save a copy|⌥⌘S|files
+Export screens|⌥⌘E|upload-simple
+Place file|⇧⌘P|image
+@ Everyday|Drawing tools and arranging, with undo, zoom and type size on the dials.
+- Draw|Artboard,Type,Select,Direct select,Pen,Shape builder,Rectangle,Ellipse,Brush,Eyedropper,Swap fill,Group,Outline view,Fit artboard,,Undo,Redo,Zoom out,Zoom in
+- Arrange|Group,Ungroup,Backward,Forward,Paste behind,Paste in front,Transform again,Join,Clipping mask,Lock,Hide,Save,Outline view,Fit artboard,,Undo,Redo,Smaller type,Bigger type
+@ Hard to reach|Masks, compound paths, stacking and export: the commands that need two or three modifiers.
+- Arrange|Lock,Unlock all,To back,To front,Ungroup,Paste in place,Hide,Show all,Clipping mask,Release mask,Move by,Deselect,Outline view,Fit all,,Undo,Redo,Zoom out,Zoom in
+- Paths|Outline view,Smart guides,Shape builder,Curvature,Join,Average,Compound path,Split compound,Bounding box,Transparency,Export screens,Outline type,Guides,Fit artboard,,Undo,Redo,Smaller type,Bigger type

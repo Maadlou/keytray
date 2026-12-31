@@ -73,7 +73,7 @@ test "no look has a key without something to do, and every icon tells the truth"
             assert keys[i].kind != .None
             for j in 0..i { assert !keys[i].same(keys[j]) }
             let c = s.look_caps()[i]
-            assert c.icon.is_empty() || keys[i].fits(c.icon)
+            assert c.icon.is_empty() || keys[i].fits(figma_actions(), c.icon)
         }
         // What the user had comes back with the look they had, also after quitting.
         s.doc = (std.json.decode<Doc>(std.json.encode(s.doc)) catch { _ => Doc {} }).normalized()

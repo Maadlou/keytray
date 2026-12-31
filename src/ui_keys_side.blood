@@ -37,6 +37,11 @@ pub fn keys_side(s: State, mut v: ui.View<Msg>, p: Pal) {
         profile_button(s, mut v, p)
         v.row("head", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, pad: ui.Insets { left: 8.0, top: 8.0 } }) { mut v => say(mut v, "t", "Layers", Ink { size: 15.0, face: FACE_BOLD, color: p.ink }) }
         for i in 0..LAYERS { layer_row(s, mut v, p, i) }
+        v.row("kits", ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(p.clear), hover_bg: .Some(p.wash(0.06)), radius: 8.0, pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+            icon(mut v, "i", "squares-four", 18.0, p.ink)
+            say(mut v, "t", "App layouts", Ink { face: FACE_BOLD, color: p.ink })
+        }
+        v.on_click(.Kits(.Open))
         spring_gap(mut v, "g")
         if s.h > 700.0 {
             v.row("how", ui.Box { w: .Fill, h: .Hug, gap: 10.0, pad: ui.Insets.xy(8.0, 0.0) }) { mut v =>

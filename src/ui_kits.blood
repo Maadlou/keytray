@@ -1,0 +1,222 @@
+/// Layouts for apps: pick an app, see each layout on the 3D pad, and use one. It takes the place of the Keys tab while it's open.
+namespace keytray
+
+pub struct KitsUi {
+    pub open: bool = false
+    /// The kit on show, read once when it's picked.
+    pub kit: Kit = Kit {}
+    pub set: u64 = 0
+    pub layer: u64 = 0
+    /// In a slim window the list of apps comes first and the layout after picking one.
+    pub picked: bool = false
+}
+pub enum KitsMsg {
+    Open
+    Close
+    App(str)
+    /// Slim windows: back to the list of apps.
+    Apps
+    Set(u64)
+    Layer(u64)
+    /// Uses the layout while its app is in front.
+    Use
+    /// Puts the layer on show on the layer being edited of the profile used everywhere.
+    UseLayer
+}
+
+/// Whether the layouts are on screen.
+pub fn State.shows_kits(s: State) -> bool { s.tab == .Keys && s.kits_ui.open && !s.first }
+priv fn State.kit_set(s: State) -> KitSet { let k = s.kits_ui; if k.set < k.kit.sets.len() { k.kit.sets[k.set].clone() } else { KitSet {} } }
+/// What a slot does with the layout on show, so with what stays.
+pub fn State.kit_at(s: State, slot: u64) -> Action {
+    let k = s.kits_ui
+    if k.set >= k.kit.sets.len() || k.layer >= k.kit.sets[k.set].layers.len() { return Action {} }
+    s.doc.kit_slot(k.layer, k.kit.sets[k.set].layers[k.layer], slot)
+}
+/// Says which of your keys a layout leaves alone, when it would have used them.
+priv fn State.kept_note(s: State) -> str {
+    let k = s.kits_ui
+    if k.set >= k.kit.sets.len() || k.layer >= k.kit.sets[k.set].layers.len() { return "" }
+    let from = k.kit.sets[k.set].layers[k.layer]
+    let kept: Vec<str> = [s.doc.profiles[0].layers[k.layer].slots[i].title() for i in 0..SLOTS if from.slots[i].kind != .None && s.doc.keeps(k.layer, i)]
+    if kept.is_empty() { return "" }
+    "Your ${std.text.join(kept, " and ")} ${if kept.len() == 1 { "stays where it is, so it keeps" } else { "stay where they are, so they keep" }} working in every app."
+}
+/// The apps of a kit that are on this Mac.
+priv fn State.kit_apps(s: State, ids: [str]) -> Vec<AppInfo> { [a.clone() for a in s.apps if ids.any({ b => b == a.bundle })] }
+
+priv fn State.show_kit(mut s: State, id: str) {
+    s.kits_ui.kit = read_kit(id)
+    s.kits_ui.set = 0
+    s.kits_ui.layer = 0
+    // The one that's in use, when there is one.
+    if s.doc.kit_profile(s.kits_ui.kit) is .Some(p) { for i in 0..s.kits_ui.kit.sets.len() { if s.doc.has_kit(p, s.kits_ui.kit.sets[i]) { s.kits_ui.set = i } } }
+    s.reach.push((list_id(), list_id().child(id)))
+    s.stage.dirty = true
+}
+priv fn list_id() -> ui.Id { ui.key("root").child("page").child("kits").child("apps").child("list") }
+
+pub fn on_kits(mut s: State, move m: KitsMsg) needs { Mac } {
+    match move m {
+        .Open => {
+            Mac.list(0u32)
+            s.kits_ui.open = true
+            s.kits_ui.picked = false
+            s.keys_ui.popup = .None
+            s.keys_ui.choosing = false
+            // The profile being edited says which app; else the app last in front; else the first that's here.
+            let at = kit_of(s.doc.profiles[s.profile].apps)
+            if at is .None { at = kit_of([s.front.clone()]) }
+            let id = if at is .Some(i) { KITS[i].0.clone() } else { KITS[0].0.clone() }
+            s.show_kit(id)
+        }
+        .Close => { s.kits_ui.open = false }
+        .App(id) => { s.show_kit(id); s.kits_ui.picked = true }
+        .Apps => s.kits_ui.picked = false
+        .Set(i) => { s.kits_ui.set = i; s.kits_ui.layer = 0 }
+        .Layer(i) => { let n = s.kit_set().layers.len(); s.kits_ui.layer = if n == 0 { 0 } else { i % n } }
+        .Use => {
+            let k = s.kits_ui.kit.clone()
+            let set = s.kit_set()
+            if set.layers.is_empty() { return }
+            let apps = [a.bundle.clone() for a in s.kit_apps(k.apps)]
+            let at: u64 = 0
+            s.edit(.You, "", "Gave ${k.name} the ${set.name} layout") { mut d => at = d.use_kit(k, set, apps) }
+            s.profile = std.num.min(at, s.doc.profiles.len() - 1)
+            s.layer = s.kits_ui.layer
+            s.kits_ui.open = false
+        }
+        .UseLayer => {
+            let set = s.kit_set()
+            if s.kits_ui.layer >= set.layers.len() { return }
+            let from = set.layers[s.kits_ui.layer].clone()
+            let to = s.layer
+            s.edit(.You, "", "Put ${from.name} for ${s.kits_ui.kit.name} on layer ${to + 1}") { mut d => d.put_kit_layer(0, to, from) }
+            s.profile = 0
+            s.kits_ui.open = false
+        }
+    }
+    s.stage.dirty = true
+}
+
+pub fn draw_kits(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let h = s.body_h()
+    v.key(.Escape, ui.Mods {}, .Kits(.Close))
+    let n = s.kit_set().layers.len()
+    if n > 1 { v.key(.Right, ui.Mods {}, .Kits(.Layer(s.kits_ui.layer + 1))); v.key(.Left, ui.Mods {}, .Kits(.Layer(s.kits_ui.layer + n - 1))) }
+    let side = v.style(ui.Style { bg: .Some(p.surface) })
+    match s.room() {
+        .Slim => v.col("kits", ui.Box { w: .Fill, h: .Fixed { pt: h } }) { mut v =>
+            if !s.kits_ui.picked { v.col("apps", ui.Box { w: .Fill, h: .Fill, style: side }) { mut v => app_list(s, mut v, p) }; return }
+            let top = std.num.max<f32>(h * 0.42, 200.0)
+            v.stack("stage", ui.Box { w: .Fill, h: .Fixed { pt: top } }) { mut v =>
+                draw_stage(s, mut v, s.w, top)
+                spot(mut v, "back", 12.0, 12.0) { mut v => button(mut v, "b", "All apps", Btn { icon: "arrow-left", h: 32.0 }, p, .Kits(.Apps)) }
+            }
+            v.col("right", ui.Box { w: .Fill, h: .Fill, gap: 14.0, style: side, pad: ui.Insets.all(16.0) }) { mut v => kit_panel(s, mut v, p) }
+        }
+        room => v.row("kits", ui.Box { w: .Fill, h: .Fixed { pt: h } }) { mut v =>
+            let left: f32 = if room == .Wide { 216.0 } else { 180.0 }
+            let right: f32 = if room == .Wide { 352.0 } else { 300.0 }
+            v.col("apps", ui.Box { w: .Fixed { pt: left }, h: .Fill, style: side }) { mut v => app_list(s, mut v, p) }
+            let w = s.w - left - right
+            v.stack("stage", ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+                draw_stage(s, mut v, w, h)
+                if room == .Wide { v.row("foot", ui.Box { w: .Fill, h: .Fill, align: .End, pad: ui.Insets { left: 20.0, bottom: 20.0 } }) { mut v => view_bar(s, mut v, p) } }
+            }
+            v.col("right", ui.Box { w: .Fixed { pt: right }, h: .Fill, gap: 16.0, style: side, pad: ui.Insets.all(20.0) }) { mut v => kit_panel(s, mut v, p) }
+        }
+    }
+}
+
+priv fn app_list(s: State, mut v: ui.View<Msg>, p: Pal) {
+    v.row("head", ui.Box { w: .Fill, h: .Hug, gap: 6.0, align: .Center, pad: ui.Insets { left: 12.0, top: 14.0, right: 12.0, bottom: 8.0 } }) { mut v =>
+        icon_button(mut v, "x", "arrow-left", 28.0, 16.0, p, .Kits(.Close))
+        v.describe_label("Back to your keys")
+        say(mut v, "t", "App layouts", Ink { size: 15.0, face: FACE_BOLD, color: p.ink })
+        v.describe_heading()
+    }
+    v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: v.style(ui.Style { pad: ui.Insets { left: 12.0, right: 12.0, bottom: 12.0 } }) }) { mut v =>
+        let missing = false
+        for pass in 0..2u64 { for i in 0..KITS.len() {
+            let here = s.kit_apps(KITS[i].2.split(","))
+            // Until the list of apps is in, all of them may be here.
+            let gone = here.is_empty() && !s.apps.is_empty()
+            if gone != (pass == 1) { continue }
+            if gone && !missing { missing = true; group_head(mut v, "no", "Not on this Mac", p) }
+            app_row(s, mut v, p, i, if here.is_empty() { "" } else { here[0].path.clone() })
+        } }
+    }
+}
+priv fn app_row(s: State, mut v: ui.View<Msg>, p: Pal, i: u64, path: str) {
+    let id = KITS[i].0.clone()
+    let on = s.kits_ui.kit.id == id && (s.room() != .Slim)
+    let used = false
+    for q in s.doc.profiles { if kit_of(q.apps) == .Some(i) { used = true } }
+    v.row(id, ui.Box { w: .Fill, h: .Fixed { pt: 40.0 }, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.wash(0.06) }), border: .Some(if on { p.ink } else { p.clear }), border_w: 1.5, radius: 9.0, pad: ui.Insets.xy(10.0, 0.0) }) }) { mut v =>
+        if path.is_empty() { icon(mut v, "i", "app-window", 20.0, p.muted) } else { v.icon("i", path, ui.Size { w: 22.0, h: 22.0 }, ui.IconSpec { kind: .File, tint: .Native {} }) }
+        v.text_box("t", KITS[i].1, .Fill, .Fixed { pt: 19.0 }, v.style(ui.Style { color: .Some(if path.is_empty() && !s.apps.is_empty() { p.muted } else { p.ink }), font: ui.Font.sized(13.0, if on { FACE_BOLD } else { FACE_MEDIUM }) }))
+        if used { icon(mut v, "c", "check", 14.0, p.muted) }
+    }
+    v.on_click(.Kits(.App(id)))
+    v.describe_label("${KITS[i].1}${if used { ", has its own keys" } else { "" }}")
+    v.describe_radio(on)
+}
+
+priv fn kit_panel(s: State, mut v: ui.View<Msg>, p: Pal) {
+    let k = s.kits_ui.kit
+    let set = s.kit_set()
+    let own = s.doc.kit_profile(k)
+    // In a low window the box about macOS scrolls away with the keys, so they keep their room.
+    let low = s.room() == .Slim || s.body_h() < 720.0
+    v.scroll("body", ui.Box { w: .Fill, h: .Fill, gap: 14.0, style: v.style(ui.Style { pad: ui.Insets.zero() }) }) { mut v =>
+        para(mut v, "t", k.name, Ink { size: 22.0, face: FACE_BOLD, color: p.ink })
+        v.describe_heading()
+        if k.sets.len() > 1 { tabs(mut v, "sets", [x.name.clone() for x in k.sets], s.kits_ui.set, true, p) { i => .Kits(.Set(i)) } }
+        para(mut v, "about", set.about, Ink { color: p.muted })
+        if !s.may_press && low { may_box(mut v, p) }
+        if set.layers.len() > 1 { v.row("layers", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+            for i in 0..set.layers.len() {
+                let on = i == s.kits_ui.layer
+                v.col_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, align: .Center, justify: .Center, style: v.style(ui.Style { bg: .Some(if on { p.raised } else { p.clear }), hover_bg: .Some(if on { p.raised } else { p.wash(0.05) }), border: .Some(if on { p.ink } else { p.line }), border_w: if on { 1.5 } else { 1.0 }, radius: 10.0, pad: ui.Insets.xy(6.0, 0.0) }) }) { mut v =>
+                    v.text_box("n", set.layers[i].name, .Fill, .Fixed { pt: 17.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.aligned(12.0, if on { FACE_BOLD } else { FACE_TEXT }, .Center) }))
+                }
+                v.on_click(.Kits(.Layer(i)))
+                v.describe_radio(on)
+            }
+        } }
+        v.col("keys", ui.Box { w: .Fill, h: .Hug }) { mut v =>
+            for (name, l, r, press) in [("Knob", KNOB_LEFT, KNOB_RIGHT, KNOB_PRESS), ("Roller", ROLLER_DOWN, ROLLER_UP, ROLLER_PRESS)] {
+                let words = "${s.kit_at(l).title()} and ${s.kit_at(r).title().lower()}"
+                let more = if s.kit_at(press).kind == .None { "" } else { ". Press: ${s.kit_at(press).title().lower()}" }
+                dial_line(mut v, name, "$words$more", p)
+            }
+            for i in 0..KEYS { kit_row(mut v, i, s.kit_at(i), p) }
+        }
+        let kept = s.kept_note()
+        if !kept.is_empty() { para(mut v, "kept", kept, Ink { size: 12.0, color: p.muted }) }
+    }
+    rule(mut v, "rule", p)
+    v.col("go", ui.Box { w: .Fill, h: .Hug, gap: 8.0 }) { mut v =>
+        let used = if own is .Some(i) { s.doc.has_kit(i, set) } else { false }
+        if !s.may_press && !low { may_box(mut v, p) }
+        button(mut v, "use", if used { "${k.name} uses this" } else { "Use in ${k.name}" }, Btn { kind: .Main, wide: true, off: used }, p, .Kits(.Use))
+        button(mut v, "one", "Put on layer ${s.layer + 1} for every app", Btn { wide: true }, p, .Kits(.UseLayer))
+        let about = if used { "Undo brings back what it had." } else if own is .Some(i) { "Replaces the keys in ${brief(s.doc.profiles[i].name)}. You can undo it." } else { "Your other keys stay. These come up when ${k.name} is in front." }
+        para(mut v, "a", about, Ink { size: 12.0, color: p.muted })
+    }
+}
+priv fn may_box(mut v: ui.View<Msg>, p: Pal) { allow_box(mut v, p, "macOS has to allow keys for one app first. Press Allow, then turn on Keytray in the list.") }
+priv fn dial_line(mut v: ui.View<Msg>, name: str, words: str, p: Pal) {
+    v.row(name, ui.Box { w: .Fill, h: .Hug, gap: 10.0, pad: ui.Insets { bottom: 8.0 } }) { mut v =>
+        v.text_box("n", name, .Fixed { pt: 44.0 }, .Fixed { pt: 19.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(13.0, FACE_TEXT) }))
+        para(mut v, "w", words, Ink { color: p.ink })
+    }
+}
+priv fn kit_row(mut v: ui.View<Msg>, i: u64, a: Action, p: Pal) {
+    v.row_ix(i, ui.Box { w: .Fill, h: .Fixed { pt: 30.0 }, gap: 10.0, align: .Center }) { mut v =>
+        icon(mut v, "i", a.icon_name(), 17.0, p.ink)
+        v.text_box("t", a.title(), .Fill, .Fixed { pt: 19.0 }, v.style(ui.Style { color: .Some(p.ink), font: ui.Font.sized(13.0, FACE_TEXT) }))
+        if a.kind == .Keys { shortcut(mut v, "k", a.code, 13.0, p.muted) }
+    }
+}

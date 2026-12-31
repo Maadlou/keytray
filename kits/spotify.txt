@@ -1,0 +1,54 @@
+Spotify|com.spotify.client
+# Playback
+Play or pause|Space|play
+Previous|⌘←|skip-back
+Next|⌘→|skip-forward
+Seek back|⇧⌘←|caret-left
+Seek forward|⇧⌘→|caret-right
+Volume down|⌘↓|speaker-low
+Volume up|⌘↑|speaker-high
+Shuffle|⌘S|shuffle
+Repeat|⌘R|repeat
+Like|⌥⇧B|heart
+Slower|⇧,|timer
+Faster|⇧.|lightning
+Devices|⌥⇧D|laptop
+# Go to
+Home|⌥⇧H|house
+Quick search|⌘K|magnifying-glass
+Search page|⌘L|browser
+Back|⌥⌘←|arrow-left
+Forward|⌥⌘→|arrow-right
+Now playing|⌥⇧J|map-pin
+Queue|⌥⇧Q|list-bullets
+Liked songs|⌥⇧S|star
+Made for you|⌥⇧M|sparkle
+New releases|⌥⇧N|rocket
+Charts|⌥⇧C|chart-bar
+Recents|⌥⇧Y|clock-counter-clockwise
+Friend activity|⌥⇧U|users
+# Library
+Library|⌥⇧0|book-open
+Playlists|⌥⇧1|music-notes
+Podcasts|⌥⇧2|microphone
+Artists|⌥⇧3|user
+Albums|⌥⇧4|record
+Audiobooks|⌥⇧5|headphones
+New playlist|⌘N|plus
+New folder|⇧⌘N|folder
+Filter page|⌘F|funnel
+Filter library|⌥⌘F|funnel
+# Window
+Library panel|⌥⇧L|sidebar-simple
+Playing panel|⌥⇧R|square-split-horizontal
+Preferences|⌘,|gear-six
+Zoom in|⇧⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Actual size|⌘0|number-one
+Full screen|⌃⌘F|arrows-out
+@ Everyday|Play, skip and like without hunting for the buttons; volume and seeking on the dials.
+- Listen|Shuffle,Repeat,Previous,Play or pause,Next,Like,Quick search,Liked songs,Playlists,Queue,Devices,Playing panel,,,,Seek back,Seek forward,Volume down,Volume up
+- Browse|Back,Forward,Home,Quick search,Filter page,Library,Artists,Albums,Podcasts,Audiobooks,Recents,Play or pause,,,,Previous,Next,Volume down,Volume up
+@ Hard to reach|Spotify's Option-Shift pages and panels, which few people remember, one press each.
+- Pages|Back,Forward,Like,Liked songs,Queue,Devices,Made for you,New releases,Charts,Recents,Library panel,Playing panel,,,,Previous,Next,Volume down,Volume up
+- Library|New playlist,New folder,Playlists,Artists,Albums,Podcasts,Library,Filter library,Audiobooks,Recents,Now playing,Friend activity,,,,Seek back,Seek forward,Slower,Faster

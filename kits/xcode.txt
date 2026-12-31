@@ -1,0 +1,84 @@
+Xcode|com.apple.dt.Xcode
+# Build and run
+Run|⌘R|play
+Run without build|⌃⌘R|rocket
+Stop|⌘.|stop
+Build|⌘B|wrench
+Test|⌘U|check-circle
+Test again|⌃⌥⌘G|repeat
+Clean|⇧⌘K|eraser
+Analyse|⇧⌘B|chart-bar
+Profile|⌘I|timer
+Previous device|⌃⌥⌘[|caret-left
+Next device|⌃⌥⌘]|caret-right
+Refresh preview|⌥⌘P|arrows-clockwise
+# Debug
+Pause or continue|⌃⌘Y|pause
+Step over|F6|arrow-bend-up-right
+Step into|F7|arrow-line-down
+Step out|F8|arrow-line-up
+Breakpoint|⌘\|record
+Breakpoints on or off|⌘Y|circle-half
+Run to line|⌃⌘C|skip-forward
+Debug area|⇧⌘Y|bug
+Console|⇧⌘C|terminal-window
+Clear console|⌘K|trash
+# Go to
+Open quickly|⇧⌘O|magnifying-glass
+Definition|⌃⌘J|map-pin
+Go back|⌃⌘←|arrow-left
+Go forward|⌃⌘→|arrow-right
+Counterpart|⌃⌘↑|swap
+Next issue|⌘'|warning
+Previous issue|⇧⌘'|warning-circle
+Fix all issues|⌃⌥⌘F|lightbulb
+Next change|⌃\|arrow-right
+Previous change|⌃⇧\|arrow-left
+Show in project|⇧⌘J|folder-open
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Comment|⌘/|code
+Re-indent|⌃I|list
+Format file|⌃⇧I|magic-wand
+Line up|⌥⌘[|arrow-up
+Line down|⌥⌘]|arrow-down
+Indent|⌘]|caret-right
+Outdent|⌘[|caret-left
+Edit in scope|⌃⌘E|pencil-simple
+Add next match|⌥⌘E|plus-square
+Add docs|⌥⌘/|book-open
+Quick actions|⇧⌘A|lightning
+# Find
+Find|⌘F|text-t
+Replace|⌥⌘F|shuffle
+Find in all|⇧⌘F|files
+Replace in all|⌥⇧⌘F|copy
+Next in all|⌃⌘G|caret-down
+Previous in all|⌃⇧⌘G|caret-up
+Callers|⌃⇧⌘H|link
+# View
+Project|⌘1|folder
+Editor only|⌘Return|file-text
+Preview|⌥⌘Return|eye
+Assistant|⌃⌥⌘Return|columns
+Split right|⌃⌘T|square-split-horizontal
+Split below|⌃⌥⌘T|square-split-vertical
+Coding assistant|⌘0|sparkle
+Library|⇧⌘L|shapes
+Minimap|⌃⇧⌘M|ruler
+Fold|⌥⌘←|stack-minus
+Unfold|⌥⌘→|stack-plus
+Previous tab|⇧⌘[|caret-left
+Next tab|⇧⌘]|caret-right
+# File
+Save|⌘S|floppy-disk
+New tab|⌘T|plus
+Close tab|⌘W|x
+Commit|⌥⌘C|git-branch
+@ Everyday|Build, run and get around your code, then step through it on the second layer.
+- Code|Stop,Save,Run,Build,Test,Open quickly,Go back,Go forward,Definition,Comment,Preview,Debug area,Find,Refresh preview,,Next issue,Previous issue,Undo,Redo
+- Debug|Stop,Run,Pause or continue,Step over,Step into,Step out,Breakpoint,Breakpoints on or off,Run to line,Console,Debug area,Clear console,Definition,Coding assistant,,Next issue,Previous issue,Previous tab,Next tab
+@ Hard to reach|Xcode's three-finger shortcuts: tidying code, changing the layout and switching devices.
+- Tidy|Clean,Format file,Add next match,Edit in scope,Re-indent,Add docs,Fold,Unfold,Counterpart,Show in project,Replace,Replace in all,Quick actions,Commit,,Line down,Line up,Previous change,Next change
+- Layout|Test again,Run without build,Preview,Refresh preview,Assistant,Editor only,Split right,Split below,Library,Minimap,Callers,Analyse,Find in all,,,Next in all,Previous in all,Previous device,Next device

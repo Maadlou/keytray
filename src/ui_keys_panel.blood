@@ -126,9 +126,11 @@ priv fn dial_rows(s: State, mut v: ui.View<Msg>, p: Pal, d: [u64; 3]) {
 
 /// Said only when macOS stops an action from working.
 priv fn permission(s: State, mut v: ui.View<Msg>, p: Pal) {
-    if !s.lacks_permission() { return }
+    if s.lacks_permission() { allow_box(mut v, p, "macOS has to allow this first. Press Allow, then turn on Keytray in the list.") }
+}
+pub fn allow_box(mut v: ui.View<Msg>, p: Pal, text: str) {
     v.row("allow", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center, style: v.style(ui.Style { bg: .Some(ui.Color.mix_srgb(p.surface, p.bad, 0.10)), radius: 8.0, pad: ui.Insets { left: 12.0, top: 8.0, right: 8.0, bottom: 8.0 } }) }) { mut v =>
-        para(mut v, "t", "macOS has to allow this first. Press Allow, then turn on Keytray in the list.", Ink { color: p.ink })
+        para(mut v, "t", text, Ink { color: p.ink })
         button(mut v, "b", "Allow", Btn { h: 32.0 }, p, .Keys(.AllowPressing))
     }
 }
@@ -165,7 +167,7 @@ pub fn panel_choices(s: State, mut v: ui.View<Msg>, p: Pal) {
     v.col("pick", ui.Box { w: .Fill, h: .Fill, gap: 4.0 }) { mut v =>
         if !writing {
             v.row("find", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0 }) { mut v =>
-                field(mut v, "search", if suits { "Search actions" } else if s.keys_ui.pick == .Open { "Search apps and shortcuts" } else if s.keys_ui.pick == .Action { "Search ${figma_actions().len()} Figma actions" } else { "Search everything" }, s.keys_ui.search, "magnifying-glass", p) { move t => .Keys(.Search(t)) }
+                field(mut v, "search", if suits { "Search actions" } else if s.keys_ui.pick == .Open { "Search apps and shortcuts" } else if s.keys_ui.pick == .Action { s.search_hint() } else { "Search everything" }, s.keys_ui.search, "magnifying-glass", p) { move t => .Keys(.Search(t)) }
                 if dial && !s.keys_ui.recording { button(mut v, "record", if s.room() == .Mid { "Record" } else { "Record keys" }, Btn { icon: "record" }, p, .Keys(.Record)) }
                 if dial && s.keys_ui.recording { button(mut v, "stop", "Press the keys", Btn { icon: "record" }, p, .Keys(.StopRecording)) }
             }
@@ -203,11 +205,13 @@ pub fn panel_choices(s: State, mut v: ui.View<Msg>, p: Pal) {
     }
 }
 
+priv fn State.search_hint(s: State) -> str { let (app, all) = s.doc.offers_of(s.profile); "Search ${all.len()} $app actions" }
+
 /// Pressing a dial suits one-off things.
 priv fn State.press_offers(s: State) -> Vec<Offer> {
     let out: Vec<Offer> = []
     let want: Vec<str> = ["Zoom to fit", "Zoom to 100%", "Hide the panels", "Play or pause", "Mute", "Mute microphone", "Show what keys do"]
-    for list in [figma_actions(), media_actions(), s.own_actions()] { for o in list { if want.contains(o.action.name) { out.push(o.clone()) } } }
+    for list in [s.doc.offers_of(s.profile).1, media_actions(), s.own_actions()] { for o in list { if want.contains(o.action.name) { out.push(o.clone()) } } }
     out
 }
 

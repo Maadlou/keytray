@@ -1,0 +1,85 @@
+Photoshop|com.adobe.Photoshop
+# Tools
+Move|V|cap-move
+Marquee|M|selection-all
+Lasso|L|spiral
+Object select|W|magic-wand
+Crop|C|corners-out
+Eyedropper|I|eyedropper
+Healing|J|sparkle
+Brush|B|paint-brush
+Clone stamp|S|copy
+Eraser|E|eraser
+Gradient|G|circle-half
+Pen|P|cap-pen
+Type|T|cap-text
+Shape|U|shapes
+# Brush and colour
+Smaller brush|[|minus
+Bigger brush|]|plus
+Softer brush|⇧[|sun-dim
+Harder brush|⇧]|sun
+Swap colours|X|swap
+Reset colours|D|circle-half
+Quick mask|Q|cap-mask
+# Edit
+Undo|⌘Z|arrow-counter-clockwise
+Redo|⇧⌘Z|arrow-clockwise
+Last state|⌥⌘Z|clock-counter-clockwise
+Transform|⌘T|bounding-box
+Paste in place|⇧⌘V|clipboard-text
+Copy merged|⇧⌘C|copy
+Fill foreground|⌥Delete|paint-bucket
+Fill background|⌘Delete|square
+Repeat filter|⌃⌘F|repeat
+# Layers
+New layer|⇧⌘N|stack-plus
+Copy to layer|⌘J|files
+Cut to layer|⇧⌘J|scissors
+Group|⌘G|folder
+Ungroup|⇧⌘G|folder-open
+Clipping mask|⌥⌘G|cap-mask
+Merge layers|⌘E|git-merge
+Stamp visible|⌥⇧⌘E|stack
+Move up|⌘]|arrow-up
+Move down|⌘[|arrow-down
+Lock layer|⌘/|cap-lock
+Hide layer|⌘,|eye-slash
+# Select
+Deselect|⌘D|x-circle
+Reselect|⇧⌘D|arrows-clockwise
+Invert select|⇧⌘I|swap
+Feather|⇧F6|cloud
+Select & mask|⌥⌘R|selection-all
+All layers|⌥⌘A|selection-all
+Layer above|⌥]|caret-up
+Layer below|⌥[|caret-down
+# Adjust
+Levels|⌘L|chart-bar
+Curves|⌘M|chart-line
+Hue|⌘U|palette
+Colour balance|⌘B|sliders-horizontal
+Black & white|⌥⇧⌘B|circle-half
+Desaturate|⇧⌘U|drop
+Camera Raw|⇧⌘A|camera
+Liquify|⇧⌘X|waves
+# View
+Zoom in|⌘=|magnifying-glass-plus
+Zoom out|⌘-|magnifying-glass-minus
+Fit screen|⌘0|frame-corners
+Rulers|⌘R|ruler
+Guides|⌘;|columns
+Screen mode|F|monitor
+# File
+Save|⌘S|floppy-disk
+Save a copy|⌥⌘S|files
+Export as|⌥⇧⌘W|upload-simple
+Quick PNG|⇧⌘'|download-simple
+Image size|⌥⌘I|image
+Canvas size|⌥⌘C|arrows-out
+@ Everyday|The tools and layer steps you use most, with undo, brush size and layer choice on the dials.
+- Retouch|Move,Crop,Brush,Eraser,Healing,Clone stamp,Lasso,Object select,Deselect,Transform,Copy to layer,Swap colours,Reset colours,Quick mask,,Undo,Redo,Smaller brush,Bigger brush
+- Layers|New layer,Copy to layer,Move down,Move up,Group,Clipping mask,Curves,Levels,Hue,Transform,Save,Merge layers,Last state,Hide layer,,Undo,Redo,Layer below,Layer above
+@ Hard to reach|The two- and three-modifier commands for layers, selections and export, without the long stretches.
+- Layers|New layer,Cut to layer,Clipping mask,Ungroup,Lock layer,Hide layer,Copy merged,Paste in place,Stamp visible,All layers,Fill foreground,Fill background,Last state,Fit screen,,Undo,Redo,Layer below,Layer above
+- Finish|Image size,Canvas size,Select & mask,Invert select,Camera Raw,Liquify,Feather,Reselect,Black & white,Desaturate,Save a copy,Export as,Repeat filter,Quick mask,,Undo,Redo,Softer brush,Harder brush
