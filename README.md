@@ -24,6 +24,12 @@
 
 ![The Caps tab, with the bag of caps under the pad](docs/media/caps.png)
 
+## Why only the Creator Micro V1?
+
+I built Keytray for the Work Louder x Figma Creator Micro V1. It's the only model I own. I don't have a V2 to test with, but I expect adding support would be straightforward if I could get my hands on one.
+
+If you have a V2 and want to help test it or [contribute code](CONTRIBUTING.md), I'd love to hear from you. [Open an issue](https://github.com/Maadlou/keytray/issues/new?template=feature-request.yml) and let me know how you'd like to help.
+
 ## Before you start
 
 - Keytray supports the Creator Micro V1 (USB `574C:E6E3`). The Mac app needs macOS 15 or later.
@@ -96,6 +102,7 @@ For another MCP client, give it the full path to the executable and the argument
 | [Architecture](docs/architecture.md) | How the app, the pad and the agent server fit together |
 | [Contributing](CONTRIBUTING.md) | Setup, folders and tests |
 | [Design](design) | The Ink file, pictures of every screen and the scripts behind the 3D model |
+| [Website](site/README.md) | Building and publishing keytray.maadlou.com |
 | [Releasing](docs/releasing.md) | Building and publishing both apps |
 | [Security](SECURITY.md) | Reporting a vulnerability and what Keytray protects |
 

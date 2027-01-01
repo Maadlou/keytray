@@ -18,7 +18,8 @@ On a Mac, you need macOS 15 or later and Xcode's command line tools. On Windows,
 | `native` | macOS, USB and 3D drawing, in Objective-C and C. `native/win` has the same for Windows |
 | `assets` | Fonts, 3D models and the shader that ship in the app |
 | `scripts` | Building the app, tests and the icon font |
-| `design` | The Ink file, screens and 3D model sources |
+| `design` | The Ink file, screens, 3D model sources and the website's 3D box and leaflet |
+| `site` | The [website](site/README.md) |
 | `docs` | Architecture and pictures |
 
 ## Make a change
