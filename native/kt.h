@@ -18,6 +18,7 @@ int32_t kt_start(const uint8_t *assets, size_t an, const uint8_t *home, size_t h
 uint64_t kt_assets(uint8_t *out, size_t n);
 bool kt_quiet(void);
 uint64_t kt_next(uint8_t *out, size_t n);
+bool kt_waiting(void);
 uint32_t kt_triggers(const uint32_t *pairs, size_t n);
 void kt_run(uint32_t kind, uint32_t code, const uint8_t *t, size_t n, uint32_t wait_ms);
 void kt_hold(uint32_t code, bool down);
@@ -78,6 +79,8 @@ const uint8_t *kt_pad_rows(const uint8_t answer[32]);
 
 // scene.m
 int32_t kt_scene_open(const uint8_t *assets, size_t n);
+// What the last kt_scene_draw made, as bytes: blue, green, red, alpha. Only on Windows, where Blood takes no textures.
+bool kt_scene_pixels(uint8_t *to, size_t n);
 bool kt_scene_paint(const uint8_t *part, size_t pn, const uint8_t *look, size_t ln);
 uint64_t kt_scene_draw(uint32_t view, const kt_shot *s, uint32_t w, uint32_t h);
 int32_t kt_scene_pick(uint32_t view, const kt_shot *s, uint32_t w, uint32_t h, float x, float y);

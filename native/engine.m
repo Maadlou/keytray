@@ -51,6 +51,12 @@ uint64_t kt_next(uint8_t *out, size_t n) {
         return d.length;
     }
 }
+bool kt_waiting(void) {
+    pthread_mutex_lock(&lock);
+    const bool yes = events.count > 0;
+    pthread_mutex_unlock(&lock);
+    return yes;
+}
 static NSString *text_of(const uint8_t *t, size_t n) {
     return [[NSString alloc] initWithBytes:t length:n encoding:NSUTF8StringEncoding] ?: @"";
 }

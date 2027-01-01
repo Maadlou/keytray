@@ -51,6 +51,8 @@ pub struct Stage {
     /// Where the pad and the bag were last drawn, in window points.
     pub pad: ui.Rect = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
     pub bag: ui.Rect = ui.Rect { x: 0.0, y: 0.0, w: 0.0, h: 0.0 }
+    /// Room for a picture on its way to the window, on Windows.
+    pub pixels: Vec<u8> = []
     pub angle: Angle = .Own
     /// The slot under the pointer, or while something is dragged the one it would land on.
     pub hover: Option<u64> = .None

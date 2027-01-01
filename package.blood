@@ -20,5 +20,11 @@ Package {
             c_flags: ["-fobjc-arc"]
             frameworks: ["AppKit", "ApplicationServices", "Carbon", "CoreAudio", "CoreGraphics", "CoreText", "Foundation", "ImageIO", "IOKit", "Metal", "QuartzCore", "ServiceManagement", "UniformTypeIdentifiers"]
         }
+        windows: Link {
+            c_sources: ["native/win/engine.c", "native/win/act.c", "native/win/link.c", "native/win/pad.c", "native/win/scene.c"]
+            include_dirs: ["native/win"]
+            c_flags: ["-std=c23", "-DWIN32_LEAN_AND_MEAN", "-DUNICODE", "-D_UNICODE", "-DCOBJMACROS", "-D_CRT_SECURE_NO_WARNINGS"]
+            libs: ["setupapi", "hid", "user32", "gdi32", "shell32", "shlwapi", "ole32", "oleaut32", "advapi32", "uuid", "wtsapi32", "propsys", "d3d11", "d3dcompiler", "windowscodecs"]
+        }
     }
 }

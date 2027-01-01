@@ -1,0 +1,6 @@
+/// Which system this is, for the few places where Windows and the Mac differ.
+namespace keytray
+
+pub fn on_windows() -> bool { std.os.target() is .Windows }
+/// The words for this system.
+pub fn words(mac: str, windows: str) -> str { if on_windows() { windows.clone() } else { mac.clone() } }
