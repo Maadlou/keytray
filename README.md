@@ -73,6 +73,7 @@ Any other MCP client can run the same command: `/Applications/Keytray.app/Conten
 | [Architecture](docs/architecture.md) | How the app, the pad and the agent server fit together |
 | [Contributing](CONTRIBUTING.md) | Setup, folders and tests |
 | [Design](design) | The Ink file, pictures of every screen and the scripts behind the 3D model |
+| [Website](site/README.md) | Building and publishing keytray.maadlou.com |
 | [Releasing](docs/releasing.md) | Building and publishing the Mac app |
 | [Security](SECURITY.md) | Reporting a vulnerability and what Keytray protects |
 

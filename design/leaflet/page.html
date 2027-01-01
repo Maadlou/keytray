@@ -1,0 +1,32 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Keytray, three steps</title>
+<style>
+/*FONTS*/
+:root{--ink:#17171A;--ground:#E4E5EF}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--ground)}
+body{font-family:Geist,system-ui,sans-serif;color:var(--ink);-webkit-font-smoothing:antialiased}
+section{max-width:1440px;margin:0 auto;padding:128px 120px;overflow-x:clip}
+h2{font-size:60px;font-weight:600;letter-spacing:-2.1px;line-height:1.02;margin:0 0 72px;text-align:center;text-wrap:balance}
+.leaflet{position:relative;max-width:1200px;margin:0 auto}
+.sheet{display:grid;grid-template-columns:repeat(3,1fr);margin:0;padding:0;list-style:none;box-shadow:0 18px 40px #17171a24}
+.sheet img{display:block;width:100%;height:auto}.sheet .tall{display:none}
+.ready .sheet{opacity:0;box-shadow:none}
+#paper{position:absolute;pointer-events:none}
+.fold{position:absolute;inset:0;width:100%;border:0;background:none;padding:0;cursor:pointer;-webkit-tap-highlight-color:transparent;font:inherit;color:transparent}
+.fold:focus-visible{outline:3px solid var(--ink);outline-offset:10px;border-radius:6px}
+@media (max-width:1100px){section{padding:96px 40px}}
+@media (max-width:720px){section{padding:80px 24px}h2{font-size:42px;letter-spacing:-1.5px;text-align:left;margin:0 auto 40px;max-width:420px}.leaflet{max-width:420px}.sheet{grid-template-columns:1fr}.sheet .wide{display:none}.sheet .tall{display:block}}
+</style></head><body>
+<section>
+<h2>Three steps, like it says on the leaflet</h2>
+<div class="leaflet" id="leaflet">
+  <ol class="sheet"><!--PAGES--></ol>
+  <button class="fold" id="fold" aria-expanded="false" aria-label="Leaflet"></button>
+  <canvas id="paper" aria-hidden="true"></canvas>
+</div>
+</section>
+<script>
+/*SCRIPT*/
+</script></body></html>
