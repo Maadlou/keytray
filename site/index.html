@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffc800">
+  <title>Keytray — Set up your Creator Micro on Mac</title>
+  <meta name="description" content="A free, open-source Mac app for the Work Louder × Figma Creator Micro. Set up keys, dials, lights and app layouts on a 3D pad.">
+  <link rel="canonical" href="https://keytray.maadlou.com/">
+  <link rel="icon" href="icon.png">
+  <link rel="preload" href="geist-600.woff2" as="font" type="font/woff2" crossorigin>
+  <link rel="stylesheet" href="styles.css">
+  <script type="module" src="main.js"></script>
+</head>
+<body id="top">
+  <svg width="0" height="0" aria-hidden="true" style="position:absolute"><defs>
+    <symbol id="apple" viewBox="0 0 24 24"><path fill="currentColor" d="M17.1 1c.1 1.3-.5 2.7-1.3 3.6-.9 1-2.2 1.7-3.5 1.6-.2-1.3.5-2.7 1.3-3.6.8-.9 2.3-1.6 3.5-1.6ZM20.8 8.4c-3.7 2.2-3.2 7.1.6 8.5-.5 1.6-2.7 6.1-5.1 6.1-1.4 0-2.1-.9-3.9-.9s-2.6.9-3.9.9c-2.6 0-6.1-5.8-6.1-10.2 0-3.7 2.3-6.2 5.4-6.2 1.6 0 3.1 1 4.2 1s2.8-1.1 4.7-1.1c.9 0 2.8.3 4.1 1.9Z"/></symbol>
+  </defs></svg>
+  <main>
+    <div class="yellow">
+      <div class="hero wrap">
+        <header>{{brand}}
+          <nav aria-label="Sections"><a href="#keys">Keys</a><a href="#layouts">Layouts</a><a href="#lights">Lights</a><a href="#ai">AI</a><a href="#questions">Questions</a><a href="https://github.com/Maadlou/keytray">GitHub</a></nav>
+          <div class="header-actions">
+            <button id="key-sound" aria-label="Key sounds" aria-pressed="true" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M3 9h4l5-4v14l-5-4H3z"/><path class="waves" d="M16 8.5a5 5 0 0 1 0 7M19 5a10 10 0 0 1 0 14"/><path class="muted" d="m16 10 5 5m0-5-5 5"/>
+              </svg>
+            </button>
+            <a class="button small" href="{{download}}">Download</a>
+          </div>
+        </header>
+        <div class="orbit" aria-hidden="true">{{hero}}</div>
+        <div class="intro">
+          <h1>The app that<span class="desktop"> </span><br class="phone">should’ve<br class="desktop"> been<br class="phone"> in the box</h1>
+          <p>Keytray sets up every key, dial and<br class="phone"> light on your Creator Micro.<br><span class="desktop">It’s free, for Macs with Apple silicon on macOS 15 or later.</span><span class="phone">It’s a free Mac app.</span></p>
+          <a class="button" href="{{download}}"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a>
+          <small class="phone">macOS 15 or later, Apple silicon</small>
+        </div>
+        <div class="diagram">
+          <div class="pad" role="group" aria-label="Creator Micro diagram. Drag to tilt or press a key.">
+            <svg aria-hidden="true" class="wire" viewBox="0 0 720 100" fill="none" stroke="currentColor" stroke-width="34">
+              <path d="M360 66 Q360 14 440 14 H4500"/><path stroke="var(--box)" stroke-width="24" d="M360 66 Q360 14 440 14 H4500"/>
+              <rect x="324" y="44" width="72" height="60" rx="10" fill="var(--box)" stroke-width="5"/>
+            </svg>
+            {{lid}}
+            <svg aria-hidden="true" class="details" viewBox="0 0 720 720" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round">
+              <path class="grooves" stroke-width="4" d="M142 148h76m-76 13h76m-76 13h76m-76 13h76m-76 13h76m-76 13h76"/>
+              <path class="dial" d="M519 228l42-96"/><path class="smile" d="M519 544a21 21 0 0 0 42 0m-30-16v7m18-7v7"/>
+            </svg>
+            <button class="part" data-part="roller" aria-label="Spin roller"></button>
+            <button class="part" data-part="knob" aria-label="Turn knob"></button>
+            <button class="part" data-part="smiley" aria-label="Cycle preview layer"></button>
+            {{keys}}
+          </div>
+          <dl class="notes">
+            <div><dt>Roller</dt><dd>Zoom in and out, or scroll through layers.</dd></div>
+            <div><dt>Knob</dt><dd>Undo and redo, or turn the volume.</dd></div>
+            <div><dt>12 keys</dt><dd>A shortcut, an app, some text or a few steps.</dd></div>
+            <div><dt>Smiley</dt><dd>Tap it for the next layer. There are four.</dd></div>
+          </dl>
+        </div>
+      </div>
+      <div class="band"><ul class="wrap">
+        <li><svg viewBox="0 0 24 24"><path d="M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z"/></svg>17 app layouts</li>
+        <li><svg viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg>48 keys on 4 layers</li>
+        <li><svg viewBox="0 0 24 24"><path d="M9 18c0-4-4-4-4-9a7 7 0 1 1 14 0c0 5-4 5-4 9ZM10 21h4"/></svg>Lights you can set</li>
+        <li><svg viewBox="0 0 24 24"><path d="M4 16a9 9 0 1 1 4 4l-6 2z"/></svg>Works with your AI</li>
+        <li><svg viewBox="0 0 24 24"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>Your old setup, kept</li>
+      </ul></div>
+    </div>
+    <section id="keys" class="wrap block">
+      <h2>See every key before you change it</h2>
+      <p id="pad-tip">Click a key on the 3D pad, pick what it should do, and Keytray writes the shortcut.</p>
+      <div class="editor">
+        <picture><source media="(max-width:720px)" srcset="mobile.webp" width="342" height="634"><img loading="lazy" src="editor.webp" width="1200" height="750" alt="Keytray showing Auto layout assigned to the second key in row two."></picture>
+        <div class="preview-bar"><span>Creator Micro</span>Interactive preview<button disabled>Undo</button></div>
+        <div class="layers" role="group" aria-label="Preview layer">
+          <strong>Layers</strong>
+          <button>Tools</button><button>Arrange</button><button>Components</button><button>Layer 4</button>
+          <span>Tap the smiley on the pad to try the next layer.</span>
+        </div>
+        <div class="workbench" hidden>
+          <div class="viewport"></div>
+          <div class="angles" role="group" aria-label="Pad view">
+            <button data-view="home" title="Reset view">Turned</button><button data-view="top">From above</button><button data-view="front">From the front</button>
+            <button data-view="out" aria-label="Zoom out">−</button><button data-view="in" aria-label="Zoom in">+</button>
+          </div>
+        </div>
+        <div class="inspector" hidden>
+          <div class="selection" aria-live="polite"><strong></strong><span></span></div>
+          <input type="search" aria-label="Search preview actions" placeholder="Search actions">
+          <div class="options" role="group" aria-label="Assign a preview action"></div>
+          <button class="restore">Reset shortcuts</button>
+        </div>
+      </div>
+      <div class="facts">
+        <div><h3>Search in plain words</h3><p>Type “auto layout” or “play music”. No key codes to look up.</p></div>
+        <div><h3>Four layers on one pad</h3><p>Tap the smiley to move to the next one. That’s 48 keys in all.</p></div>
+        <div><h3>Nothing changes by accident</h3><p>Your pad stays as it is until you press Put on pad. You can always undo.</p></div>
+      </div>
+    </section>
+    <div class="ground">{{layouts}}</div>
+    <div class="night">
+      <section id="lights" class="wrap split">
+        <div class="copy"><h2>Set the lights without guessing</h2><p>The edge and the keys each get their own effect, colour, brightness and speed. The pad shows it as you drag.</p><button class="reset-view" hidden>Reset view</button></div>
+        <div class="lit"><img loading="lazy" src="light.webp" alt=""><img loading="lazy" src="edge.webp" alt="" id="edge"></div>
+        <div class="controls" role="group" aria-label="Preview edge lighting">
+          <label for="effect">Edge</label>
+          <select id="effect"><option>Swirl</option><option>Breathing</option><option>Rainbow</option><option>Off</option></select>
+          <label>Brightness <output for="brightness">70%</output><input id="brightness" type="range" value="70" aria-label="Brightness"></label>
+          <label>Speed <output for="speed">35%</output><input id="speed" type="range" value="35" aria-label="Speed"></label>
+        </div>
+      </section>
+    </div>
+    <section class="wrap split" id="ai">
+      <div class="copy"><h2>Or just ask for it</h2><p>Connect Claude Code, or any AI app that speaks MCP. It can read your pad and suggest a setup. You say yes before anything changes.</p><button class="reset-view" hidden>Reset view</button></div>
+      <div class="example"><img loading="lazy" src="before.webp" alt=""><img loading="lazy" src="lift.webp" alt=""><img loading="lazy" src="after.webp" alt=""></div>
+      <div class="demo" role="group" aria-label="Example shortcut request, preview only">
+        <p class="message">Put my component shortcuts on row three</p>
+        <div class="request">
+          <h3>Claude wants to change 4 keys</h3>
+          <ul><li><span>Key 7</span> Create component <kbd>⌥ ⌘ K</kbd></li><li><span>Key 8</span> Detach instance <kbd>⌥ ⌘ B</kbd></li><li><span>Key 9</span> Quick insert <kbd>⇧ I</kbd></li><li><span>Key 10</span> Auto layout <kbd>⇧ A</kbd></li></ul>
+          <div class="actions"><button data-choice="before">Discard</button><button data-choice="after">Put 4 on pad</button></div>
+        </div>
+      </div>
+    </section>
+    <div class="ground">{{leaflet}}</div>
+    <section id="questions" class="wrap block">
+      <h2>Questions</h2>
+      <dl>
+        <div><dt>Which pad does it work with?</dt><dd>The Creator Micro that Work Louder made with Figma. Other Creator Micros are different inside, so they aren’t supported yet.</dd></div>
+        <div><dt>Does it cost anything?</dt><dd>No. Keytray is free, and the code is open under the <a href="https://github.com/Maadlou/keytray/blob/main/LICENSE">AGPL-3.0 licence</a>.</dd></div>
+        <div><dt>Does it have to stay open?</dt><dd>Not for shortcuts, media keys and layers, because those are stored on the pad. Keys that change with the app, type text or run several steps need Keytray in the menu bar.</dd></div>
+        <div><dt>Can I get my old setup back?</dt><dd>Yes. Keytray saves your pad before it writes to it the first time, and it never touches the firmware.</dd></div>
+        <div><dt>Why does my Mac block it the first time?</dt><dd>This version isn’t notarized by Apple. If you trust the download, go to System Settings → Privacy &amp; Security and choose Open Anyway.</dd></div>
+      </dl>
+    </section>
+    <div class="yellow">
+      <section id="finish" class="wrap">
+        <h2>Finish unboxing it</h2><p>Your pad has been waiting long enough.</p>
+        <div class="buttons"><a class="button" href="{{download}}"><svg aria-hidden="true"><use href="#apple"/></svg>Download for Mac</a><a class="button outline" href="https://github.com/Maadlou/keytray">See the code</a></div>
+        <div class="orbit" aria-hidden="true">{{end}}</div>
+      </section>
+      <footer class="wrap">{{brand}}<span>Independent software, not made or endorsed by Work Louder or Figma.<br>Keyboard sounds from <a href="https://mechvibes.com/">Mechvibes</a> · <a href="https://github.com/hainguyents13/mechvibes/tree/main/soundpacks/keyboard/eg-oreo-classic">EG Oreo Classic</a> by Hai Nguyen, trimmed and levelled · <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a></span>
+        <nav aria-label="More"><a href="https://github.com/Maadlou/keytray">GitHub</a><a href="https://github.com/Maadlou/keytray#connect-an-agent">Connect an AI</a><a href="https://github.com/Maadlou/keytray/issues/new">Report a problem</a><a href="https://github.com/Maadlou/keytray/blob/main/LICENSE">Licence</a></nav>
+      </footer>
+    </div>
+  </main>
+</body>
+</html>

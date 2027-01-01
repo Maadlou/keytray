@@ -2,3 +2,6 @@
 *.png binary
 *.ttf binary
 *.glb binary
+*.webp binary
+*.woff2 binary
+*.wav binary
