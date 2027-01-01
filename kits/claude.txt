@@ -1,60 +1,60 @@
-Claude|com.anthropic.claudefordesktop
+Claude|com.anthropic.claudefordesktop|claude.exe
 # Chats
-New chat|⌘N|plus
-Previous chat|⇧⌘[|caret-left
-Next chat|⇧⌘]|caret-right
-Search chats|⇧⌘K|magnifying-glass
-Commands|⌘K|command
-Back|⌘[|arrow-left
-Forward|⌘]|arrow-right
-Side chat|⌘;|chats-circle
-Stop|Esc|stop
+New chat|⌘N|plus|Ctrl+N
+Previous chat|⇧⌘[|caret-left|Ctrl+Shift+Tab
+Next chat|⇧⌘]|caret-right|Ctrl+Tab
+Search chats|⇧⌘K|magnifying-glass|Ctrl+Shift+K
+Commands|⌘K|command|Ctrl+K
+Back|⌘[|arrow-left|Alt+←
+Forward|⌘]|arrow-right|Alt+→
+Side chat|⌘;|chats-circle|Ctrl+;
+Stop|Esc|stop|Esc
 # Code menus
-Model|⇧⌘I|brain
-Effort|⇧⌘E|lightning
-Permissions|⇧⌘M|shield-check
-View mode|⌃O|eye
-Pick element|⇧⌘S|cursor
-Code window|⌥⌘N|app-window
-Open file|⌘O|file
-Open folder|⇧⌘O|folder-open
+Model|⇧⌘I|brain|none
+Effort|⇧⌘E|lightning|none
+Permissions|⇧⌘M|shield-check|none
+View mode|⌃O|eye|none
+Pick element|⇧⌘S|cursor|none
+Code window|⌥⌘N|app-window|Ctrl+Alt+Shift+N
+Open file|⌘O|file|Ctrl+Alt+Shift+O
+Open folder|⇧⌘O|folder-open|Ctrl+Shift+O
 # Panes
-Changes|⇧⌘D|git-commit
-Browser|⇧⌘B|browser
-Files|⇧⌘F|files
-Terminal|⌘J|terminal-window
-Close pane|⌘\|x
-Sidebar|⌘B|sidebar-simple
+Changes|⇧⌘D|git-commit|Ctrl+Shift+D
+Browser|⇧⌘B|browser|Ctrl+Shift+B
+Files|⇧⌘F|files|Ctrl+Shift+F
+Terminal|⌘J|terminal-window|Ctrl+`
+Close pane|⌘\|x|Ctrl+\
+Sidebar|⌘B|sidebar-simple|Ctrl+B
 # Split view
-Split right|⌃⌘\|square-split-horizontal
-Split below|⌃⌘-|square-split-vertical
-Next split|⌃]|arrow-down
-Prev split|⌃[|arrow-up
-Close split|⌃⌘W|stack-minus
+Split right|⌃⌘\|square-split-horizontal|Ctrl+Alt+\
+Split below|⌃⌘-|square-split-vertical|Ctrl+Alt+-
+Next split|⌃]|arrow-down|Ctrl+]
+Prev split|⌃[|arrow-up|Ctrl+[
+Close split|⌃⌘W|stack-minus|Ctrl+Alt+W
 # View
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|frame-corners
-Full screen|⌃⌘F|corners-out
-Reload|⌘R|arrow-clockwise
-Shortcuts|⌘/|keyboard
-Settings|⌘,|gear-six
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Actual size|⌘0|frame-corners|Ctrl+0
+Full screen|⌃⌘F|corners-out|none
+Reload|⌘R|arrow-clockwise|none
+Shortcuts|⌘/|keyboard|Ctrl+/
+Settings|⌘,|gear-six|Ctrl+,
 # Window
-Close|⌘W|x-circle
-Minimise|⌘M|minus-square
+Close|⌘W|x-circle|Ctrl+W
+Minimise|⌘M|minus-square|none
 # Editing
-Undo|⌘Z|arrow-bend-up-left
-Redo|⇧⌘Z|arrow-bend-up-right
-Cut|⌘X|scissors
-Copy|⌘C|copy
-Paste|⌘V|clipboard-text
-Paste plain|⌥⇧⌘V|text-t
-Select all|⌘A|selection-all
-Find|⌘F|file-text
-Find next|⌘G|arrow-line-down
-Find previous|⇧⌘G|arrow-line-up
+Undo|⌘Z|arrow-bend-up-left|Ctrl+Z
+Redo|⇧⌘Z|arrow-bend-up-right|Ctrl+Y
+Cut|⌘X|scissors|Ctrl+X
+Copy|⌘C|copy|Ctrl+C
+Paste|⌘V|clipboard-text|Ctrl+V
+Paste plain|⌥⇧⌘V|text-t|Ctrl+Shift+V
+Select all|⌘A|selection-all|Ctrl+A
+Find|⌘F|file-text|Ctrl+F
+Find next|⌘G|arrow-line-down|Ctrl+G
+Find previous|⇧⌘G|arrow-line-up|Ctrl+Shift+G
 @ Everyday|Chats on the knob, with one layer for talking and one for the panes and menus of Claude Code.
 - Chat|New chat,Search chats,Back,Forward,Commands,Sidebar,Copy,Paste,Paste plain,Find,Undo,Redo,Actual size,,,Zoom out,Zoom in,Previous chat,Next chat
-- Code|Stop,New chat,Changes,Terminal,Files,Browser,Model,Effort,Permissions,View mode,Side chat,Close pane,Actual size,Commands,,Zoom out,Zoom in,Previous chat,Next chat
+- Code|Stop,New chat,Changes,Terminal,Files,Browser,Model/Settings,Effort/Shortcuts,Permissions/Open folder,View mode/Sidebar,Side chat,Close pane,Actual size,Commands,,Zoom out,Zoom in,Previous chat,Next chat
 @ Hard to reach|Claude Code's panes, menus and split views, with split views and chats on the dials.
-- Reach|Close split,Code window,Changes,Files,Browser,Pick element,Model,Effort,Permissions,Paste plain,Split right,Split below,,Search chats,,Next split,Prev split,Previous chat,Next chat
+- Reach|Close split,Code window,Changes,Files,Browser,Pick element/Open file,Model/Settings,Effort/Shortcuts,Permissions/Open folder,Paste plain,Split right,Split below,,Search chats,,Next split,Prev split,Previous chat,Next chat

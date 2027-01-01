@@ -15,5 +15,5 @@ for i in ids:
     assert '"#' not in texts[i], i
     out.append(f'        "{i}" => r#"{texts[i]}"#')
 out += ['        _ => ""', "    }", "}", ""]
-open("src/kits_data.blood", "w", encoding="utf8").write("\n".join(out))
+open("src/kits_data.blood", "w", encoding="utf8", newline="\n").write("\n".join(out))
 print(len(ids), "apps")

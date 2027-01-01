@@ -18,7 +18,9 @@ The [release workflow](../.github/workflows/release.yml) stops if the tag isn't 
 
 Run the workflow by hand from the Actions tab, or with `gh workflow run release.yml`. It keeps the files with the run for 14 days and publishes nothing.
 
-On a Mac, `scripts/bundle.sh && scripts/package.sh` makes the same files in `build/release`. On Windows, run `scripts/win/bundle.ps1 -Package` in an x64 Native Tools prompt.
+On a Mac, `scripts/bundle.sh && scripts/package.sh` makes the same files in `build/release`. On Windows, run `pwsh -File scripts/win/bundle.ps1 -Package` in an x64 Native Tools prompt.
+
+Before the first Windows release, try the extracted ZIP on a Windows PC with a Creator Micro V1. Start with `KEYTRAY_PAD=read` and check that Keytray reads the right keys and saves a backup. Quit Keytray, clear that variable and reopen the app. Change one key, put it on the pad and check the result after reconnecting it. Restore the backup and check the keys and dials again.
 
 ## Signing
 

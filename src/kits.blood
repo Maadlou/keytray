@@ -8,21 +8,27 @@ pub struct KitSet { pub name: str = "", pub about: str = "", pub layers: Vec<Lay
 /// A layout never touches the layers after these.
 pub const KIT_LAYERS: u64 = 3
 
-pub fn read_kit(id: str) -> Kit {
+pub fn read_kit(id: str) -> Kit { read_kit_on(id, on_windows()) }
+pub fn read_kit_on(id: str, windows: bool) -> Kit {
     let k = Kit { id: id.clone() }
     let group = ""
     for line in kit_text(id).lines() {
         let f = line.trim().split("|")
-        if k.name.is_empty() { k.name = f[0].clone(); let at = if on_windows() { 2u64 } else { 1u64 }; if f.len() > at { k.apps = f[at].split(",") }; continue }
+        if k.name.is_empty() { k.name = f[0].clone(); let at = if windows { 2u64 } else { 1u64 }; if f.len() <= at { return Kit {} }; k.apps = f[at].split(","); continue }
         if line.starts_with("# ") { group = line[2..].trim().clone() }
-        else if line.starts_with("@ ") { k.sets.push(KitSet { name: f[0][2..].trim().clone(), about: if f.len() > 1 { f[1].clone() } else { "" } }) }
+        else if line.starts_with("@ ") { k.sets.push(KitSet { name: f[0][2..].trim().clone(), about: if windows && f.len() > 2 { f[2].clone() } else if f.len() > 1 { f[1].clone() } else { "" } }) }
         else if line.starts_with("- ") && f.len() > 1 && !k.sets.is_empty() {
-            let slots = [action_named(k.offers, n.trim()) for n in f[1].split(",")]
+            let slots: Vec<Action> = []
+            for n in f[1].split(",") {
+                let names = n.split("/")
+                let name = if windows && names.len() == 2 { names[1].clone() } else { names[0].clone() }
+                slots.push(action_named(k.offers, name.trim()))
+            }
             slots.truncate(SLOTS)
             while slots.len() < SLOTS { slots.push(Action {}) }
             k.sets[k.sets.len() - 1].layers.push(Layer { name: f[0][2..].trim().clone(), slots })
         }
-        else if read_action(f, on_windows()) is .Some(a) { k.offers.push(Offer { group: group.clone(), action: move a }) }
+        else if read_action(f, windows) is .Some(a) { k.offers.push(Offer { group: group.clone(), action: move a }) }
     }
     k
 }

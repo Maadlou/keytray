@@ -203,12 +203,12 @@ pub struct Offer { pub group: str, pub action: Action }
 /// that system: `none`, or for Windows nothing at all.
 pub fn read_action(f: [str], windows: bool) -> Option<Action> {
     if f.len() < 3 || windows && f.len() < 4 { return .None }
-    let .Some(code) = mac_parse(f[if windows { 3 } else { 1 }]) else { return .None }
+    let .Some(code) = (if windows { windows_parse(f[3]) } else { mac_parse(f[1]) }) else { return .None }
     .Some(Action { kind: .Keys, name: f[0].clone(), icon: f[2].clone(), code })
 }
 /// Reads lines of actions; a line without bars starts a group.
 priv fn offers(table: str) -> Vec<Offer> { offers_on(table, on_windows()) }
-priv fn offers_on(table: str, windows: bool) -> Vec<Offer> {
+pub fn offers_on(table: str, windows: bool) -> Vec<Offer> {
     let out: Vec<Offer> = []
     let group = ""
     for line in table.lines() {
@@ -228,95 +228,95 @@ priv fn media(code: u32, group: str) -> Offer {
 pub fn figma_actions() -> Vec<Offer> { offers(figma_table()) }
 pub fn figma_table() -> str {
     r#"Tools
-        Move|V|cap-move
-        Frame|F|cap-frame
-        Section|⇧S|layout
-        Rectangle|R|cap-rect
-        Ellipse|O|cap-ellipse
-        Line|L|cap-line
-        Arrow|⇧L|cap-arrow
-        Pen|P|cap-pen
-        Pencil|⇧P|cap-pencil
-        Text|T|cap-text
-        Comment|C|cap-comment
-        Hand|H|hand
-        Scale|K|cap-scale
-        Pick a colour|I|eyedropper
-        Slice|⌃⇧S|scissors
-        Place an image|⇧⌘K|cap-image
-        Actions|⌘K|cap-actions
+        Move|V|cap-move|V
+        Frame|F|cap-frame|F
+        Section|⇧S|layout|Shift+S
+        Rectangle|R|cap-rect|R
+        Ellipse|O|cap-ellipse|O
+        Line|L|cap-line|L
+        Arrow|⇧L|cap-arrow|Shift+L
+        Pen|P|cap-pen|P
+        Pencil|⇧P|cap-pencil|Shift+P
+        Text|T|cap-text|T
+        Comment|C|cap-comment|C
+        Hand|H|hand|H
+        Scale|K|cap-scale|K
+        Pick a colour|I|eyedropper|I
+        Slice|⌃⇧S|scissors|Ctrl+Alt+Shift+S
+        Place an image|⇧⌘K|cap-image|Ctrl+Shift+K
+        Actions|⌘K|cap-actions|Ctrl+K
         Layout
-        Auto layout|⇧A|rows
-        Remove auto layout|⌥⇧A|minus-square
-        Suggest auto layout|⌃⇧A|magic-wand
-        Group|⌘G|selection-all
-        Ungroup|⇧⌘G|corners-out
-        Frame selection|⌥⌘G|frame-corners
-        Tidy up|⌃⌥T|dots-nine
+        Auto layout|⇧A|rows|Shift+A
+        Remove auto layout|⌥⇧A|minus-square|Alt+Shift+A
+        Suggest auto layout|⌃⇧A|magic-wand|Ctrl+Alt+Shift+A
+        Group|⌘G|selection-all|Ctrl+G
+        Ungroup|⇧⌘G|corners-out|Ctrl+Shift+G
+        Frame selection|⌥⌘G|frame-corners|Ctrl+Alt+G
+        Tidy up|⌃⌥T|dots-nine|Ctrl+Alt+Shift+T
         Components
-        Create component|⌥⌘K|cap-component
-        Detach instance|⌥⌘B|link-break
-        Quick insert|⇧I|plus-square
+        Create component|⌥⌘K|cap-component|Ctrl+Alt+K
+        Detach instance|⌥⌘B|link-break|Ctrl+Alt+B
+        Quick insert|⇧I|plus-square|Shift+I
         Arrange
-        Align left|⌥A|cap-left
-        Align right|⌥D|cap-right
-        Align top|⌥W|cap-top
-        Align bottom|⌥S|cap-bottom
-        Centre across|⌥H|cap-center-h
-        Centre down|⌥V|cap-center-v
-        Space across|⌃⌥H|cap-space-h
-        Space down|⌃⌥V|cap-space-v
-        Flip across|⇧H|flip-horizontal
-        Flip down|⇧V|flip-vertical
-        Bring forward|⌘]|stack-plus
-        Send backward|⌘[|stack-minus
-        Bring to front|]|arrow-line-up
-        Send to back|[|arrow-line-down
+        Align left|⌥A|cap-left|Alt+A
+        Align right|⌥D|cap-right|Alt+D
+        Align top|⌥W|cap-top|Alt+W
+        Align bottom|⌥S|cap-bottom|Alt+S
+        Centre across|⌥H|cap-center-h|Alt+H
+        Centre down|⌥V|cap-center-v|Alt+V
+        Space across|⌃⌥H|cap-space-h|Alt+Shift+H
+        Space down|⌃⌥V|cap-space-v|Alt+Shift+V
+        Flip across|⇧H|flip-horizontal|Shift+H
+        Flip down|⇧V|flip-vertical|Shift+V
+        Bring forward|⌘]|stack-plus|Ctrl+]
+        Send backward|⌘[|stack-minus|Ctrl+[
+        Bring to front|]|arrow-line-up|Ctrl+Shift+]
+        Send to back|[|arrow-line-down|Ctrl+Shift+[
         View
-        Zoom to fit|⇧1|corners-out
-        Zoom to selection|⇧2|bounding-box
-        Zoom to 100%|⌘0|magnifying-glass
-        Zoom in|=|magnifying-glass-plus
-        Zoom out|-|magnifying-glass-minus
-        Show or hide the interface|⌘\|sidebar-simple
-        Outlines|⇧⌘O|circle-half
-        Rulers|⇧R|ruler
-        Layout guides|⇧G|grid-nine
-        Dev Mode|⇧D|code
-        Present|⌥⌘Return|cap-play
+        Zoom to fit|⇧1|corners-out|Shift+1
+        Zoom to selection|⇧2|bounding-box|Shift+2
+        Zoom to 100%|⌘0|magnifying-glass|Ctrl+0
+        Zoom in|=|magnifying-glass-plus|=
+        Zoom out|-|magnifying-glass-minus|-
+        Show or hide the interface|⌘\|sidebar-simple|Ctrl+\
+        Outlines|⇧⌘O|circle-half|Ctrl+Shift+O
+        Rulers|⇧R|ruler|Shift+R
+        Layout guides|⇧G|grid-nine|Shift+G
+        Dev Mode|⇧D|code|Shift+D
+        Present|⌥⌘Return|cap-play|Ctrl+Alt+Enter
         Edit
-        Undo|⌘Z|arrow-counter-clockwise
-        Redo|⇧⌘Z|arrow-clockwise
-        Copy|⌘C|copy
-        Paste|⌘V|clipboard-text
-        Paste over selection|⇧⌘V|clipboard-text
-        Paste to replace|⇧⌘R|swap
-        Duplicate|⌘D|stack-plus
-        Rename|⌘R|pencil-simple
-        Copy properties|⌥⌘C|eyedropper
-        Paste properties|⌥⌘V|paint-brush
-        Copy as PNG|⇧⌘C|image
-        Export|⇧⌘E|upload-simple
-        Select matching layers|⌥⌘A|circles-three-plus
-        Select parent|⇧Return|arrow-bend-up-left
-        Show or hide|⇧⌘H|eye
-        Lock or unlock|⇧⌘L|cap-lock
+        Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+        Redo|⇧⌘Z|arrow-clockwise|Ctrl+Shift+Z
+        Copy|⌘C|copy|Ctrl+C
+        Paste|⌘V|clipboard-text|Ctrl+V
+        Paste over selection|⇧⌘V|clipboard-text|Ctrl+Shift+V
+        Paste to replace|⇧⌘R|swap|Ctrl+Shift+R
+        Duplicate|⌘D|stack-plus|Ctrl+D
+        Rename|⌘R|pencil-simple|Ctrl+R
+        Copy properties|⌥⌘C|eyedropper|Ctrl+Alt+C
+        Paste properties|⌥⌘V|paint-brush|Ctrl+Alt+V
+        Copy as PNG|⇧⌘C|image|Ctrl+Shift+C
+        Export|⇧⌘E|upload-simple|Ctrl+Shift+E
+        Select matching layers|⌥⌘A|circles-three-plus|Ctrl+Alt+A
+        Select parent|⇧Return|arrow-bend-up-left|Shift+Enter
+        Show or hide|⇧⌘H|eye|Ctrl+Shift+H
+        Lock or unlock|⇧⌘L|cap-lock|Ctrl+Shift+L
         Shapes
-        Union|⌥⇧U|shapes
-        Subtract|⌥⇧S|minus
-        Intersect|⌥⇧I|circle-half
-        Exclude|⌥⇧E|x-circle
-        Flatten|⌥⇧F|stack
-        Outline stroke|⌥⌘O|pencil-simple
-        Use as mask|⌃⌘M|cap-mask
-        Swap fill and stroke|⇧X|swap
+        Union|⌥⇧U|shapes|Alt+Shift+U
+        Subtract|⌥⇧S|minus|Alt+Shift+S
+        Intersect|⌥⇧I|circle-half|Alt+Shift+I
+        Exclude|⌥⇧E|x-circle|Alt+Shift+E
+        Flatten|⌥⇧F|stack|Alt+Shift+F
+        Outline stroke|⌥⌘O|pencil-simple|Ctrl+Alt+O
+        Use as mask|⌃⌘M|cap-mask|Ctrl+Alt+M
+        Swap fill and stroke|⇧X|swap|Shift+X
         Text
-        Bold|⌘B|text-b
-        Italic|⌘I|text-italic
-        Underline|⌘U|text-underline
-        Add a link|⇧⌘U|cap-link
-        Bigger text|⇧⌘.|text-aa
-        Smaller text|⇧⌘,|text-aa"#
+        Bold|⌘B|text-b|Ctrl+B
+        Italic|⌘I|text-italic|Ctrl+I
+        Underline|⌘U|text-underline|Ctrl+U
+        Add a link|⇧⌘U|cap-link|Ctrl+Shift+U
+        Bigger text|⇧⌘.|text-aa|Ctrl+Shift+.
+        Smaller text|⇧⌘,|text-aa|Ctrl+Shift+,"#
 }
 /// Volume, playback, screen brightness, microphone.
 pub fn media_actions() -> Vec<Offer> {

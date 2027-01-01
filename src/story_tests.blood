@@ -184,7 +184,7 @@ test "with nowhere to save, the pad is left alone and Keytray says why" {
         assert s.link == .Ready && s.first
         assert !s.start_with(.Figma) && s.notice.contains("left the pad alone") && FakeControl.get().writes == 0
         assert !s.start_with(.Nothing) && FakeControl.get().writes == 0
-        assert s.start_with(.AsItIs) && s.doc.profiles[0].layers[0].slots[0].title() == "⌘"
+        assert s.start_with(.AsItIs) && s.doc.profiles[0].layers[0].slots[0].title() == words("⌘", "Win")
     }
 }
 test "keys set up without the pad are still there when it's plugged in" {
@@ -211,7 +211,8 @@ test "hidden shortcuts left by a Keytray that's gone aren't news" {
         FakeControl.set(m)
         assert s.doc.profiles[0].layers[0].slots[1].kind == .None
         replug(mut s)
-        assert s.notice == "" && s.waiting() == 0
+        check_mac_notice(s, 20)
+        assert s.waiting() == 0
     }
 }
 test "what only the pad can do stays the same in every profile" {
@@ -382,7 +383,8 @@ test "with right away on, trouble is said once and nothing is lost" {
         assert !s.inner.unsaved && FakeControl.get().asked.len() == asked
         FakeControl.set(FakeMac { silent: 0, ..FakeControl.get() })
         s.use_fix()
-        assert s.notice == "" && s.link == .Ready && s.inner.unsaved
+        check_mac_notice(s, 20)
+        assert s.link == .Ready && s.inner.unsaved
         s.now = 20000
         s.save_soon()
         assert s.waiting() == 0 && FakeControl.get().keys[7] == 0x05u32
@@ -403,7 +405,8 @@ test "quitting lets go, saves, and puts the lights back" {
         let t = State {}
         t.start("/k")
         t.connect()
-        assert t.waiting() == 1 && t.doc.lights == Lights {} && t.notice == ""
+        check_mac_notice(t, 40)
+        assert t.waiting() == 1 && t.doc.lights == Lights {}
     }
 }
 test "every first choice ends on the pad, and a pad that fails keeps asking" {
@@ -426,7 +429,8 @@ test "every first choice ends on the pad, and a pad that fails keeps asking" {
             on_first(mut s, .Continue, mut c)
             s.settle()
             let m = FakeControl.get()
-            assert !s.first && s.prefs.first_run_done && s.notice == "" && s.waiting() == 0 && s.doc.profiles.len() == 1
+            check_mac_notice(s, if choice == 0 || choice == 2 { 20 } else { 0 })
+            assert !s.first && s.prefs.first_run_done && s.waiting() == 0 && s.doc.profiles.len() == 1
             assert m.keys == s.doc.compile().keys && m.dials == s.doc.compile().dials && m.shown == pad_today().shown && m.light_saves == 0
             assert (m.writes == 0) == (choice == 0 || choice == 2)
             assert if choice == 2 { s.tab == .Agent && s.agent_ui.connect } else { s.tab == .Keys }

@@ -1,84 +1,84 @@
-VS Code|com.microsoft.VSCode
+VS Code|com.microsoft.VSCode|code.exe,code - insiders.exe
 # Go to
-Open file|⌘P|file
-Commands|⇧⌘P|command
-Symbol|⇧⌘O|at
-Any symbol|⌘T|hash
-Go to line|⌃G|list
-Definition|F12|map-pin
-Peek|⌥F12|eye
-References|⇧F12|link
-Implementation|⌘F12|puzzle-piece
-Go back|⌃-|arrow-left
-Go forward|⌃⇧-|arrow-right
-Next problem|F8|warning
-Previous problem|⇧F8|warning-circle
+Open file|⌘P|file|Ctrl+P
+Commands|⇧⌘P|command|Ctrl+Shift+P
+Symbol|⇧⌘O|at|Ctrl+Shift+O
+Any symbol|⌘T|hash|Ctrl+T
+Go to line|⌃G|list|Ctrl+G
+Definition|F12|map-pin|F12
+Peek|⌥F12|eye|Alt+F12
+References|⇧F12|link|Shift+F12
+Implementation|⌘F12|puzzle-piece|Ctrl+F12
+Go back|⌃-|arrow-left|Alt+←
+Go forward|⌃⇧-|arrow-right|Alt+→
+Next problem|F8|warning|F8
+Previous problem|⇧F8|warning-circle|Shift+F8
 # Edit
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-clockwise
-Comment line|⌘/|code
-Comment block|⌥⇧A|brackets-curly
-Line up|⌥↑|arrow-up
-Line down|⌥↓|arrow-down
-Copy line up|⌥⇧↑|arrow-line-up
-Copy line down|⌥⇧↓|arrow-line-down
-Delete line|⇧⌘K|trash
-Indent|⌘]|caret-right
-Outdent|⌘[|caret-left
-Format file|⌥⇧F|magic-wand
-Rename|F2|pencil-simple
-Quick fix|⌘.|lightbulb
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-clockwise|Ctrl+Y
+Comment line|⌘/|code|Ctrl+/
+Comment block|⌥⇧A|brackets-curly|Alt+Shift+A
+Line up|⌥↑|arrow-up|Alt+↑
+Line down|⌥↓|arrow-down|Alt+↓
+Copy line up|⌥⇧↑|arrow-line-up|Alt+Shift+↑
+Copy line down|⌥⇧↓|arrow-line-down|Alt+Shift+↓
+Delete line|⇧⌘K|trash|Ctrl+Shift+K
+Indent|⌘]|caret-right|Ctrl+]
+Outdent|⌘[|caret-left|Ctrl+[
+Format file|⌥⇧F|magic-wand|Alt+Shift+F
+Rename|F2|pencil-simple|F2
+Quick fix|⌘.|lightbulb|Ctrl+.
 # Select
-Add next match|⌘D|plus-square
-All matches|⇧⌘L|selection-all
-Cursor above|⌥⌘↑|caret-up
-Cursor below|⌥⌘↓|caret-down
-Select more|⌃⇧⌘→|arrows-out
-Select less|⌃⇧⌘←|arrows-in
-Select line|⌘L|rows
-Undo cursor|⌘U|arrow-bend-up-left
-Fold|⌥⌘[|stack-minus
-Unfold|⌥⌘]|stack-plus
+Add next match|⌘D|plus-square|Ctrl+D
+All matches|⇧⌘L|selection-all|Ctrl+Shift+L
+Cursor above|⌥⌘↑|caret-up|Ctrl+Alt+↑
+Cursor below|⌥⌘↓|caret-down|Ctrl+Alt+↓
+Select more|⌃⇧⌘→|arrows-out|Alt+Shift+→
+Select less|⌃⇧⌘←|arrows-in|Alt+Shift+←
+Select line|⌘L|rows|Ctrl+L
+Undo cursor|⌘U|arrow-bend-up-left|Ctrl+U
+Fold|⌥⌘[|stack-minus|Ctrl+Shift+[
+Unfold|⌥⌘]|stack-plus|Ctrl+Shift+]
 # Search
-Find|⌘F|magnifying-glass
-Replace|⌥⌘F|swap
-Find in files|⇧⌘F|files
-Replace in files|⇧⌘H|arrows-clockwise
-Next result|F4|skip-forward
-Previous result|⇧F4|skip-back
+Find|⌘F|magnifying-glass|Ctrl+F
+Replace|⌥⌘F|swap|Ctrl+H
+Find in files|⇧⌘F|files|Ctrl+Shift+F
+Replace in files|⇧⌘H|arrows-clockwise|Ctrl+Shift+H
+Next result|F4|skip-forward|F4
+Previous result|⇧F4|skip-back|Shift+F4
 # View
-Side bar|⌘B|sidebar-simple
-Second side bar|⌥⌘B|columns
-Panel|⌘J|layout
-Terminal|⌃`|terminal-window
-New terminal|⌃⇧`|plus
-Explorer|⇧⌘E|folder-open
-Source control|⌃⇧G|git-branch
-Problems|⇧⌘M|bug
-Split editor|⌘\|square-split-horizontal
-Word wrap|⌥Z|text-aa
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Previous tab|⌥⌘←|caret-left
-Next tab|⌥⌘→|caret-right
+Side bar|⌘B|sidebar-simple|Ctrl+B
+Second side bar|⌥⌘B|columns|Ctrl+Alt+B
+Panel|⌘J|layout|Ctrl+J
+Terminal|⌃`|terminal-window|Ctrl+`
+New terminal|⌃⇧`|plus|Ctrl+Shift+`
+Explorer|⇧⌘E|folder-open|Ctrl+Shift+E
+Source control|⌃⇧G|git-branch|Ctrl+Shift+G
+Problems|⇧⌘M|bug|Ctrl+Shift+M
+Split editor|⌘\|square-split-horizontal|Ctrl+\
+Word wrap|⌥Z|text-aa|Alt+Z
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Previous tab|⌥⌘←|caret-left|Ctrl+Page Up
+Next tab|⌥⌘→|caret-right|Ctrl+Page Down
 # Files
-Save|⌘S|floppy-disk
-Save all|⌥⌘S|stack
-New file|⌘N|note
-Close tab|⌘W|x
-Reopen tab|⇧⌘T|clock-counter-clockwise
+Save|⌘S|floppy-disk|Ctrl+S
+Save all|⌥⌘S|stack|none
+New file|⌘N|note|Ctrl+N
+Close tab|⌘W|x|Ctrl+W
+Reopen tab|⇧⌘T|clock-counter-clockwise|Ctrl+Shift+T
 # Run and chat
-Start|F5|play
-Step over|F10|arrow-bend-up-right
-Breakpoint|F9|record
-Restart|⇧⌘F5|repeat
-Stop|⇧F5|stop
-Build|⇧⌘B|wrench
-Chat|⌃⌘I|chat-circle
-Inline chat|⌘I|sparkle
+Start|F5|play|F5
+Step over|F10|arrow-bend-up-right|F10
+Breakpoint|F9|record|F9
+Restart|⇧⌘F5|repeat|Ctrl+Shift+F5
+Stop|⇧F5|stop|Shift+F5
+Build|⇧⌘B|wrench|Ctrl+Shift+B
+Chat|⌃⌘I|chat-circle|Ctrl+Alt+I
+Inline chat|⌘I|sparkle|Ctrl+I
 @ Everyday|Jump around and tidy code with one hand, then run it and step through on the next layer.
 - Code|Save,Commands,Open file,Definition,Go back,Go forward,Comment line,Quick fix,Rename,Format file,Side bar,Terminal,Find,Split editor,,Next tab,Previous tab,Undo,Redo
 - Run|Stop,Restart,Start,Step over,Breakpoint,Build,Explorer,Find in files,Source control,Problems,Chat,Inline chat,Quick fix,Open file,,Next problem,Previous problem,Previous result,Next result
 @ Hard to reach|The two- and three-modifier shortcuts for many cursors, moving lines and getting around code.
 - Select|Delete line,All matches,Cursor above,Cursor below,Copy line up,Copy line down,Fold,Unfold,Format file,Comment block,Replace,Replace in files,Add next match,Undo cursor,,Line down,Line up,Select less,Select more
-- Go to|Reopen tab,Save all,Go back,Go forward,References,Implementation,Symbol,Any symbol,Peek,Go to line,Split editor,Second side bar,Quick fix,Rename,,Next problem,Previous problem,Previous tab,Next tab
+- Go to|Reopen tab,Save all/Save,Go back,Go forward,References,Implementation,Symbol,Any symbol,Peek,Go to line,Split editor,Second side bar,Quick fix,Rename,,Next problem,Previous problem,Previous tab,Next tab

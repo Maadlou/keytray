@@ -3,7 +3,7 @@ namespace keytray
 
 test "shortcuts read the way people write them" {
     for t in ["⇧⌘K", "⌘⇧K", "shift+cmd+k", "Shift Command K", "cmd-shift-k", "command + SHIFT + K"] { assert code_parse(t) == .Some(0x0A0Eu32) }
-    assert code_text(0x0A0Eu32) == "⇧⌘K"
+    assert code_text(0x0A0Eu32) == words("⇧⌘K", "Win+Shift+K")
     assert code_parse("v") == .Some(0x19u32)
     assert code_parse("⌥A") == .Some(0x0404u32)
     assert code_parse("⌃⌥V") == .Some(0x0519u32)
@@ -24,8 +24,11 @@ test "every key reads back from its own name" {
     for u in 4..0x74u32 { for m in [0u32, COMMAND, CTRL | SHIFT, 0x0F00u32] { assert code_parse(code_text(m | u)) == .Some(m | u) } }
 }
 test "the Figma library has the pad's own shortcuts" {
-    let all = figma_actions()
+    let all = offers_on(figma_table(), false)
     assert all.len() >= 58
+    let win = offers_on(figma_table(), true)
+    assert win.len() == all.len()
+    for c in [("Space down", 0x0619u32), ("Space across", 0x060Bu32), ("Tidy up", 0x0717u32), ("Create component", 0x050Eu32), ("Detach instance", 0x0505u32), ("Redo", 0x031Du32), ("Present", 0x0528u32), ("Show or hide the interface", 0x0131u32)] { assert action_named(win, c.0).code == c.1 }
     // From the keymap in Work Louder's Figma firmware.
     for c in [("Move", 0x19u32), ("Pen", 0x13u32), ("Arrow", 0x020Fu32), ("Rectangle", 0x15u32), ("Ellipse", 0x12u32), ("Line", 0x0Fu32), ("Align left", 0x0404u32), ("Space down", 0x0519u32), ("Space across", 0x050Bu32), ("Align right", 0x0407u32), ("Frame", 0x09u32), ("Comment", 0x06u32), ("Create component", 0x0C0Eu32), ("Detach instance", 0x0C05u32), ("Redo", 0x0A1Du32), ("Present", 0x0C28u32), ("Show or hide the interface", 0x0831u32)] { assert action_named(all, c.0).code == c.1 }
 }
@@ -43,7 +46,7 @@ test "nothing in the library is broken" {
 }
 test "titles say what a key does" {
     assert Action {}.title() == "Nothing yet"
-    assert Action { kind: .Keys, code: 0x0204u32 }.title() == "⇧A"
+    assert Action { kind: .Keys, code: 0x0204u32 }.title() == words("⇧A", "Shift+A")
     assert Action { kind: .Open, target: "/Applications/Figma.app" }.title() == "Figma"
     assert Action { kind: .Open, target: "/Users/me/Work/" }.title() == "Work"
     assert Action { kind: .Web, target: "https://www.figma.com/files" }.title() == "figma.com"

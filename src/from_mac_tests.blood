@@ -6,6 +6,7 @@ test "a pad from a Mac gets the shortcuts Windows has" {
     d.profiles[0].layers[0].slots[1] = Action { kind: .Keys, code: mac_parse("⌃⌥⇧⌘F9") ?? 0u32 }
     d.profiles[0].layers[0].slots[2] = Action { kind: .Keys, code: mac_parse("V") ?? 0u32 }
     d.profiles[0].layers[1].slots[3] = Action { kind: .Text, target: "⌘C" }
+    d.profiles[0].layers[0].slots[4] = Action { kind: .Keys, code: mac_parse("⌃⌥V") ?? 0u32 }
     assert d.from_mac() == 1
     let was = d.clone()
     d.to_windows()
@@ -14,6 +15,7 @@ test "a pad from a Mac gets the shortcuts Windows has" {
     assert l[0].code == (CTRL | 0x06u32) && l[0].name == "Copy" && l[0].icon == "copy"
     // What isn't known stays as it is.
     assert l[1].same(was.profiles[0].layers[0].slots[1]) && l[2].same(was.profiles[0].layers[0].slots[2]) && d.profiles[0].layers[1].slots[3].target == "⌘C"
+    assert l[4].same(was.profiles[0].layers[0].slots[4])
     let again = d.clone()
     d.to_windows()
     assert d == again
@@ -30,10 +32,35 @@ test "Windows writes its shortcuts in words" {
 }
 
 test "the lists for Windows have real shortcuts and no Mac ones" {
+    assert (read_action(["Remove", "Delete", "x", "Delete"], true) ?? Action {}).code == 0x4Cu32
     let all = windows_actions()
     for i in 0..all.len() {
         assert all[i].action.code != 0u32 && icon_exists(all[i].action.icon)
         for k in 0..i { assert all[k].action.code != all[i].action.code && all[k].action.name != all[i].action.name }
     }
     assert read_action(["Tidy", "⌃⌥T", "x", "none"], true).is_none() && read_action(["Tidy", "⌃⌥T", "x"], true).is_none() && read_action(["Tidy", "⌃⌥T", "x"], false) is .Some(_)
+}
+
+pub fn check_mac_notice(s: State, count: u64) {
+    if !on_windows() || count == 0 { assert s.notice == "" && s.fix == .None; return }
+    assert s.fix == .WindowsKeys && s.notice.starts_with("$count keys use Command.")
+    assert s.notice.contains(if s.prefs.right_away { "update the pad now" } else { "Review the changes" })
+}
+
+test "Windows offers a change once and waits for Put on pad" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.clone()
+        s.look_for_mac()
+        check_mac_notice(s, 20)
+        assert s.doc == was && FakeControl.get().writes == 0
+        if on_windows() {
+            s.use_fix()
+            assert s.doc.from_mac() == 0 && s.waiting() == 20 && FakeControl.get().writes == 0
+            assert s.doc.profiles[0].layers[0].slots[3].title() == "Create component"
+            s.undo()
+            s.look_for_mac()
+            assert s.doc == was && s.notice == "" && FakeControl.get().writes == 0
+        }
+    }
 }

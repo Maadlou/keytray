@@ -262,7 +262,7 @@ priv fn State.to_action(s: State, d: Doc, p: Profile, x: KeySpec, slot: u64, at:
         "switch_profile" => Action { kind: .Profile, code: if same(x.switch_profile, "automatic") { 0u32 } else { d.profiles[find_profile(d, x.switch_profile, 0)?].id }, ..base }
         "show_keys" => Action { kind: .Peek, ..base }
         "steps" => {
-            if x.steps.len() > 20 { fail No { why: "$at: that's more than 20 steps. Make a macOS Shortcut for it and use macos_shortcut." } }
+            if x.steps.len() > 20 { fail No { why: "$at: that's more than 20 steps. ${words("Make a macOS Shortcut for it and use macos_shortcut.", "Split the steps across two keys.")}" } }
             let steps: Vec<Step> = []
             for i in 0..x.steps.len() { steps.push(s.to_step(x.steps[i], "$at, step ${i + 1}")?) }
             Action { kind: .Steps, steps, ..base }
@@ -325,7 +325,7 @@ priv fn types_what(text: str) -> str {
     let out: Vec<str> = []
     let lines = text.split("\n")
     for i in 0..lines.len() {
-        if i > 0 { out.push("presses Return") }
+        if i > 0 { out.push(words("presses Return", "presses Enter")) }
         let parts = lines[i].split("\t")
         for k in 0..parts.len() { if k > 0 { out.push("presses Tab") }; if !parts[k].is_empty() { out.push("types “${parts[k]}”") } }
     }
@@ -684,7 +684,7 @@ const STEP_PROPS: str = r#""shortcut":{"type":"string","description":"Such as cm
 priv fn here(text: str) -> str {
     if !on_windows() { return text.clone() }
     text.replace(r#","macos_shortcut":{"type":"string","description":"The exact name of a Shortcut from the macOS Shortcuts app"}"#, "").replace("cmd+shift+k, option+left", "ctrl+shift+k, alt+left").replace("presses Return", "presses Enter").replace(r#""play or pause","#, r#""play or pause","stop","#)
-        .replace("the shortcuts of Mac apps such", "the shortcuts of apps such").replace("for any Mac app", "for any Windows app").replace("the apps and macOS Shortcuts on this Mac", "the apps on this PC").replace(r#""macos_shortcut","#, "").replace("bundle id", "program name")
+        .replace("the shortcuts of Mac apps such", "the shortcuts of apps such").replace("Ink or Photoshop", "Ink or Pen").replace("for any Mac app", "for any Windows app").replace("the apps and macOS Shortcuts on this Mac", "the apps on this PC").replace(r#""macos_shortcut","#, "").replace("bundle id", "program name")
 }
 
 priv fn tool(name: str, title: str, about: str, schema: str, reads: bool) -> mcp.Tool fails { mcp.Error } {

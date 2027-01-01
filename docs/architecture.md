@@ -1,10 +1,12 @@
 # Architecture
 
-A Mac app for the Work Louder x Figma Creator Micro (12 keys, a roller, a knob, two touch marks, 4 layers), written in
+A Mac and Windows app for the Work Louder x Figma Creator Micro (12 keys, a roller, a knob, two touch marks, 4 layers), written in
 [Blood](https://github.com/anomalyco/blood). It should feel like Elgato's Stream Deck app: pick a key on a picture of the pad,
 give it something to do, and profiles follow the app in front. An agent can do the same over MCP.
 
 ## Run it
+
+For Windows, see [the build instructions](../README.md#windows). On a Mac, run these commands from the repo folder.
 
 ```sh
 export PATH=$HOME/.local/blood:$PATH
@@ -134,7 +136,7 @@ Raw HID, vendor 0x574C, product 0xE6E3, usage page 0xFF60, usage 0x61, 32-byte r
 4 hue+saturation; changes are temporary until save), 0x0C macro count, 0x0D buffer size, 0x0E read macros, 0x11 layer count,
 0x12 bulk keymap read [offset hi,lo,size up to 28], 0x14/0x15 get/set dial [layer,id,direction,hi,lo].
 
-**Never send 0x06, 0x0A, 0x0B, 0x0F, 0x10, 0x13** (resets, bootloader, bulk writes). `native/pad.c` refuses everything not listed above, so a bug
+**Never send 0x06, 0x0A, 0x0B, 0x0F, 0x10, 0x13** (resets, bootloader, bulk writes). `native/pad_rules.h` refuses everything not listed above, so a bug
 can't erase the pad. Key and dial writes go to flash memory with limited life: write only what differs, never on a profile change.
 Always back up before the first write. Keycodes: `TO(n)=0x5200+n`, `MO(n)=0x5220+n`, `TG(n)=0x5260+n`, left modifiers ctrl 0x0100, shift 0x0200,
 option 0x0400, command 0x0800, then the USB HID usage. Mute 0xA8, volume 0xA9/0xAA, next 0xAB, previous 0xAC, stop 0xAD, play 0xAE, brightness up/down 0xBD/0xBE.
@@ -170,7 +172,7 @@ changed by something else, `live` follows the pad, so the difference shows up as
 - `RegisterHotKey` doesn't say when a key comes up, so the engine looks every 10 ms while one is down.
 - Apps go by program name, such as `figma.exe`, where the Mac has bundle ids, and open through `shell:AppsFolder`.
 - Agents come in over a named pipe that only this user can open. Its name is made from the folder Keytray saves in, `%APPDATA%\Keytray` or `KEYTRAY_HOME`.
-- Shortcuts in `keys.blood` and `kits` have a fourth field for Windows. `code_parse` reads what people type on this system, `mac_parse` reads the lists.
+- Shortcuts in `keys.blood` and `kits` have a fourth field for Windows. `code_parse` reads what people type on this system. Each column uses its own parser, so Delete on a Mac maps to Backspace on Windows.
 - There are no macOS Shortcuts and no Accessibility permission. Keys can't reach apps that run as administrator.
 
 Build it in an x64 Native Tools prompt, or Blood refuses Visual Studio's headers.

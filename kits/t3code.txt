@@ -1,70 +1,70 @@
-T3 Code|com.t3tools.t3code
+T3 Code|com.t3tools.t3code|t3 code.exe,t3 code (nightly).exe
 # Threads
-New thread|⌘N|plus
-New local|⇧⌘N|laptop
-No project|⌥⌘N|chat-circle
-Prev thread|⌃⇧Tab|caret-up
-Next thread|⌃Tab|caret-down
-Thread 1|⌘1|number-one
-Thread 2|⌘2|number-two
-Thread 3|⌘3|number-three
-Thread 4|⌘4|number-four
-Settle|⇧⌘S|check-circle
-Pin thread|⇧⌘P|map-pin
-Copy link|⇧⌘C|link
-Stop|Esc|stop
-Send queued|⇧⌘Return|paper-plane-tilt
+New thread|⌘N|plus|Ctrl+N
+New local|⇧⌘N|laptop|Ctrl+Shift+N
+No project|⌥⌘N|chat-circle|Ctrl+Alt+N
+Prev thread|⌃⇧Tab|caret-up|Ctrl+Shift+Tab
+Next thread|⌃Tab|caret-down|Ctrl+Tab
+Thread 1|⌘1|number-one|Ctrl+1
+Thread 2|⌘2|number-two|Ctrl+2
+Thread 3|⌘3|number-three|Ctrl+3
+Thread 4|⌘4|number-four|Ctrl+4
+Settle|⇧⌘S|check-circle|Ctrl+Shift+S
+Pin thread|⇧⌘P|map-pin|Ctrl+Shift+P
+Copy link|⇧⌘C|link|Ctrl+Shift+C
+Stop|Esc|stop|Esc
+Send queued|⇧⌘Return|paper-plane-tilt|Ctrl+Shift+Enter
 # Composer
-Model|⇧⌘M|brain
-Effort menu|⇧⌘E|lightning
-Less effort|⌃⇧,|minus-square
-More effort|⌃⇧.|plus-square
-Mode|⇧⌘A|sliders-horizontal
-Host|⇧⌘H|desktop
-Workspace|⇧⌘X|folder
-Branch|⇧⌘G|git-branch
-Last worktree|⇧⌘L|clock-counter-clockwise
-Dictate|⇧⌘D|microphone
-Stash|⌘S|archive
+Model|⇧⌘M|brain|Ctrl+Shift+M
+Effort menu|⇧⌘E|lightning|Ctrl+Shift+E
+Less effort|⌃⇧,|minus-square|Ctrl+Shift+,
+More effort|⌃⇧.|plus-square|Ctrl+Shift+.
+Mode|⇧⌘A|sliders-horizontal|Ctrl+Shift+A
+Host|⇧⌘H|desktop|Ctrl+Shift+H
+Workspace|⇧⌘X|folder|Ctrl+Shift+X
+Branch|⇧⌘G|git-branch|Ctrl+Shift+G
+Last worktree|⇧⌘L|clock-counter-clockwise|Ctrl+Shift+L
+Dictate|⇧⌘D|microphone|Ctrl+Shift+D
+Stash|⌘S|archive|Ctrl+S
 # Panels
-Sidebar|⌘B|sidebar-simple
-Right panel|⌥⌘B|columns
-Maximise|⌥⌘E|arrows-out
-Thread panel|⇧⌘B|list-bullets
-Terminal|⌘J|terminal-window
-Diff|⌘D|git-commit
-Preview|⇧⌘J|browser
-New panel tab|⌘T|tabs
-Close panel|⌘W|x
-Reopen tab|⇧⌘T|arrow-bend-up-left
-Next area|F6|arrow-down
-Prev area|⇧F6|arrow-up
+Sidebar|⌘B|sidebar-simple|Ctrl+B
+Right panel|⌥⌘B|columns|Ctrl+Alt+B
+Maximise|⌥⌘E|arrows-out|Ctrl+Alt+E
+Thread panel|⇧⌘B|list-bullets|Ctrl+Shift+B
+Terminal|⌘J|terminal-window|Ctrl+J
+Diff|⌘D|git-commit|Ctrl+D
+Preview|⇧⌘J|browser|Ctrl+Shift+J
+New panel tab|⌘T|tabs|Ctrl+T
+Close panel|⌘W|x|Ctrl+W
+Reopen tab|⇧⌘T|arrow-bend-up-left|Ctrl+Shift+T
+Next area|F6|arrow-down|F6
+Prev area|⇧F6|arrow-up|Shift+F6
 # Find and open
-Commands|⌘K|command
-Find file|⌘P|file
-Search code|⇧⌘F|code
-Find|⌘F|magnifying-glass
-Back|⌘[|arrow-left
-Forward|⌘]|arrow-right
-Open editor|⌘O|arrow-square-out
-Usage|⌘U|chart-bar
-Copy PR no.|⇧⌘K|git-pull-request
+Commands|⌘K|command|Ctrl+K
+Find file|⌘P|file|Ctrl+P
+Search code|⇧⌘F|code|Ctrl+Shift+F
+Find|⌘F|magnifying-glass|Ctrl+F
+Back|⌘[|arrow-left|Ctrl+[
+Forward|⌘]|arrow-right|Ctrl+]
+Open editor|⌘O|arrow-square-out|Ctrl+O
+Usage|⌘U|chart-bar|Ctrl+U
+Copy PR no.|⇧⌘K|git-pull-request|Ctrl+Shift+K
 # View
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|frame-corners
-Choose theme|⌥⌘A|palette
-Light or dark|⌥⇧⌘A|circle-half
-Theme editor|⌥⇧⌘T|paint-brush
-Settings|⌘,|gear-six
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Actual size|⌘0|frame-corners|Ctrl+0
+Choose theme|⌥⌘A|palette|Ctrl+Alt+A
+Light or dark|⌥⇧⌘A|circle-half|Ctrl+Alt+Shift+A
+Theme editor|⌥⇧⌘T|paint-brush|Ctrl+Alt+Shift+T
+Settings|⌘,|gear-six|Ctrl+,
 # Editing
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-clockwise
-Cut|⌘X|scissors
-Copy|⌘C|copy
-Paste|⌘V|clipboard-text
-Paste as text|⇧⌘V|text-t
-Select all|⌘A|selection-all
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-clockwise|Ctrl+Y
+Cut|⌘X|scissors|Ctrl+X
+Copy|⌘C|copy|Ctrl+C
+Paste|⌘V|clipboard-text|Ctrl+V
+Paste as text|⇧⌘V|text-t|Ctrl+Shift+V
+Select all|⌘A|selection-all|Ctrl+A
 @ Everyday|Threads on the roller and effort on the knob, with a second layer for reading what changed.
 - Threads|Stop,New thread,Commands,Dictate,Diff,Terminal,Find file,Model,Mode,Stash,Sidebar,Settle,Thread panel,Effort menu,,Next thread,Prev thread,Less effort,More effort
 - Review|Close panel,Reopen tab,Diff,Preview,Right panel,Maximise,Find,Search code,Open editor,Branch,Copy PR no.,Settle,Thread panel,,,Next thread,Prev thread,Back,Forward

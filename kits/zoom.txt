@@ -1,59 +1,59 @@
-Zoom|us.zoom.xos
+Zoom|us.zoom.xos|zoom.exe
 # In a meeting
-Mute|⇧⌘A|microphone-slash
-Video|⇧⌘V|video-camera
-Share screen|⇧⌘S|screencast
-Pause share|⇧⌘T|pause
-Raise hand|⌥Y|hand
-Participants|⌘U|users
-Meeting chat|⇧⌘H|chat-circle-dots
-Switch camera|⇧⌘N|camera
-Invite|⌘I|plus
-Copy invite|⇧⌘I|link
+Mute|⇧⌘A|microphone-slash|Alt+A
+Video|⇧⌘V|video-camera|Alt+V
+Share screen|⇧⌘S|screencast|Alt+S
+Pause share|⇧⌘T|pause|Alt+T
+Raise hand|⌥Y|hand|Alt+Y
+Participants|⌘U|users|Alt+U
+Meeting chat|⇧⌘H|chat-circle-dots|Alt+H
+Switch camera|⇧⌘N|camera|Alt+N
+Invite|⌘I|plus|Alt+I
+Copy invite|⇧⌘I|link|Alt+Shift+I
 # Host
-Mute everyone|⌃⌘M|speaker-slash
-Unmute all|⌃⌘U|speaker-high
-Record|⇧⌘R|record
-Cloud record|⇧⌘C|cloud-arrow-up
-Pause record|⇧⌘P|pause
+Mute everyone|⌃⌘M|speaker-slash|none
+Unmute all|⌃⌘U|speaker-high|none
+Record|⇧⌘R|record|Alt+R
+Cloud record|⇧⌘C|cloud-arrow-up|Alt+C
+Pause record|⇧⌘P|pause|Alt+P
 # View
-Change view|⇧⌘W|squares-four
-Previous page|⌃P|caret-left
-Next page|⌃N|caret-right
-Full screen|⇧⌘F|arrows-out
-Small window|⇧⌘M|arrows-in
-Two monitors|⇧⌘D|monitor
-Pin controls|⌃\|control
-Floating bar|⌃⌥⌘H|app-window
+Change view|⇧⌘W|squares-four|none
+Previous page|⌃P|caret-left|Page Up
+Next page|⌃N|caret-right|Page Down
+Full screen|⇧⌘F|arrows-out|Alt+F
+Small window|⇧⌘M|arrows-in|none
+Two monitors|⇧⌘D|monitor|none
+Pin controls|⌃\|control|none
+Floating bar|⌃⌥⌘H|app-window|Alt+Shift+H
 # Reactions
-Reactions|⇧⌘Y|circles-three-plus
-Clap|⌥⌘4|hand-waving
-Thumbs up|⌥⌘5|thumbs-up
-Heart|⌥⌘6|heart
-Laugh|⌥⌘7|smiley
-Celebrate|⌥⌘9|trophy
+Reactions|⇧⌘Y|circles-three-plus|Ctrl+Shift+Y
+Clap|⌥⌘4|hand-waving|Alt+Shift+4
+Thumbs up|⌥⌘5|thumbs-up|Alt+Shift+5
+Heart|⌥⌘6|heart|Alt+Shift+6
+Laugh|⌥⌘7|smiley|Alt+Shift+7
+Celebrate|⌥⌘9|trophy|Alt+Shift+9
 # Zoom window
-New meeting|⌃⌘V|video-camera
-Join meeting|⌘J|phone
-Schedule|⌘D|clock
-Search|⌘E|magnifying-glass
-AI panel|⇧⌘O|robot
-Calendar|⇧⌘J|calendar-blank
-Previous tab|⌃⇧Tab|arrow-left
-Next tab|⌃Tab|arrow-right
+New meeting|⌃⌘V|video-camera|none
+Join meeting|⌘J|phone|none
+Schedule|⌘D|clock|none
+Search|⌘E|magnifying-glass|Ctrl+F
+AI panel|⇧⌘O|robot|Ctrl+Shift+O
+Calendar|⇧⌘J|calendar-blank|Ctrl+Shift+J
+Previous tab|⌃⇧Tab|arrow-left|Ctrl+Shift+Tab
+Next tab|⌃Tab|arrow-right|Ctrl+Tab
 # Chat
-New message|⌘N|note
-Find in chat|⌘F|chat-circle-dots
-Back in chat|⌘[|arrow-bend-up-left
-Next in chat|⌘]|arrow-bend-up-right
-Write message|⇧⌘E|pencil-simple
-First unread|⌃⌘N|bell
-Latest message|⇧⌘U|arrow-line-down
-Chat list|⇧⌘L|list
-Screenshot|⌘T|image
-@ Everyday|Mute, camera, sharing and chat under one hand, then joining and messages outside the call.
-- Meeting|Change view,Full screen,Mute,Video,Share screen,Raise hand,Participants,Meeting chat,Reactions,Pause share,Copy invite,Record,,,,Previous tab,Next tab,Previous page,Next page
-- Between calls|Join meeting,Schedule,Search,New message,Write message,Find in chat,First unread,Latest message,Calendar,AI panel,Screenshot,New meeting,,,,Previous tab,Next tab,Back in chat,Next in chat
+New message|⌘N|note|Ctrl+N
+Find in chat|⌘F|chat-circle-dots|none
+Back in chat|⌘[|arrow-bend-up-left|Alt+←
+Next in chat|⌘]|arrow-bend-up-right|Alt+→
+Write message|⇧⌘E|pencil-simple|Alt+Shift+E
+First unread|⌃⌘N|bell|Alt+N
+Latest message|⇧⌘U|arrow-line-down|Ctrl+Shift+U
+Chat list|⇧⌘L|list|Ctrl+L
+Screenshot|⌘T|image|Alt+Shift+T
+@ Everyday|Mute, camera, sharing and chat under one hand, then joining and messages outside the call.|Mute, share your screen or raise a hand. Switch to the next layer for chat and search.
+- Meeting|Change view/Switch camera,Full screen,Mute,Video,Share screen,Raise hand,Participants,Meeting chat,Reactions,Pause share,Copy invite,Record,,,,Previous tab,Next tab,Previous page,Next page
+- Between calls|Join meeting/Participants,Schedule/Invite,Search,New message,Write message,Find in chat/Chat list,First unread,Latest message,Calendar,AI panel,Screenshot,New meeting/Meeting chat,,,,Previous tab,Next tab,Back in chat,Next in chat
 @ Hard to reach|Host controls, recording and quick reactions that normally hide in menus.
-- Host|Mute everyone,Unmute all,Mute,Video,Pause share,Switch camera,Small window,Two monitors,Pin controls,Copy invite,Pause record,Record,,,,Previous tab,Next tab,Previous page,Next page
+- Host|Mute everyone/Participants,Unmute all/Invite,Mute,Video,Pause share,Switch camera,Small window/Meeting chat,Two monitors/Share screen,Pin controls/Cloud record,Copy invite,Pause record,Record,,,,Previous tab,Next tab,Previous page,Next page
 - React|Raise hand,Reactions,Clap,Thumbs up,Heart,Laugh,Celebrate,Meeting chat,Participants,AI panel,Full screen,Floating bar,,,,Previous tab,Next tab,Previous page,Next page
