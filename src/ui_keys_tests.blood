@@ -196,6 +196,7 @@ test "a key that needs macOS to allow it says so before it's pressed" {
     provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
         for w in [1440.0f32, 960.0, 440.0] {
             let d = desk(w, 700.0)
+            d.s.may_press = false
             let allow = page().child("body").child("panel").child("allow")
             // A shortcut on the pad itself needs nobody.
             assert d.w.rect_of(allow) is .None && d.s.works_alone()
