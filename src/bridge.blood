@@ -13,6 +13,8 @@ pub shareable service Mac default Mac.Live {
     /// Copies the next event into `out` as `kind` or `kind text`. 0 when there are none. Up to 1 MiB (1048576 bytes)
     /// when an agent asks for a lot; give it that much room once and keep it.
     fn next(mut out: [u8]) -> u64;
+    /// Whether `next` has something.
+    fn waiting() -> bool;
     /// One 32-byte question to the pad and its 32-byte answer. Waits up to 250 ms. 0 when it answered.
     fn pad_ask(ask: [u8], mut answer: [u8]) -> i32;
     /// 0 no pad, 1 found but not opened, 2 ready.
@@ -67,6 +69,7 @@ pub layer Mac.Live: Mac needs { MacSys } {
     fn assets(mut out: [u8]) -> u64 { MacSys.assets(mut out) }
     fn quiet() -> bool { MacSys.quiet() }
     fn next(mut out: [u8]) -> u64 { MacSys.next(mut out) }
+    fn waiting() -> bool { MacSys.waiting() }
     fn pad_ask(ask: [u8], mut answer: [u8]) -> i32 { MacSys.pad_ask(ask, mut answer) }
     fn pad_state() -> i32 { MacSys.pad_state() }
     fn pad_watch(on: bool) { MacSys.pad_watch(on) }
@@ -97,6 +100,7 @@ pub shareable extern service MacSys {
     fn assets(mut out: [u8]) -> u64 = "kt_assets"
     fn quiet() -> bool = "kt_quiet"
     fn next(mut out: [u8]) -> u64 = "kt_next"
+    fn waiting() -> bool = "kt_waiting"
     fn pad_ask(ask: [u8], mut answer: [u8]) -> i32 = "kt_pad_ask"
     fn pad_state() -> i32 = "kt_pad_state"
     fn pad_watch(on: bool) = "kt_pad_watch"
@@ -130,8 +134,10 @@ pub shareable extern service Scene {
     /// `name=value` a line: `color=#D92A2A`, `icon=move`, `app=/Applications/Safari.app`, `label=Move`, `ring=#FFC800`,
     /// `outline=1` for a dark line inside the ring. Remembers what it painted; whether anything changed.
     fn paint(part: [u8], look: [u8]) -> bool = "kt_scene_paint"
-    /// Draws `view` (0 the pad, 1 the bag of caps) and returns its Metal texture, or 0.
+    /// Draws `view` (0 the pad, 1 the bag of caps) and returns its Metal texture, or 0. On Windows 1, and `pixels` has it.
     fn draw(view: u32, shot: Shot, w: u32, h: u32) -> u64 = "kt_scene_draw"
+    /// Copies what `draw` just made: blue, green, red and alpha for each pixel. Windows only.
+    fn pixels(mut out: [u8]) -> bool = "kt_scene_pixels"
     /// What's under a point, 0 to 1 from the top left: a slot (0 to 18), 19 the smiley, 100 to 144 a cap in the bag,
     /// -1 nothing.
     fn pick(view: u32, shot: Shot, w: u32, h: u32, x: f32, y: f32) -> i32 = "kt_scene_pick"

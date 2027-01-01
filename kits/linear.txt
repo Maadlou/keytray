@@ -1,71 +1,71 @@
-Linear|com.linear
+Linear|com.linear|linear.exe
 # Issue
-New issue|C|plus
-From template|⌥C|copy
-Status|S|circle-half
-Assign|A|user
-Assign to me|I|hand
-Priority|P|chart-bar
-Labels|L|tag
-Estimate|⇧E|ruler
-Due date|⇧D|calendar-blank
-Project|⇧P|cube
-Cycle|⇧C|repeat
-Milestone|⇧M|diamonds-four
-Add sub-issue|⇧⌘O|stack-plus
-Set parent|⇧⌘P|arrow-fat-up
+New issue|C|plus|C
+From template|⌥C|copy|Alt+C
+Status|S|circle-half|S
+Assign|A|user|A
+Assign to me|I|hand|I
+Priority|P|chart-bar|P
+Labels|L|tag|L
+Estimate|⇧E|ruler|Shift+E
+Due date|⇧D|calendar-blank|Shift+D
+Project|⇧P|cube|Shift+P
+Cycle|⇧C|repeat|Shift+C
+Milestone|⇧M|diamonds-four|Shift+M
+Add sub-issue|⇧⌘O|stack-plus|Ctrl+Shift+O
+Set parent|⇧⌘P|arrow-fat-up|Ctrl+Shift+P
 # Arrange
-Next issue|J|caret-down
-Previous issue|K|caret-up
-Select|X|check
-Move up|⌥↑|arrow-up
-Move down|⌥↓|arrow-down
-Move to top|⌥⇧↑|arrow-line-up
-Move to bottom|⌥⇧↓|arrow-line-down
-Change team|⇧⌘M|users
-Favourite|⌥F|star
-Open parent|⇧⌘↑|arrow-bend-up-left
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-clockwise
+Next issue|J|caret-down|J
+Previous issue|K|caret-up|K
+Select|X|check|X
+Move up|⌥↑|arrow-up|Alt+↑
+Move down|⌥↓|arrow-down|Alt+↓
+Move to top|⌥⇧↑|arrow-line-up|Alt+Shift+↑
+Move to bottom|⌥⇧↓|arrow-line-down|Alt+Shift+↓
+Change team|⇧⌘M|users|Ctrl+Shift+M
+Favourite|⌥F|star|Alt+F
+Open parent|⇧⌘↑|arrow-bend-up-left|Ctrl+Shift+↑
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-clockwise|Ctrl+Shift+Z
 # Copy and comment
-Copy link|⇧⌘C|link
-Copy ID|⌘.|hash
-Copy branch|⇧⌘.|git-branch
-Copy Markdown|⌥⌘C|file-text
-Add link|⌃L|arrow-square-out
-Comment|⌃M|chat-circle
+Copy link|⇧⌘C|link|Ctrl+Shift+C
+Copy ID|⌘.|hash|Ctrl+.
+Copy branch|⇧⌘.|git-branch|Ctrl+Shift+.
+Copy Markdown|⌥⌘C|file-text|Ctrl+Alt+C
+Add link|⌃L|arrow-square-out|Ctrl+Alt+L
+Comment|⌃M|chat-circle|Ctrl+M
 # Inbox
-Snooze|H|clock
-Read or unread|U|envelope-simple
-Mark all read|⌥U|check-circle
-Subscribe|⇧S|bell
+Snooze|H|clock|H
+Read or unread|U|envelope-simple|U
+Mark all read|⌥U|check-circle|Alt+U
+Subscribe|⇧S|bell|Shift+S
 # View
-Commands|⌘K|command
-Search|/|magnifying-glass
-Find in view|⌘F|text-t
-Filter|F|funnel
-Clear filters|⌥⇧F|x-circle
-List or board|⌘B|columns
-Display|⇧V|sliders-horizontal
-Save view|⌥V|floppy-disk
-Details|⌘I|info
-Side bar|⌘\|sidebar-simple
-Insights|⇧⌘I|chart-line
-Peek|Space|eye
-Ask Linear|⌘J|sparkle
+Commands|⌘K|command|Ctrl+K
+Search|/|magnifying-glass|/
+Find in view|⌘F|text-t|Ctrl+F
+Filter|F|funnel|F
+Clear filters|⌥⇧F|x-circle|Alt+Shift+F
+List or board|⌘B|columns|Ctrl+B
+Display|⇧V|sliders-horizontal|Shift+V
+Save view|⌥V|floppy-disk|Alt+V
+Details|⌘I|info|Ctrl+I
+Side bar|⌘\|sidebar-simple|Ctrl+\
+Insights|⇧⌘I|chart-line|Alt+Shift+I
+Peek|Space|eye|Space
+Ask Linear|⌘J|sparkle|none
 # Tabs and window
-Go back|⌘[|arrow-left
-Go forward|⌘]|arrow-right
-Previous tab|⇧⌘[|caret-left
-Next tab|⇧⌘]|caret-right
-Close tab|⌘W|x
-Reopen tab|⇧⌘T|clock-counter-clockwise
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|frame-corners
+Go back|⌘[|arrow-left|none
+Go forward|⌘]|arrow-right|none
+Previous tab|⇧⌘[|caret-left|Ctrl+Shift+[
+Next tab|⇧⌘]|caret-right|Ctrl+Shift+]
+Close tab|⌘W|x|Ctrl+W
+Reopen tab|⇧⌘T|clock-counter-clockwise|Ctrl+Shift+T
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Actual size|⌘0|frame-corners|Ctrl+0
 @ Everyday|Set status, people and priority as you roll down the list, then switch to your views and inbox.
 - Issues|New issue,Commands,Status,Assign,Priority,Labels,Project,Assign to me,Copy branch,Comment,Filter,Search,Peek,Select,,Next issue,Previous issue,Undo,Redo
-- Browse|Close tab,Reopen tab,Go back,Go forward,Snooze,Read or unread,Filter,Clear filters,List or board,Display,Side bar,Details,Peek,Ask Linear,,Next issue,Previous issue,Previous tab,Next tab
+- Browse|Close tab,Reopen tab,Go back/Find in view,Go forward/Search,Snooze,Read or unread,Filter,Clear filters,List or board,Display,Side bar,Details,Peek,Ask Linear/Commands,,Next issue,Previous issue,Previous tab,Next tab
 @ Hard to reach|The modifier shortcuts for planning, copying and sorting issues that are easy to forget.
 - Plan|From template,Add sub-issue,Estimate,Due date,Cycle,Milestone,Copy branch,Copy link,Copy ID,Copy Markdown,Set parent,Change team,Add link,Project,,Move down,Move up,Undo,Redo
 - Views|Mark all read,Clear filters,Move to top,Move to bottom,Favourite,Subscribe,List or board,Display,Save view,Insights,Side bar,Details,Actual size,Reopen tab,,Zoom out,Zoom in,Previous tab,Next tab

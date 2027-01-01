@@ -50,7 +50,7 @@ test "one wrong key and nothing is suggested" {
             (r#"{"note":"","layer":1,"keys":[{"key":"smiley","shortcut":"cmd+k"}]}"#, "can't be changed"),
             (r#"{"note":"","layer":5,"keys":[{"key":1,"shortcut":"cmd+k"}]}"#, "Use 1 to 4"),
             (r#"{"note":"","keys":[{"key":1,"shortcut":"cmd+k"}]}"#, "which layer"),
-            (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+banana"}]}"#, "cmd+shift+k"),
+            (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+banana"}]}"#, words("cmd+shift+k", "ctrl+shift+k")),
             (r#"{"note":"","layer":1,"keys":[{"key":1,"shortcut":"cmd+k","open":"Figma"}]}"#, "only do one thing"),
             (r#"{"note":"","layer":1,"keys":[{"key":1}]}"#, "say what it does"),
             (r#"{"note":"","layer":1,"keys":[{"key":1,"open":"Nope"}]}"#, "no app called"),
@@ -229,7 +229,7 @@ test "the first run follows the pad" {
 }
 test "connecting and times in words" {
     assert connect_text(0, "/Applications/Keytray.app/Contents/MacOS/keytray") == "claude mcp add --scope user keytray -- /Applications/Keytray.app/Contents/MacOS/keytray --mcp"
-    assert connect_text(0, "/My $$apps/it's") == "claude mcp add --scope user keytray -- '/My $$apps/it'\\''s' --mcp"
+    assert connect_text(0, "/My $$apps/it's") == words("claude mcp add --scope user keytray -- '/My $$apps/it'\\''s' --mcp", "claude mcp add --scope user keytray -- '/My $$apps/it''s' --mcp")
     assert (try std.json.decode<std.json.Value>(connect_text(1, "/A \"b\"/keytray"))).is_ok()
     let noon: i64 = 1798718400000
     assert when_text(noon, noon + 60000, 3600) == "13:00"
@@ -240,12 +240,12 @@ test "a row says everything its key will do" {
     let d = Doc.fresh()
     d.profiles.push(Profile { id: 7u32, name: "Work" })
     let long = "x".repeat(300)
-    assert says_what(Action { kind: .Text, name: "Copy", target: "$long; rm -rf ~\n" }, d, false) == "Types “$long; rm -rf ~”, presses Return"
-    assert says_what(Action { kind: .Text, target: "\n\ta" }, d, false) == "Presses Return, presses Tab, types “a”"
+    assert says_what(Action { kind: .Text, name: "Copy", target: "$long; rm -rf ~\n" }, d, false) == "Types “$long; rm -rf ~”, presses ${words("Return", "Enter")}"
+    assert says_what(Action { kind: .Text, target: "\n\ta" }, d, false) == "Presses ${words("Return", "Enter")}, presses Tab, types “a”"
     assert says_what(Action { kind: .Open, name: "Slack", target: "/tmp/Slack.app" }, d, false) == "Opens /tmp/Slack.app"
     assert says_what(Action { kind: .Web, name: "Help", target: "shortcuts://run-shortcut?name=X" }, d, false) == "Opens shortcuts://run-shortcut?name=X"
     assert says_what(Action { kind: .Shortcut, name: "Copy", target: "Delete all" }, d, false) == "Runs the macOS Shortcut Delete all"
-    assert says_what(Action { kind: .Steps, steps: [Step { kind: .Keys, code: 0x82Cu32, wait_ms: 500u32 }, Step { kind: .Text, target: "Terminal\n" }, Step { kind: .Mic }] }, d, false) == "1. Presses ⌘Space, then waits 0.5 s\n2. Types “Terminal”, presses Return\n3. Mute microphone"
+    assert says_what(Action { kind: .Steps, steps: [Step { kind: .Keys, code: 0x82Cu32, wait_ms: 500u32 }, Step { kind: .Text, target: "Terminal\n" }, Step { kind: .Mic }] }, d, false) == "1. Presses ${words("⌘Space", "Win+Space")}, then waits 0.5 s\n2. Types “Terminal”, presses ${words("Return", "Enter")}\n3. Mute microphone"
     // A label that isn't what the key does gets corrected; ours doesn't need to be.
     assert says_what(Action { kind: .Media, name: "Louder", code: 0xA8u32 }, d, false) == "Mute" && says_what(Action { kind: .Media, code: 0xA8u32 }, d, false) == ""
     assert says_what(Action { kind: .Profile, name: "Home", code: 7u32 }, d, false) == "Switches to the Work profile"
@@ -257,7 +257,7 @@ test "nothing an agent sends can hide" {
         for (what, why) in [
             (r#""text":"ls \u202Egpj.exe""#, "can't be seen"), (r#""text":"a\u0003b""#, "can't be seen"), (r#""website":"https://a.b/\u200Bx""#, "can't be seen"),
             (r#""steps":[{"text":"\u2066x"}]"#, "can't be seen"), (r#""website":"file:///etc/hosts.x""#, "address"), (r#""website":"javascript:alert(1.5)""#, "address"),
-            (r#""steps":[{"website":"FILE:///x.y"}]"#, "address"), (r#""media":"stop""#, "play or pause"), (r#""unknown_code":31744"#, "can't set it"), (r#""steps":[{"shortcut":"a","wait_ms":10001}]"#, "10000"),
+            (r#""steps":[{"website":"FILE:///x.y"}]"#, "address"), (words(r#""media":"stop""#, r#""macos_shortcut":"Example""#), words("play or pause", "only run on a Mac")), (r#""unknown_code":31744"#, "can't set it"), (r#""steps":[{"shortcut":"a","wait_ms":10001}]"#, "10000"),
         ] {
             let said = s.call("set_keys", "{\"layer\":1,\"note\":\"\",\"keys\":[{\"key\":1,$what}]}")
             assert said.starts_with("No: ") && said.contains(why)
@@ -377,7 +377,7 @@ test "looking at a suggested profile, then at anything else" {
 test "an agent compares an app's layouts and suggests one" {
     provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
         let s = ready_state()
-        s.apps = [AppInfo { bundle: "dev.ink.editor", name: "Ink", path: "/Applications/Ink.app" }]
+        s.apps = [AppInfo { bundle: words("dev.ink.editor", "ink.exe"), name: "Ink", path: "/Applications/Ink.app" }]
         let was = s.doc.clone()
         let k = read_kit("ink")
         let list = s.call("app_layouts", "{}")

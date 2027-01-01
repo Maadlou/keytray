@@ -1,61 +1,61 @@
-Obsidian|md.obsidian
+Obsidian|md.obsidian|obsidian.exe
 # Notes
-New note|⌘N|note
-Note to the right|⇧⌘N|columns
-Open note|⌘O|files
-Commands|⌘P|command
-Rename|F2|pencil-simple
-Save|⌘S|floppy-disk
-Reading view|⌘E|book-open
-Add property|⌘;|plus-square
+New note|⌘N|note|Ctrl+N
+Note to the right|⇧⌘N|columns|Ctrl+Shift+N
+Open note|⌘O|files|Ctrl+O
+Commands|⌘P|command|Ctrl+P
+Rename|F2|pencil-simple|F2
+Save|⌘S|floppy-disk|Ctrl+S
+Reading view|⌘E|book-open|Ctrl+E
+Add property|⌘;|plus-square|Ctrl+;
 # Write
-Bold|⌘B|text-b
-Italic|⌘I|text-italic
-Add link|⌘K|link
-Comment|⌘/|code
-Checkbox|⌘L|check-circle
-Delete paragraph|⌘D|trash
-Paste plain|⇧⌘V|clipboard-text
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-clockwise
+Bold|⌘B|text-b|Ctrl+B
+Italic|⌘I|text-italic|Ctrl+I
+Add link|⌘K|link|Ctrl+K
+Comment|⌘/|code|Ctrl+/
+Checkbox|⌘L|check-circle|Ctrl+L
+Delete paragraph|⌘D|trash|Ctrl+D
+Paste plain|⇧⌘V|clipboard-text|Ctrl+Shift+V
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-clockwise|Ctrl+Shift+Z
 # Find
-Find|⌘F|text-t
-Replace|⌥⌘F|swap
-Search vault|⇧⌘F|magnifying-glass
-Graph|⌘G|circles-three-plus
+Find|⌘F|text-t|Ctrl+F
+Replace|⌥⌘F|swap|Ctrl+H
+Search vault|⇧⌘F|magnifying-glass|Ctrl+Shift+F
+Graph|⌘G|circles-three-plus|Ctrl+G
 # Links
-Follow link|⌥Return|hand-pointing
-Link in new tab|⌘Return|arrow-square-out
-Link to the right|⌥⌘Return|square-split-horizontal
-Link in new window|⌥⇧⌘Return|app-window
-Go back|⌥⌘←|arrow-left
-Go forward|⌥⌘→|arrow-right
+Follow link|⌥Return|hand-pointing|Alt+Enter
+Link in new tab|⌘Return|arrow-square-out|Ctrl+Enter
+Link to the right|⌥⌘Return|square-split-horizontal|Ctrl+Alt+Enter
+Link in new window|⌥⇧⌘Return|app-window|Ctrl+Alt+Shift+Enter
+Go back|⌥⌘←|arrow-left|Ctrl+Alt+←
+Go forward|⌥⌘→|arrow-right|Ctrl+Alt+→
 # Tabs
-New tab|⌘T|plus
-Close tab|⌘W|x
-Reopen tab|⇧⌘T|clock-counter-clockwise
-Previous tab|⇧⌘[|caret-left
-Next tab|⇧⌘]|caret-right
-First tab|⌘1|number-one
-Last tab|⌘9|skip-forward
+New tab|⌘T|plus|Ctrl+T
+Close tab|⌘W|x|Ctrl+W
+Reopen tab|⇧⌘T|clock-counter-clockwise|Ctrl+Shift+T
+Previous tab|⇧⌘[|caret-left|Ctrl+Shift+Tab
+Next tab|⇧⌘]|caret-right|Ctrl+Tab
+First tab|⌘1|number-one|Ctrl+1
+Last tab|⌘9|skip-forward|Ctrl+9
 # Move
-Word left|⌥←|caret-left
-Word right|⌥→|caret-right
-Line start|⌘←|skip-back
-Line end|⌘→|skip-forward
-Note start|⌘↑|arrow-line-up
-Note end|⌘↓|arrow-line-down
-Select word left|⌥⇧←|arrow-bend-up-left
-Select word right|⌥⇧→|arrow-bend-up-right
-Select to start|⇧⌘←|arrow-left
-Select to end|⇧⌘→|arrow-right
-Select to top|⇧⌘↑|arrow-up
-Select to bottom|⇧⌘↓|arrow-down
+Word left|⌥←|caret-left|Ctrl+←
+Word right|⌥→|caret-right|Ctrl+→
+Line start|⌘←|skip-back|Home
+Line end|⌘→|skip-forward|End
+Note start|⌘↑|arrow-line-up|Ctrl+Home
+Note end|⌘↓|arrow-line-down|Ctrl+End
+Select word left|⌥⇧←|arrow-bend-up-left|Ctrl+Shift+←
+Select word right|⌥⇧→|arrow-bend-up-right|Ctrl+Shift+→
+Select to start|⇧⌘←|arrow-left|Shift+Home
+Select to end|⇧⌘→|arrow-right|Shift+End
+Select to top|⇧⌘↑|arrow-up|Ctrl+Shift+Home
+Select to bottom|⇧⌘↓|arrow-down|Ctrl+Shift+End
 # View
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|frame-corners
-Settings|⌘,|gear-six
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Actual size|⌘0|frame-corners|Ctrl+0
+Settings|⌘,|gear-six|Ctrl+,
 @ Everyday|Write and link notes on the first layer, then follow links and flick through tabs.
 - Write|New note,Open note,Bold,Italic,Add link,Checkbox,Follow link,Go back,Go forward,Reading view,Search vault,Commands,Find,New tab,,Next tab,Previous tab,Undo,Redo
 - Browse|Close tab,New tab,Go back,Go forward,Follow link,Link in new tab,Open note,Search vault,Find,Reading view,Graph,Reopen tab,Actual size,Commands,,Zoom out,Zoom in,Previous tab,Next tab

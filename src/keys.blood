@@ -35,8 +35,24 @@ priv fn key_name(usage: u32) -> str {
     if u >= 0xE0 && u < 0xE8 { return ["⌃", "⇧", "⌥", "⌘"][(u - 0xE0) % 4].clone() }
     ""
 }
-/// Splits a shortcut for display: modifier signs in Mac order, then the key.
-pub fn code_parts(code: u32) -> Vec<str> {
+/// What a U.S. Windows keyboard calls the keys that have another name there.
+priv const WINDOWS_KEYS: [(u32, str); 6] = [(0x28u32, "Enter"), (0x2Au32, "Backspace"), (0x49u32, "Insert"), (0x4Cu32, "Delete"), (0x53u32, "Num Lock"), (0x64u32, "\\ (left)")]
+priv fn windows_name(usage: u32) -> str {
+    for (u, n) in WINDOWS_KEYS { if u == usage { return n.clone() } }
+    key_name(usage)
+}
+/// Splits a shortcut for display, the way this system writes them: modifiers, then the key.
+pub fn code_parts(code: u32) -> Vec<str> { if on_windows() { windows_parts(code) } else { mac_parts(code) } }
+pub fn windows_parts(code: u32) -> Vec<str> {
+    if code >= 0x2000u32 { return [raw_name(code)] }
+    let u = code & 0xFFu32
+    let out: Vec<str> = [m.1.clone() for m in [(COMMAND, "Win"), (CTRL, "Ctrl"), (OPTION, "Alt"), (SHIFT, "Shift")] if code & m.0 != 0u32]
+    if u >= 0xE0u32 && u < 0xE8u32 { out.push(["Ctrl", "Shift", "Alt", "Win"][((u - 0xE0u32) % 4u32).to_u64()].clone()); return out }
+    let k = windows_name(u)
+    if !k.is_empty() { out.push(move k) } else if u != 0u32 { out.push(raw_name(u)) }
+    out
+}
+pub fn mac_parts(code: u32) -> Vec<str> {
     let out: Vec<str> = []
     if code >= 0x2000u32 { return [raw_name(code)] }
     if code & CTRL != 0u32 { out.push("⌃") }
@@ -47,10 +63,28 @@ pub fn code_parts(code: u32) -> Vec<str> {
     if !k.is_empty() { out.push(move k) } else if code & 0xFFu32 != 0u32 { out.push(raw_name(code & 0xFFu32)) }
     out
 }
-/// The shortcut as text, such as "⇧⌘K".
-pub fn code_text(code: u32) -> str { std.text.join(code_parts(code), "") }
-/// Reads "⇧⌘K", "shift+cmd+k" or "Shift Command K". `.None` when it isn't one shortcut.
-pub fn code_parse(text: str) -> Option<u32> {
+/// The shortcut as text: "⇧⌘K" on a Mac, "Ctrl+Shift+K" on Windows.
+pub fn code_text(code: u32) -> str { if on_windows() { windows_text(code) } else { mac_text(code) } }
+pub fn mac_text(code: u32) -> str { std.text.join(mac_parts(code), "") }
+pub fn windows_text(code: u32) -> str { std.text.join(windows_parts(code), "+") }
+/// Reads what someone on this system writes, such as "⇧⌘K", "shift+cmd+k" or "Ctrl Shift K". `.None` when it isn't one shortcut.
+pub fn code_parse(text: str) -> Option<u32> { if on_windows() { windows_parse(text) } else { mac_parse(text) } }
+/// The same with the names Windows has for keys, where Delete is the other one.
+pub fn windows_parse(text: str) -> Option<u32> {
+    let .Some(c) = mac_parse(text) else {
+        // A key only Windows has a name for, after its modifiers.
+        for (u, n) in WINDOWS_KEYS {
+            let t = text.trim()
+            if t.len() < n.len() || !t.is_char_boundary(t.len() - n.len()) || !std.text.eq_ignore_ascii_case(t[t.len() - n.len()..], n) { continue }
+            return if mac_parse("${t[0..t.len() - n.len()]}F1") is .Some(m) { .Some(m & 0xFF00u32 | u) } else { .None }
+        }
+        return .None
+    }
+    let low = std.text.ascii_lower_str(text.trim())
+    if c & 0xFFu32 == 0x2Au32 && low.ends_with("delete") { .Some(c & 0xFF00u32 | 0x4Cu32) } else { .Some(c) }
+}
+/// Reads a shortcut with a Mac's names for keys, which is how the lists here and in `kits` are written.
+pub fn mac_parse(text: str) -> Option<u32> {
     let rest = text.trim().clone()
     let mods = 0u32
     let found = true
@@ -73,13 +107,14 @@ pub fn code_parse(text: str) -> Option<u32> {
     if rest.is_empty() { return .None }
     for a in KEY_ALIASES { if std.text.eq_ignore_ascii_case(a.0, rest) { rest = a.1.clone(); break } }
     for u in 4..0x74u32 { if std.text.eq_ignore_ascii_case(key_name(u), rest) { return .Some(mods | u) } }
-    if rest.len() == 1 { for i in 0..SHIFTED.len() / 2 { if SHIFTED[i * 2..i * 2 + 1] == rest { return .Some((code_parse(SHIFTED[i * 2 + 1..i * 2 + 2]) ?? 0u32) | mods | SHIFT) } } }
+    if rest.len() == 1 { for i in 0..SHIFTED.len() / 2 { if SHIFTED[i * 2..i * 2 + 1] == rest { return .Some((mac_parse(SHIFTED[i * 2 + 1..i * 2 + 2]) ?? 0u32) | mods | SHIFT) } } }
     .None
 }
 /// How people write a modifier, its bit, and the key by itself.
-priv const MOD_NAMES: [(str, u32, u32); 14] = [
+priv const MOD_NAMES: [(str, u32, u32); 16] = [
     ("⌃", CTRL, 0xE0u32), ("⌥", OPTION, 0xE2u32), ("⇧", SHIFT, 0xE1u32), ("⌘", COMMAND, 0xE3u32), ("control", CTRL, 0xE0u32), ("ctrl", CTRL, 0xE0u32), ("option", OPTION, 0xE2u32),
     ("opt", OPTION, 0xE2u32), ("alt", OPTION, 0xE2u32), ("shift", SHIFT, 0xE1u32), ("command", COMMAND, 0xE3u32), ("cmd", COMMAND, 0xE3u32), ("meta", COMMAND, 0xE3u32), ("super", COMMAND, 0xE3u32),
+    ("windows", COMMAND, 0xE3u32), ("win", COMMAND, 0xE3u32),
 ]
 
 /// Media keys: QMK keycode, name, icon.
@@ -117,7 +152,7 @@ pub fn Action.title(a: Action) -> str {
         .Keys => code_text(a.code)
         .Media => { for m in MEDIA_KEYS { if m.0 == a.code { return m.1.clone() } }; raw_name(a.code) }
         .Layer => if a.code == 4u32 { "Next layer" } else if a.code < 4u32 { "Go to layer ${a.code + 1u32}" } else { "Hold for layer ${a.code - 15u32}" }
-        .Open => { let n = last_part(a.target); if n.ends_with(".app") { n[0..n.len() - 4].clone() } else { n } }
+        .Open => if on_windows() { windows_file(a.target) } else { let n = last_part(a.target); if n.ends_with(".app") { n[0..n.len() - 4].clone() } else { n } }
         .Web => { let t = a.target.replace("https://", "").replace("http://", "").replace("www.", ""); t[0..t.find("/") ?? t.len()].clone() }
         .Shortcut => a.target.clone()
         .Text => { let t = a.target.replace("\n", " "); if t.len() > 24 { "${t[0..t.floor_char_boundary(24)].trim()}…" } else { t } }
@@ -128,6 +163,14 @@ pub fn Action.title(a: Action) -> str {
         .Raw => raw_name(a.code)
     }
 }
+/// The name of a file on Windows, without the ending of a program. Apps come with their name, so this is for the rest.
+priv fn windows_file(path: str) -> str {
+    let n = last_part(path.replace("\\", "/"))
+    let low = std.text.ascii_lower_str(n)
+    if low.ends_with(".exe") || low.ends_with(".lnk") || low.ends_with(".app") { n[0..n.len() - 4].clone() } else { n }
+}
+/// Whether a path is an app, which has a picture of its own.
+pub fn is_app(path: str) -> bool { path.ends_with(".app") || path.starts_with("shell:AppsFolder") || std.text.ascii_lower_str(path).ends_with(".exe") }
 priv fn last_part(path: str) -> str { let parts = path.split("/"); while parts.len() > 0 { let p = parts.pop() ?? ""; if !p.is_empty() { return p } }; "" }
 /// The icon to show; never empty.
 pub fn Action.icon_name(a: Action) -> str {
@@ -156,14 +199,23 @@ pub fn slot_name(slot: u64) -> str {
 }
 
 pub struct Offer { pub group: str, pub action: Action }
-/// Reads lines of `name|shortcut|icon`; a line without bars starts a group.
-priv fn offers(table: str) -> Vec<Offer> {
+/// One line of a list as an action: `name|Mac shortcut|icon|Windows shortcut`. `.None` when the app has no shortcut for it on
+/// that system: `none`, or for Windows nothing at all.
+pub fn read_action(f: [str], windows: bool) -> Option<Action> {
+    if f.len() < 3 || windows && f.len() < 4 { return .None }
+    let .Some(code) = (if windows { windows_parse(f[3]) } else { mac_parse(f[1]) }) else { return .None }
+    .Some(Action { kind: .Keys, name: f[0].clone(), icon: f[2].clone(), code })
+}
+/// Reads lines of actions; a line without bars starts a group.
+priv fn offers(table: str) -> Vec<Offer> { offers_on(table, on_windows()) }
+pub fn offers_on(table: str, windows: bool) -> Vec<Offer> {
     let out: Vec<Offer> = []
     let group = ""
     for line in table.lines() {
         let f = line.trim().split("|")
         if f.len() == 1 { group = f[0].clone() }
-        if f.len() == 3 { out.push(Offer { group: group.clone(), action: Action { kind: .Keys, name: f[0].clone(), icon: f[2].clone(), code: code_parse(f[1]) ?? 0u32 } }) }
+        if f.len() == 1 { continue }
+        if read_action(f, windows) is .Some(a) { out.push(Offer { group: group.clone(), action: move a }) }
     }
     out
 }
@@ -173,97 +225,98 @@ priv fn media(code: u32, group: str) -> Offer {
 }
 
 /// Figma's shortcuts, grouped, on a US keyboard.
-pub fn figma_actions() -> Vec<Offer> {
-    offers(r#"Tools
-        Move|V|cap-move
-        Frame|F|cap-frame
-        Section|⇧S|layout
-        Rectangle|R|cap-rect
-        Ellipse|O|cap-ellipse
-        Line|L|cap-line
-        Arrow|⇧L|cap-arrow
-        Pen|P|cap-pen
-        Pencil|⇧P|cap-pencil
-        Text|T|cap-text
-        Comment|C|cap-comment
-        Hand|H|hand
-        Scale|K|cap-scale
-        Pick a colour|I|eyedropper
-        Slice|⌃⇧S|scissors
-        Place an image|⇧⌘K|cap-image
-        Actions|⌘K|cap-actions
+pub fn figma_actions() -> Vec<Offer> { offers(figma_table()) }
+pub fn figma_table() -> str {
+    r#"Tools
+        Move|V|cap-move|V
+        Frame|F|cap-frame|F
+        Section|⇧S|layout|Shift+S
+        Rectangle|R|cap-rect|R
+        Ellipse|O|cap-ellipse|O
+        Line|L|cap-line|L
+        Arrow|⇧L|cap-arrow|Shift+L
+        Pen|P|cap-pen|P
+        Pencil|⇧P|cap-pencil|Shift+P
+        Text|T|cap-text|T
+        Comment|C|cap-comment|C
+        Hand|H|hand|H
+        Scale|K|cap-scale|K
+        Pick a colour|I|eyedropper|I
+        Slice|⌃⇧S|scissors|Ctrl+Alt+Shift+S
+        Place an image|⇧⌘K|cap-image|Ctrl+Shift+K
+        Actions|⌘K|cap-actions|Ctrl+K
         Layout
-        Auto layout|⇧A|rows
-        Remove auto layout|⌥⇧A|minus-square
-        Suggest auto layout|⌃⇧A|magic-wand
-        Group|⌘G|selection-all
-        Ungroup|⇧⌘G|corners-out
-        Frame selection|⌥⌘G|frame-corners
-        Tidy up|⌃⌥T|dots-nine
+        Auto layout|⇧A|rows|Shift+A
+        Remove auto layout|⌥⇧A|minus-square|Alt+Shift+A
+        Suggest auto layout|⌃⇧A|magic-wand|Ctrl+Alt+Shift+A
+        Group|⌘G|selection-all|Ctrl+G
+        Ungroup|⇧⌘G|corners-out|Ctrl+Shift+G
+        Frame selection|⌥⌘G|frame-corners|Ctrl+Alt+G
+        Tidy up|⌃⌥T|dots-nine|Ctrl+Alt+Shift+T
         Components
-        Create component|⌥⌘K|cap-component
-        Detach instance|⌥⌘B|link-break
-        Quick insert|⇧I|plus-square
+        Create component|⌥⌘K|cap-component|Ctrl+Alt+K
+        Detach instance|⌥⌘B|link-break|Ctrl+Alt+B
+        Quick insert|⇧I|plus-square|Shift+I
         Arrange
-        Align left|⌥A|cap-left
-        Align right|⌥D|cap-right
-        Align top|⌥W|cap-top
-        Align bottom|⌥S|cap-bottom
-        Centre across|⌥H|cap-center-h
-        Centre down|⌥V|cap-center-v
-        Space across|⌃⌥H|cap-space-h
-        Space down|⌃⌥V|cap-space-v
-        Flip across|⇧H|flip-horizontal
-        Flip down|⇧V|flip-vertical
-        Bring forward|⌘]|stack-plus
-        Send backward|⌘[|stack-minus
-        Bring to front|]|arrow-line-up
-        Send to back|[|arrow-line-down
+        Align left|⌥A|cap-left|Alt+A
+        Align right|⌥D|cap-right|Alt+D
+        Align top|⌥W|cap-top|Alt+W
+        Align bottom|⌥S|cap-bottom|Alt+S
+        Centre across|⌥H|cap-center-h|Alt+H
+        Centre down|⌥V|cap-center-v|Alt+V
+        Space across|⌃⌥H|cap-space-h|Alt+Shift+H
+        Space down|⌃⌥V|cap-space-v|Alt+Shift+V
+        Flip across|⇧H|flip-horizontal|Shift+H
+        Flip down|⇧V|flip-vertical|Shift+V
+        Bring forward|⌘]|stack-plus|Ctrl+]
+        Send backward|⌘[|stack-minus|Ctrl+[
+        Bring to front|]|arrow-line-up|Ctrl+Shift+]
+        Send to back|[|arrow-line-down|Ctrl+Shift+[
         View
-        Zoom to fit|⇧1|corners-out
-        Zoom to selection|⇧2|bounding-box
-        Zoom to 100%|⌘0|magnifying-glass
-        Zoom in|=|magnifying-glass-plus
-        Zoom out|-|magnifying-glass-minus
-        Show or hide the interface|⌘\|sidebar-simple
-        Outlines|⇧⌘O|circle-half
-        Rulers|⇧R|ruler
-        Layout guides|⇧G|grid-nine
-        Dev Mode|⇧D|code
-        Present|⌥⌘Return|cap-play
+        Zoom to fit|⇧1|corners-out|Shift+1
+        Zoom to selection|⇧2|bounding-box|Shift+2
+        Zoom to 100%|⌘0|magnifying-glass|Ctrl+0
+        Zoom in|=|magnifying-glass-plus|=
+        Zoom out|-|magnifying-glass-minus|-
+        Show or hide the interface|⌘\|sidebar-simple|Ctrl+\
+        Outlines|⇧⌘O|circle-half|Ctrl+Shift+O
+        Rulers|⇧R|ruler|Shift+R
+        Layout guides|⇧G|grid-nine|Shift+G
+        Dev Mode|⇧D|code|Shift+D
+        Present|⌥⌘Return|cap-play|Ctrl+Alt+Enter
         Edit
-        Undo|⌘Z|arrow-counter-clockwise
-        Redo|⇧⌘Z|arrow-clockwise
-        Copy|⌘C|copy
-        Paste|⌘V|clipboard-text
-        Paste over selection|⇧⌘V|clipboard-text
-        Paste to replace|⇧⌘R|swap
-        Duplicate|⌘D|stack-plus
-        Rename|⌘R|pencil-simple
-        Copy properties|⌥⌘C|eyedropper
-        Paste properties|⌥⌘V|paint-brush
-        Copy as PNG|⇧⌘C|image
-        Export|⇧⌘E|upload-simple
-        Select matching layers|⌥⌘A|circles-three-plus
-        Select parent|⇧Return|arrow-bend-up-left
-        Show or hide|⇧⌘H|eye
-        Lock or unlock|⇧⌘L|cap-lock
+        Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+        Redo|⇧⌘Z|arrow-clockwise|Ctrl+Shift+Z
+        Copy|⌘C|copy|Ctrl+C
+        Paste|⌘V|clipboard-text|Ctrl+V
+        Paste over selection|⇧⌘V|clipboard-text|Ctrl+Shift+V
+        Paste to replace|⇧⌘R|swap|Ctrl+Shift+R
+        Duplicate|⌘D|stack-plus|Ctrl+D
+        Rename|⌘R|pencil-simple|Ctrl+R
+        Copy properties|⌥⌘C|eyedropper|Ctrl+Alt+C
+        Paste properties|⌥⌘V|paint-brush|Ctrl+Alt+V
+        Copy as PNG|⇧⌘C|image|Ctrl+Shift+C
+        Export|⇧⌘E|upload-simple|Ctrl+Shift+E
+        Select matching layers|⌥⌘A|circles-three-plus|Ctrl+Alt+A
+        Select parent|⇧Return|arrow-bend-up-left|Shift+Enter
+        Show or hide|⇧⌘H|eye|Ctrl+Shift+H
+        Lock or unlock|⇧⌘L|cap-lock|Ctrl+Shift+L
         Shapes
-        Union|⌥⇧U|shapes
-        Subtract|⌥⇧S|minus
-        Intersect|⌥⇧I|circle-half
-        Exclude|⌥⇧E|x-circle
-        Flatten|⌥⇧F|stack
-        Outline stroke|⌥⌘O|pencil-simple
-        Use as mask|⌃⌘M|cap-mask
-        Swap fill and stroke|⇧X|swap
+        Union|⌥⇧U|shapes|Alt+Shift+U
+        Subtract|⌥⇧S|minus|Alt+Shift+S
+        Intersect|⌥⇧I|circle-half|Alt+Shift+I
+        Exclude|⌥⇧E|x-circle|Alt+Shift+E
+        Flatten|⌥⇧F|stack|Alt+Shift+F
+        Outline stroke|⌥⌘O|pencil-simple|Ctrl+Alt+O
+        Use as mask|⌃⌘M|cap-mask|Ctrl+Alt+M
+        Swap fill and stroke|⇧X|swap|Shift+X
         Text
-        Bold|⌘B|text-b
-        Italic|⌘I|text-italic
-        Underline|⌘U|text-underline
-        Add a link|⇧⌘U|cap-link
-        Bigger text|⇧⌘.|text-aa
-        Smaller text|⇧⌘,|text-aa"#)
+        Bold|⌘B|text-b|Ctrl+B
+        Italic|⌘I|text-italic|Ctrl+I
+        Underline|⌘U|text-underline|Ctrl+U
+        Add a link|⇧⌘U|cap-link|Ctrl+Shift+U
+        Bigger text|⇧⌘.|text-aa|Ctrl+Shift+.
+        Smaller text|⇧⌘,|text-aa|Ctrl+Shift+,"#
 }
 /// Volume, playback, screen brightness, microphone.
 pub fn media_actions() -> Vec<Offer> {
@@ -273,9 +326,52 @@ pub fn media_actions() -> Vec<Offer> {
     out
 }
 priv fn media_order(group: str) -> u64 { match group { "Playback" => 0, "Sound" => 1, _ => 2 } }
+/// Shortcuts that work in most apps, and the system's own.
+pub fn system_actions() -> Vec<Offer> { if on_windows() { windows_actions() } else { mac_actions() } }
+/// From Microsoft's list, support.microsoft.com "Keyboard shortcuts in Windows".
+pub fn windows_actions() -> Vec<Offer> {
+    offers_on(r#"Edit
+        Copy||copy|Ctrl+C
+        Cut||scissors|Ctrl+X
+        Paste||clipboard-text|Ctrl+V
+        Undo||arrow-counter-clockwise|Ctrl+Z
+        Redo||arrow-clockwise|Ctrl+Y
+        Select all||selection-all|Ctrl+A
+        Find||magnifying-glass|Ctrl+F
+        Save||floppy-disk|Ctrl+S
+        Print||printer|Ctrl+P
+        Enter||arrow-bend-up-left|Return
+        Escape||x|Esc
+        Space||minus|Space
+        Clipboard history||archive|Win+V
+        Screenshots
+        Picture of the screen||desktop|Win+Print Screen
+        Picture of a part||corners-in|Shift+Win+S
+        Windows and tabs
+        Next tab||caret-right|Ctrl+Tab
+        Previous tab||caret-left|Ctrl+Shift+Tab
+        Full screen||arrows-out|F11
+        Close app||power|Alt+F4
+        Minimise||minus|Win+↓
+        Maximise||arrows-out|Win+↑
+        Snap left||arrow-left|Win+←
+        Snap right||arrow-right|Win+→
+        Windows
+        Search||magnifying-glass|Win+S
+        Last app||swap|Alt+Tab
+        Task view||squares-four|Win+Tab
+        Show the desktop||browsers|Win+D
+        Desktop to the left||arrow-left|Ctrl+Win+←
+        Desktop to the right||arrow-right|Ctrl+Win+→
+        File Explorer||folder|Win+E
+        Emoji||smiley|Win+.
+        Settings||gear|Win+I
+        Lock the screen||lock-key|Win+L
+        Task Manager||warning|Ctrl+Shift+Esc"#, true)
+}
 /// Common Mac shortcuts: copy, paste, screenshots, windows, lock.
 pub fn mac_actions() -> Vec<Offer> {
-    offers(r#"Edit
+    offers_on(r#"Edit
         Copy|⌘C|copy
         Cut|⌘X|scissors
         Paste|⌘V|clipboard-text
@@ -319,25 +415,25 @@ pub fn mac_actions() -> Vec<Offer> {
         Emoji|⌃⌘Space|smiley
         Settings|⌘,|gear
         Lock the screen|⌃⌘Q|lock-key
-        Force quit|⌥⌘Esc|warning"#)
+        Force quit|⌥⌘Esc|warning"#, false)
 }
 /// What suits a dial, as pairs for turning left and right.
 pub fn dial_actions() -> Vec<Offer> {
     let out = offers(r#"Works well on a dial
-        Undo|⌘Z|arrow-counter-clockwise
-        Redo|⇧⌘Z|arrow-clockwise
-        Zoom out|-|magnifying-glass-minus
-        Zoom in|=|magnifying-glass-plus
-        Send backward|⌘[|stack-minus
-        Bring forward|⌘]|stack-plus
-        Smaller text|⇧⌘,|text-aa
-        Bigger text|⇧⌘.|text-aa
-        Previous tab|⌃⇧Tab|tabs
-        Next tab|⌃Tab|tabs
-        Nudge left|←|arrow-left
-        Nudge right|→|arrow-right
-        Nudge up|↑|arrow-up
-        Nudge down|↓|arrow-down"#)
+        Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+        Redo|⇧⌘Z|arrow-clockwise|Ctrl+Y
+        Zoom out|-|magnifying-glass-minus|-
+        Zoom in|=|magnifying-glass-plus|=
+        Send backward|⌘[|stack-minus|Ctrl+[
+        Bring forward|⌘]|stack-plus|Ctrl+]
+        Smaller text|⇧⌘,|text-aa|Ctrl+Shift+,
+        Bigger text|⇧⌘.|text-aa|Ctrl+Shift+.
+        Previous tab|⌃⇧Tab|tabs|Ctrl+Shift+Tab
+        Next tab|⌃Tab|tabs|Ctrl+Tab
+        Nudge left|←|arrow-left|←
+        Nudge right|→|arrow-right|→
+        Nudge up|↑|arrow-up|↑
+        Nudge down|↓|arrow-down|↓"#)
     for c in [0xAAu32, 0xA9u32, 0xBEu32, 0xBDu32, 0xACu32, 0xABu32] { out.push(media(c, "Works well on a dial")) }
     out
 }
@@ -351,7 +447,7 @@ pub fn layer_actions(names: [str]) -> Vec<Offer> {
 /// `named` with the names of the app a profile is for.
 pub fn Doc.named_for(d: Doc, profile: u64, code: u32) -> Action {
     if d.other_app(profile) {
-        for list in [d.offers_of(profile).1, mac_actions()] { for o in list { if o.action.code == code { return o.action.clone() } } }
+        for list in [d.offers_of(profile).1, system_actions()] { for o in list { if o.action.code == code { return o.action.clone() } } }
         return Action { kind: .Keys, code }
     }
     named(code)
@@ -359,6 +455,6 @@ pub fn Doc.named_for(d: Doc, profile: u64, code: u32) -> Action {
 /// The library's name and icon for a shortcut, or the shortcut itself. Figma first: it's Figma's pad.
 pub fn named(code: u32) -> Action {
     for o in figma_actions() { if o.action.code == code { return o.action.clone() } }
-    for o in mac_actions() { if o.action.code == code { return o.action.clone() } }
+    for o in system_actions() { if o.action.code == code { return o.action.clone() } }
     Action { kind: .Keys, code }
 }

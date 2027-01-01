@@ -210,6 +210,7 @@ pub fn State.connect(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     s.set_triggers()
     s.stage.dirty = true
     if s.link != was { s.link_changed(was) }
+    s.look_for_mac()
 }
 priv fn State.greet(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
     let i = try {

@@ -217,7 +217,7 @@ priv fn draw_connection(s: State, mut v: ui.View<Msg>, p: Pal) {
             para(mut v, "t", connected_text(s.agents), Ink { face: FACE_BOLD, color: p.ink })
             link(mut v, "m", if on { "Connect another" } else { "How to connect" }, "", p, .Agent(.Connect(true)))
         }
-        para(mut v, "w", "Works only on this Mac, while Keytray is open.", Ink { color: p.muted })
+        para(mut v, "w", "Works only on this ${words("Mac", "PC")}, while Keytray is open.", Ink { color: p.muted })
         v.row("a", ui.Box { w: .Fill, gap: 12.0, align: .Center }) { mut v =>
             para(mut v, "t", "Ask me before changing the pad", Ink { color: p.ink })
             toggle(mut v, "g", s.prefs.ask_first, p, .Agent(.AskFirst))
@@ -287,7 +287,7 @@ pub fn connect_text(client: u64, path: str) -> str {
 
 /// A path the way a shell takes it: as it is when that's safe, else in quotes.
 priv fn in_shell(path: str) -> str {
-    for i in 0..path.len() { let b = path.byte(i); if !(b >= 0x2Du8 && b <= 0x39u8 || b >= 0x41u8 && b <= 0x5Au8 || b >= 0x61u8 && b <= 0x7Au8 || b == 0x5Fu8) { return "'${path.replace("'", "'\\''")}'" } }
+    for i in 0..path.len() { let b = path.byte(i); if !(b >= 0x2Du8 && b <= 0x39u8 || b >= 0x41u8 && b <= 0x5Au8 || b >= 0x61u8 && b <= 0x7Au8 || b == 0x5Fu8) { if on_windows() { return "'${path.replace("'", "''")}'" }; return "'${path.replace("'", "'\\''")}'" } }
     path.clone()
 }
 
@@ -316,7 +316,7 @@ priv fn draw_connect(s: State, mut v: ui.View<Msg>, p: Pal, pad: f32) {
                 }
                 step(mut v, 3, "Quit Claude, open it again, and ask for what you want", p) { mut v => para(mut v, "d", "“${IDEAS[0]}”", Ink { size: 14.0, color: p.muted }) }
             } else {
-                step(mut v, 2, "Paste it in Terminal and press Return", p) { mut v =>
+                step(mut v, 2, words("Paste it in Terminal and press Return", "Paste it in PowerShell and press Enter"), p) { mut v =>
                     v.row("b", ui.Box { w: .Fill }) { mut v => button(mut v, "open", "Open Terminal", Btn { icon: "terminal-window" }, p, .Agent(.OpenTerminal)) }
                 }
                 step(mut v, 3, "Ask Claude for what you want", p) { mut v => para(mut v, "d", "“${IDEAS[0]}” If Claude Code was already running, start it again first.", Ink { size: 14.0, color: p.muted }) }
@@ -331,7 +331,7 @@ priv fn draw_connect(s: State, mut v: ui.View<Msg>, p: Pal, pad: f32) {
                 para(mut v, "t", if on { connected_text(s.agents) } else { "Waiting for Claude" }, Ink { face: FACE_BOLD, color: p.ink })
                 if on { button(mut v, "go", "Continue", Btn { kind: .Main }, p, .Agent(.Connect(false))) }
                 else if s.agent_ui.connect { button(mut v, "back", "Not now", Btn { kind: .Quiet }, p, .Agent(.Connect(false))) }
-                else if !slim { say(mut v, "n", "Works only on this Mac, while Keytray is open", Ink { color: p.muted }) }
+                else if !slim { say(mut v, "n", "Works only on this ${words("Mac", "PC")}, while Keytray is open", Ink { color: p.muted }) }
             }
         }
     }
@@ -358,10 +358,10 @@ pub fn on_agent(mut s: State, move m: AgentMsg, mut c: ui.Cmds<Msg>) needs { Mac
         .Client(i) => { s.agent_ui.client = i; s.agent_ui.copied = false }
         .Copy => { Mac.copy(std.bytes.of_str(connect_text(s.agent_ui.client, s.agent_ui.path))); s.agent_ui.copied = true; c.after(std.time.millis(2500), .Agent(.CopyDone)) }
         .CopyDone => s.agent_ui.copied = false
-        .OpenTerminal => Mac.run(4u32, 0u32, std.bytes.of_str("/System/Applications/Utilities/Terminal.app"), 0u32)
+        .OpenTerminal => Mac.run(4u32, 0u32, std.bytes.of_str(words("/System/Applications/Utilities/Terminal.app", "shell:AppsFolder\\Microsoft.WindowsTerminal_8wekyb3d8bbwe!App")), 0u32)
         .OpenClaude => {
-            let path = if s.apps.find_index({ a => a.bundle == "com.anthropic.claudefordesktop" }) is .Some(i) { s.apps[i].path.clone() } else { "" }
-            if path.is_empty() { s.say_problem("Claude isn't on this Mac. You can get it from claude.ai/download.", .None) } else { Mac.run(4u32, 0u32, std.bytes.of_str(path), 0u32) }
+            let path = if s.apps.find_index({ a => a.bundle == words("com.anthropic.claudefordesktop", "claude.exe") }) is .Some(i) { s.apps[i].path.clone() } else { "" }
+            if path.is_empty() { s.say_problem("Claude isn't on this ${words("Mac", "PC")}. You can get it from claude.ai/download.", .None) } else { Mac.run(4u32, 0u32, std.bytes.of_str(path), 0u32) }
         }
         .AskFirst => { s.prefs.ask_first = !s.prefs.ask_first }
         .Restore(file) => s.agent_ui.restore = file

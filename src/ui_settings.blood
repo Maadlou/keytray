@@ -15,13 +15,13 @@ pub fn draw_app_settings(s: State, mut v: ui.View<Msg>, p: Pal) {
             line(mut v, "away", "Put changes on the pad right away", "Off: they wait until you press Put on pad.", p) { mut v => toggle(mut v, "g", s.prefs.right_away, p, .Agent(.Set(.RightAway))) }
             line(mut v, "peek", "Show what the keys do when the layer changes", "For a moment, on top of what you’re doing.", p) { mut v => toggle(mut v, "g", s.prefs.peek_on_change, p, .Agent(.Set(.PeekOnChange))) }
             line(mut v, "ask", "Ask me before an agent changes the pad", "Its suggestions wait in Agent for your yes.", p) { mut v => toggle(mut v, "g", s.prefs.ask_first, p, .Agent(.Set(.AskFirst))) }
-            line(mut v, "login", "Open Keytray when you log in", "Keys that open apps or type text need it running.", p) { mut v => toggle(mut v, "g", s.first_ui.at_login, p, .Agent(.Set(.AtLogin))) }
-            line(mut v, "press", if s.may_press { "Keytray may press keys for you" } else { "Let Keytray press keys for you" }, if s.may_press { "macOS allows it, under Accessibility." } else { "macOS has to allow it, for keys that differ per app, steps and typed text." }, p) { mut v =>
+            line(mut v, "login", words("Open Keytray when you log in", "Open Keytray when you sign in"), "Keys that open apps or type text need it running.", p) { mut v => toggle(mut v, "g", s.first_ui.at_login, p, .Agent(.Set(.AtLogin))) }
+            if !on_windows() { line(mut v, "press", if s.may_press { "Keytray may press keys for you" } else { "Let Keytray press keys for you" }, if s.may_press { "macOS allows it, under Accessibility." } else { "macOS has to allow it, for keys that differ per app, steps and typed text." }, p) { mut v =>
                 if s.may_press { icon(mut v, "ok", "check-circle", 22.0, p.good) } else { button(mut v, "b", "Allow", Btn { h: 32.0 }, p, .Agent(.Set(.AllowKeys))) }
-            }
+            } }
             v.col("look", ui.Box { w: .Fill, gap: 8.0, pad: ui.Insets.xy(0.0, 12.0) }) { mut v =>
                 say(mut v, "t", "Look", Ink { size: 14.0, face: FACE_MEDIUM, color: p.ink })
-                tabs(mut v, "k", ["Like this Mac", "Light", "Dark"], s.prefs.theme.to_u64(), true, p) { i => .Agent(.Set(.Theme(i.to_u32()))) }
+                tabs(mut v, "k", [words("Like this Mac", "Like Windows"), "Light", "Dark"], s.prefs.theme.to_u64(), true, p) { i => .Agent(.Set(.Theme(i.to_u32()))) }
             }
         }
     }

@@ -5,7 +5,8 @@ namespace keytray
 /// Why a request can't be done, and how to fix it. Nothing has changed when one is raised.
 pub struct No { pub why: str }
 
-pub const AGENT_GUIDE: str = "Keytray sets up a Creator Micro, a small USB pad next to the user's keyboard.\n\nThe pad, from the top left: a roller, key 1, key 2, a knob / keys 3 to 6 / keys 7 to 10 / a Figma mark you can touch, key 11, key 12, a smiley. So the 12 keys sit in rows of 2, 4, 4 and 2. The roller and the knob each turn two ways and can be pressed. The smiley always goes to the next layer and can't be changed.\n\nThere are 4 layers, each with its own keys and dials. Layer 1 is the one people use most. A profile is a full set of 4 layers used while one of its apps is in front; the first profile is used everywhere else.\n\nShortcuts, media keys and layer switches are stored on the pad and work on any computer, as long as every profile has the same thing in that place. Everything else (opening apps, websites, macOS Shortcuts, typing text, steps) needs Keytray running on this Mac.\n\nHow to work: call get_pad first. For an app such as Ink, Figma or Photoshop, see app_layouts before building your own. Use find_actions to look up exact shortcuts, apps and icons instead of guessing. Set many keys in one set_keys call, put related keys next to each other, give each a short label (2 words at most, about 12 letters) and an icon, and say why in note. Usually the user has to say yes in Keytray before anything goes on the pad: tell them to look there, then call check_changes."
+pub fn agent_guide() -> str { if on_windows() { AGENT_GUIDE.replace("opening apps, websites, macOS Shortcuts, typing text", "opening apps, websites, typing text").replace("on this Mac", "on this PC") } else { AGENT_GUIDE.clone() } }
+const AGENT_GUIDE: str = "Keytray sets up a Creator Micro, a small USB pad next to the user's keyboard.\n\nThe pad, from the top left: a roller, key 1, key 2, a knob / keys 3 to 6 / keys 7 to 10 / a Figma mark you can touch, key 11, key 12, a smiley. So the 12 keys sit in rows of 2, 4, 4 and 2. The roller and the knob each turn two ways and can be pressed. The smiley always goes to the next layer and can't be changed.\n\nThere are 4 layers, each with its own keys and dials. Layer 1 is the one people use most. A profile is a full set of 4 layers used while one of its apps is in front; the first profile is used everywhere else.\n\nShortcuts, media keys and layer switches are stored on the pad and work on any computer, as long as every profile has the same thing in that place. Everything else (opening apps, websites, macOS Shortcuts, typing text, steps) needs Keytray running on this Mac.\n\nHow to work: call get_pad first. For an app such as Ink, Figma or Photoshop, see app_layouts before building your own. Use find_actions to look up exact shortcuts, apps and icons instead of guessing. Set many keys in one set_keys call, put related keys next to each other, give each a short label (2 words at most, about 12 letters) and an icon, and say why in note. Usually the user has to say yes in Keytray before anything goes on the pad: tell them to look there, then call check_changes."
 
 /// Every check_changes answer that isn't final starts with this.
 pub const STILL_WAITING: str = "Still waiting"
@@ -154,36 +155,38 @@ const MEDIA: [(str, u32); 10] = [("mute", 0xA8u32), ("volume up", 0xA9u32), ("vo
 const NO_STOP: u32 = 0xADu32
 
 priv fn find_media(name: str) -> (Kind, u32) fails { No } {
-    if same(name, "stop") { fail No { why: "macOS has no stop key. Use play or pause." } }
-    for (n, c) in MEDIA { if c != NO_STOP && same(n, name) { return (if c == 0u32 { .Mic } else { .Media }, c) } }
+    if same(name, "stop") && !on_windows() { fail No { why: "macOS has no stop key. Use play or pause." } }
+    for (n, c) in MEDIA { if (c != NO_STOP || on_windows()) && same(n, name) { return (if c == 0u32 { .Mic } else { .Media }, c) } }
     fail No { why: "There's no media key “$name”. Use one of ${quoted([m.0.clone() for m in MEDIA if m.1 != NO_STOP])}." }
 }
 
 priv fn media_name(code: u32) -> str { for (n, c) in MEDIA { if c == code { return n.clone() } } ; "" }
 
-priv const APPS_LATER: str = "Keytray is still looking up the apps on this Mac. Try again in a moment."
+priv fn apps_later() -> str { "Keytray is still looking up the apps on this ${words("Mac", "PC")}. Try again in a moment." }
 
 /// A path for an app name, bundle id or full path.
 priv fn State.find_app(s: State, what: str) -> str needs { std.sys.Fs } fails { No } {
-    if what.starts_with("/") {
+    if on_windows() && what.starts_with("shell:AppsFolder") { for a in s.apps { if a.path == what { return a.path.clone() } } }
+    if what.starts_with("/") || on_windows() && what.len() > 2 && what.byte(1) == 0x3Au8 {
         if (try std.sys.Fs.exists(what)).ok() ?? false { return what.clone() }
         fail No { why: "There's nothing at $what. Check the path, or use find_actions with kind app." }
     }
     for a in s.apps { if same(a.name, what) || same(a.bundle, what) { return a.path.clone() } }
-    if s.apps.is_empty() { fail No { why: APPS_LATER } }
+    if s.apps.is_empty() { fail No { why: apps_later() } }
     let near = s.apps.filter { a => has_words(a.name, what) }
     let hint = if near.is_empty() { "" } else { " Did you mean ${quoted(near.view_of()[0..std.num.min(near.len(), 4)].to_vec().map { a => a.name.clone() })}?" }
-    fail No { why: "There's no app called “$what” on this Mac.$hint Use find_actions with kind app, or give a full path starting with /." }
+    fail No { why: "There's no app called “$what” on this ${words("Mac", "PC")}.$hint Use find_actions with kind app, or give a full path starting with ${words("/", "a drive, such as C:")}." }
 }
 
 priv fn State.find_shortcut(s: State, name: str) -> str fails { No } {
+    if on_windows() { fail No { why: "macOS Shortcuts only run on a Mac. Use open, website, text or steps." } }
     if s.shortcuts.is_empty() { return name.clone() }
     for n in s.shortcuts { if same(n, name) { return n.clone() } }
     fail No { why: "There's no macOS Shortcut called “$name”. Use find_actions with kind macos_shortcut to see the ones on this Mac." }
 }
 
 priv fn find_code(text: str) -> u32 fails { No } {
-    let .Some(c) = code_parse(text) else { fail No { why: "“$text” isn't one shortcut. Write the modifiers and one key, such as cmd+shift+k, option+left or f5. For several in a row use steps." } }
+    let .Some(c) = code_parse(text) else { fail No { why: "“$text” isn't one shortcut. Write the modifiers and one key, such as ${words("cmd+shift+k, option+left", "ctrl+shift+k, alt+left")} or f5. For several in a row use steps." } }
     c
 }
 
@@ -259,7 +262,7 @@ priv fn State.to_action(s: State, d: Doc, p: Profile, x: KeySpec, slot: u64, at:
         "switch_profile" => Action { kind: .Profile, code: if same(x.switch_profile, "automatic") { 0u32 } else { d.profiles[find_profile(d, x.switch_profile, 0)?].id }, ..base }
         "show_keys" => Action { kind: .Peek, ..base }
         "steps" => {
-            if x.steps.len() > 20 { fail No { why: "$at: that's more than 20 steps. Make a macOS Shortcut for it and use macos_shortcut." } }
+            if x.steps.len() > 20 { fail No { why: "$at: that's more than 20 steps. ${words("Make a macOS Shortcut for it and use macos_shortcut.", "Split the steps across two keys.")}" } }
             let steps: Vec<Step> = []
             for i in 0..x.steps.len() { steps.push(s.to_step(x.steps[i], "$at, step ${i + 1}")?) }
             Action { kind: .Steps, steps, ..base }
@@ -322,7 +325,7 @@ priv fn types_what(text: str) -> str {
     let out: Vec<str> = []
     let lines = text.split("\n")
     for i in 0..lines.len() {
-        if i > 0 { out.push("presses Return") }
+        if i > 0 { out.push(words("presses Return", "presses Enter")) }
         let parts = lines[i].split("\t")
         for k in 0..parts.len() { if k > 0 { out.push("presses Tab") }; if !parts[k].is_empty() { out.push("types “${parts[k]}”") } }
     }
@@ -418,15 +421,15 @@ priv fn State.profile_asks(s: State, a: ProfileArgs) -> Vec<Ask> needs { std.sys
 @derive(std.Json) priv struct KitSetOut { pub layout: str, pub about: str, pub in_use: bool, pub layers: Vec<KitLayerOut> }
 
 priv fn kit_called(name: str) -> Kit fails { No } {
-    for k in KITS { if same(k.1, name) { return read_kit(k.0) } }
-    fail No { why: "There are no layouts for “${plain(name, 40)}”. There are for ${quoted([k.1.clone() for k in KITS])}. For another app, make a profile with set_profile and fill it with set_keys." }
+    for i in kits_here() { if same(KITS[i].1, name) { return read_kit(KITS[i].0) } }
+    fail No { why: "There are no layouts for “${plain(name, 40)}”. There are for ${quoted([KITS[i].1.clone() for i in kits_here()])}. For another app, make a profile with set_profile and fill it with set_keys." }
 }
 priv fn State.read_kits(s: State, app: str) -> str fails { No } {
     let d = s.preview()
     if app.is_empty() {
         let out: Vec<KitLine> = []
-        for x in KITS {
-            let k = read_kit(x.0)
+        for i in kits_here() {
+            let k = read_kit(KITS[i].0)
             out.push(KitLine { app: k.name.clone(), layouts: k.sets.map { t => t.name.clone() }, on_this_mac: s.apps.any({ a => k.apps.contains(a.bundle) }), profile: if d.kit_profile(k) is .Some(i) { d.profiles[i].name.clone() } else { "" } })
         }
         return std.json.encode(out)
@@ -645,8 +648,8 @@ priv fn State.find(mut s: State, a: FindArgs) -> str needs { Mac } fails { No } 
     if !(kind is "" | "shortcut" | "media" | "app" | "macos_shortcut" | "icon") { fail No { why: "kind is shortcut, media, app, macos_shortcut or icon. Leave it out to search them all." } }
     let all: Vec<Found> = []
     let any = kind.is_empty()
-    let lists: Vec<(str, str, Vec<Offer>)> = [("shortcut", "${KITS[i].1}, ", kit_offers(i)) for i in 0..KITS.len()]
-    lists.push(("shortcut", "Any Mac app, ", mac_actions()))
+    let lists: Vec<(str, str, Vec<Offer>)> = [("shortcut", "${KITS[i].1}, ", kit_offers(i)) for i in kits_here()]
+    lists.push(("shortcut", words("Any Mac app, ", "Any Windows app, "), system_actions()))
     lists.push(("media", "", media_actions()))
     for (group, where_from, offers) in lists {
         if any || kind == group {
@@ -667,7 +670,7 @@ priv fn State.find(mut s: State, a: FindArgs) -> str needs { Mac } fails { No } 
     let limit = std.num.clamp(a.limit, 1, 100)
     let more = if all.len() > limit { all.len() - limit } else { 0 }
     all.truncate(limit)
-    let note = if s.apps.is_empty() && (any || kind == "app") { APPS_LATER } else if all.is_empty() { "Nothing found. Try one word, or another kind." } else { "" }
+    let note = if s.apps.is_empty() && (any || kind == "app") { apps_later() } else if all.is_empty() { "Nothing found. Try one word, or another kind." } else { "" }
     std.json.encode(FoundOut { found: all, more, note })
 }
 
@@ -677,8 +680,15 @@ const LAYER_SCHEMA: str = r#"{"type":["integer","string"],"description":"1 to 4,
 const NOTE_SCHEMA: str = r#"{"type":"string","description":"One or two sentences for the user: why this is a good change. Plain words."}"#
 const STEP_PROPS: str = r#""shortcut":{"type":"string","description":"Such as cmd+shift+k, option+left, f5. Modifiers and one key."},"open":{"type":"string","description":"An app's name, or the full path of an app, file or folder"},"website":{"type":"string","description":"A web address, or an app's own link such as figma://... Not file: or javascript:"},"macos_shortcut":{"type":"string","description":"The exact name of a Shortcut from the macOS Shortcuts app"},"text":{"type":"string","maxLength":4000,"description":"Text to type. A line break presses Return."},"media":{"type":"string","enum":["mute","volume up","volume down","next track","previous track","play or pause","screen brighter","screen dimmer","mute microphone"]}"#
 
+/// What the tools say about a Mac, for Windows.
+priv fn here(text: str) -> str {
+    if !on_windows() { return text.clone() }
+    text.replace(r#","macos_shortcut":{"type":"string","description":"The exact name of a Shortcut from the macOS Shortcuts app"}"#, "").replace("cmd+shift+k, option+left", "ctrl+shift+k, alt+left").replace("presses Return", "presses Enter").replace(r#""play or pause","#, r#""play or pause","stop","#)
+        .replace("the shortcuts of Mac apps such", "the shortcuts of apps such").replace("Ink or Photoshop", "Ink or Pen").replace("for any Mac app", "for any Windows app").replace("the apps and macOS Shortcuts on this Mac", "the apps on this PC").replace(r#""macos_shortcut","#, "").replace("bundle id", "program name")
+}
+
 priv fn tool(name: str, title: str, about: str, schema: str, reads: bool) -> mcp.Tool fails { mcp.Error } {
-    mcp.Tool.new(name.clone(), about.clone(), mcp.Schema.parse(schema)?).with_title(title.clone())
+    mcp.Tool.new(name.clone(), here(about), mcp.Schema.parse(here(schema))?).with_title(title.clone())
         .with_annotations(mcp.Tool.Annotations { read_only_hint: .Some(reads), destructive_hint: .Some(false), open_world_hint: .Some(false) })
 }
 

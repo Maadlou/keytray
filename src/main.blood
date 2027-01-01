@@ -10,7 +10,8 @@ pub fn main() -> u8 {
         if args.len() > 0 && args[0] == "--shot" { return shots(assets, args) }
         let fd = Mac.start(std.bytes.of_str(assets), std.bytes.of_str(std.sys.Env.var("HOME") ?? ""))
         if fd == -2 { return 0 }
-        let s = State { fd, dark: Mac.is_dark(), open: !Mac.quiet() }
+        // Blood can't watch a descriptor on Windows. There the native half wakes the window, and the loop below looks.
+        let s = State { fd: if on_windows() { -1 } else { fd }, dark: Mac.is_dark(), open: !Mac.quiet() }
         s.start(home_folder())
         s.know_self()
         if args.len() > 0 && args[0] == "--headless" { serve_agents(mut s) }
@@ -23,6 +24,7 @@ pub fn main() -> u8 {
         // Straight on to the pad's picture after the first frame.
         r.wake_now()
         while r.next(mut s, { s, mut sh => shell(s, mut sh) }, { id, s, mut v => draw(id, s, mut v) }, { mut s, move m, mut c => update(mut s, move m, mut c) }) {
+            if on_windows() && Mac.waiting() { let _ = r.send(mut s, .Main, .Woke, { mut s, move m, mut c => update(mut s, move m, mut c) }) }
             if s.open { refresh(mut s, mut r) }
         }
         0
@@ -87,7 +89,13 @@ priv fn paint_stage(mut s: State, w: ui.Scene<Msg>, mut sh: ui.Window, scale: f3
         let began = std.sys.Clock.now()
         let tex = Scene.draw(i.to_u32(), shots[i], size[0], size[1])
         if s.stage.sweeps && std.sys.Clock.now() - began > LATE { s.stage.late += 1u32 }
-        if tex == 0 || !sh.bind_external(ui.ExternalSlot { raw: i.to_u32() + 1u32 }, .MetalTexture, tex, true) { continue }
+        let slot = ui.ExternalSlot { raw: i.to_u32() + 1u32 }
+        if tex == 0 { continue }
+        if on_windows() {
+            let bytes = (size[0] * size[1] * 4u32).to_u64()
+            if s.stage.pixels.len() != bytes { s.stage.pixels = std.Vec.zeroed_u8(bytes) }
+            if !Scene.pixels(mut s.stage.pixels) || !sh.upload_external(slot, s.stage.pixels, size[0].to_u64(), size[1].to_u64(), .Bgra8) { continue }
+        } else if !sh.bind_external(slot, .MetalTexture, tex, true) { continue }
         s.stage.shown[i] = .Some((shots[i], size))
         if i == 0 { s.stage.place_spots(size) }
         new = true

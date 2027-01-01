@@ -12,5 +12,5 @@ files, agent tools or permissions. -->
 
 ## Verification
 
-<!-- What did you run, on which Mac, and with a real pad or without one? What
+<!-- What did you run, on a Mac or Windows, and with a real pad or without one? What
 could you not check? -->

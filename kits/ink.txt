@@ -1,81 +1,81 @@
-Ink|dev.ink.editor
+Ink|dev.ink.editor|ink.exe
 # Tools
-Select|V|cap-move
-Hand|H|hand
-Scale|K|cap-scale
-Frame|F|cap-frame
-Rectangle|R|cap-rect
-Ellipse|O|cap-ellipse
-Pen|P|cap-pen
-Pencil|⇧P|cap-pencil
-Text|T|cap-text
-Sticky note|N|note
-Insert icon|I|smiley
-Comment|C|cap-comment
+Select|V|cap-move|V
+Hand|H|hand|H
+Scale|K|cap-scale|K
+Frame|F|cap-frame|F
+Rectangle|R|cap-rect|R
+Ellipse|O|cap-ellipse|O
+Pen|P|cap-pen|P
+Pencil|⇧P|cap-pencil|Shift+P
+Text|T|cap-text|T
+Sticky note|N|note|N
+Insert icon|I|smiley|I
+Comment|C|cap-comment|C
 # Edit
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-clockwise
-Copy|⌘C|copy
-Paste|⌘V|clipboard-text
-Paste to replace|⇧⌘R|swap
-Duplicate|⌘D|stack-plus
-Rename layer|F2|pencil-simple
-Show or hide|⇧⌘H|eye
-Lock or unlock|⇧⌘L|cap-lock
-Select parent|⇧Return|arrow-bend-up-left
-Next layer|Tab|caret-right
-Previous layer|⇧Tab|caret-left
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-clockwise|Ctrl+Shift+Z
+Copy|⌘C|copy|Ctrl+C
+Paste|⌘V|clipboard-text|Ctrl+V
+Paste to replace|⇧⌘R|swap|Ctrl+Shift+R
+Duplicate|⌘D|stack-plus|Ctrl+D
+Rename layer|F2|pencil-simple|F2
+Show or hide|⇧⌘H|eye|Ctrl+Shift+H
+Lock or unlock|⇧⌘L|cap-lock|Ctrl+Shift+L
+Select parent|⇧Return|arrow-bend-up-left|Shift+Enter
+Next layer|Tab|caret-right|Tab
+Previous layer|⇧Tab|caret-left|Shift+Tab
 # Layout
-Auto layout|⇧A|rows
-Remove auto layout|⌥⇧A|minus-square
-Group|⌘G|selection-all
-Ungroup|⇧⌘G|corners-out
-Wrap in a frame|⌥⌘G|frame-corners
-New component|⌥⌘K|cap-component
-Detach instance|⌥⌘X|link-break
+Auto layout|⇧A|rows|Shift+A
+Remove auto layout|⌥⇧A|minus-square|Alt+Shift+A
+Group|⌘G|selection-all|Ctrl+G
+Ungroup|⇧⌘G|corners-out|Ctrl+Shift+G
+Wrap in a frame|⌥⌘G|frame-corners|Ctrl+Alt+G
+New component|⌥⌘K|cap-component|Ctrl+Alt+K
+Detach instance|⌥⌘X|link-break|Ctrl+Alt+B
 # Arrange
-Align left|⌥A|cap-left
-Align right|⌥D|cap-right
-Align top|⌥W|cap-top
-Align bottom|⌥S|cap-bottom
-Centre across|⌥H|cap-center-h
-Centre down|⌥V|cap-center-v
-Bring forward|⌘]|arrow-up
-Send backward|⌘[|arrow-down
-Bring to front|]|arrow-line-up
-Send to back|[|arrow-line-down
-Flip across|⇧H|flip-horizontal
-Flip down|⇧V|flip-vertical
-Turn right|⇧R|arrow-clockwise
-Turn left|⌥⇧R|arrow-counter-clockwise
+Align left|⌥A|cap-left|Alt+A
+Align right|⌥D|cap-right|Alt+D
+Align top|⌥W|cap-top|Alt+W
+Align bottom|⌥S|cap-bottom|Alt+S
+Centre across|⌥H|cap-center-h|Alt+H
+Centre down|⌥V|cap-center-v|Alt+V
+Bring forward|⌘]|arrow-up|Ctrl+]
+Send backward|⌘[|arrow-down|Ctrl+[
+Bring to front|]|arrow-line-up|]
+Send to back|[|arrow-line-down|[
+Flip across|⇧H|flip-horizontal|Shift+H
+Flip down|⇧V|flip-vertical|Shift+V
+Turn right|⇧R|arrow-clockwise|Shift+R
+Turn left|⌥⇧R|arrow-counter-clockwise|Alt+Shift+R
 # View
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|magnifying-glass
-Fit everything|⇧1|corners-out
-Fit selection|⇧2|bounding-box
-Hide panels|⌘\|sidebar-simple
-Pixel grid|⌘'|grid-nine
-Snap to pixels|⇧⌘'|grid-four
-Layers|⌥1|stack
-Components|⌥2|squares-four
-Compact inspector|⇧⌘I|sliders-horizontal
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Actual size|⌘0|magnifying-glass|Ctrl+0
+Fit everything|⇧1|corners-out|Shift+1
+Fit selection|⇧2|bounding-box|Shift+2
+Hide panels|⌘\|sidebar-simple|Ctrl+\
+Pixel grid|⌘'|grid-nine|Ctrl+'
+Snap to pixels|⇧⌘'|grid-four|Ctrl+Shift+'
+Layers|⌥1|stack|Alt+1
+Components|⌥2|squares-four|Alt+2
+Compact inspector|⇧⌘I|sliders-horizontal|Ctrl+Shift+I
 # Agents and motion
-Chat|⌥4|chat-circle
-Ask in chat|⇧⌘A|sparkle
-Dictate to chat|⇧⌘D|microphone
-Search commands|⌘K|command
-Find a layer|⌘F|cap-zoom
-Timeline|⌥T|film-strip
-Play motion|⌥P|cap-play
-Play prototype|⌥⌘Return|hand-pointing
+Chat|⌥4|chat-circle|Alt+4
+Ask in chat|⇧⌘A|sparkle|Ctrl+Shift+A
+Dictate to chat|⇧⌘D|microphone|Ctrl+Shift+D
+Search commands|⌘K|command|Ctrl+K
+Find a layer|⌘F|cap-zoom|Ctrl+F
+Timeline|⌥T|film-strip|Alt+T
+Play motion|⌥P|cap-play|Alt+P
+Play prototype|⌥⌘Return|hand-pointing|Ctrl+Alt+Enter
 # Files and tabs
-Save|⌘S|floppy-disk
-Export|⇧⌘E|upload-simple
-Copy as PNG|⇧⌘C|image
-Copy as HTML|⌥⌘C|code
-Next tab|⇧⌘]|arrow-right
-Previous tab|⇧⌘[|arrow-left
+Save|⌘S|floppy-disk|Ctrl+S
+Export|⇧⌘E|upload-simple|Ctrl+Shift+E
+Copy as PNG|⇧⌘C|image|Ctrl+Shift+C
+Copy as HTML|⌥⌘C|code|Ctrl+Alt+C
+Next tab|⇧⌘]|arrow-right|Ctrl+Tab
+Previous tab|⇧⌘[|arrow-left|Ctrl+Shift+Tab
 @ Everyday|Tools first, then arranging layers, then working with your agent. The dials zoom and undo.
 - Draw|Comment,Search commands,Select,Frame,Rectangle,Text,Auto layout,Pen,Ellipse,Insert icon,Duplicate,Hand,Fit everything,Fit selection,,Zoom out,Zoom in,Undo,Redo
 - Arrange|Group,Wrap in a frame,Align left,Centre across,Align right,Auto layout,Align top,Centre down,Align bottom,Duplicate,Show or hide,Lock or unlock,Fit selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward

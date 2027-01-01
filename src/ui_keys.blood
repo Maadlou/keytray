@@ -676,5 +676,5 @@ pub fn web_address(text: str) -> Option<str> {
     if host.len() > 1 { let port: Option<u64> = try std.num.parse_u64(host[1]); if port is .None { return .None } }
     .Some(if here { "http://$t" } else { "https://$t" })
 }
-/// Links that open files, run code or mount disks. `kt_web_url` in `native/act.m` refuses them again when a key is pressed.
-priv const NOT_WEB: [str; 17] = ["file", "javascript", "vbscript", "data", "blob", "about", "applescript", "smb", "afp", "nfs", "ftp", "ftps", "sftp", "cifs", "ssh", "telnet", "x-man-page"]
+/// Links that open files, run code or mount disks. `kt_web_url` in `native/act.m` and `kt_web_address` in `native/win/act.c` refuse them again when a key is pressed.
+priv const NOT_WEB: [str; 33] = ["shell", "res", "ms-its", "mk", "hcp", "ms-msdt", "ms-officecmd", "ms-appinstaller", "ms-cxh", "ms-cxh-full", "search", "search-ms", "ldap", "rlogin", "tn3270", "ms-search", "file", "javascript", "vbscript", "data", "blob", "about", "applescript", "smb", "afp", "nfs", "ftp", "ftps", "sftp", "cifs", "ssh", "telnet", "x-man-page"]

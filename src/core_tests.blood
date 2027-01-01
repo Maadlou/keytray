@@ -11,8 +11,8 @@ test "the owner's pad reads as it is, and nothing is written" {
         assert s.link == .Ready && s.notice == ""
         assert m.writes == 0 && m.keys == pad_today().keys
         let l = s.doc.profiles[0].layers[0].slots
-        assert l[0].title() == "⌘" && l[1].title() == "Nothing yet" && l[2].title() == "Move" && l[3].title() == "Create component" && l[11].title() == "Align left"
-        assert l[KNOB_LEFT].title() == "Undo" && l[KNOB_RIGHT].title() == "Redo" && l[ROLLER_UP].title() == "Zoom in" && l[MARK_TOUCH].title() == "Lights on or off"
+        assert l[0].title() == words("⌘", "Win") && l[1].title() == "Nothing yet" && l[2].title() == "Move" && l[3].title() == words("Create component", "Win+Alt+K") && l[11].title() == "Align left"
+        assert l[KNOB_LEFT].title() == words("Undo", "Win+Z") && l[KNOB_RIGHT].title() == words("Redo", "Win+Shift+Z") && l[ROLLER_UP].title() == words("Zoom in", "Win+=") && l[MARK_TOUCH].title() == "Lights on or off"
         assert s.waiting() == 0 && s.doc.compile().same_keys(s.inner.image ?? PadImage {})
         assert s.doc.lights == m.saved && s.lights_kept()
         assert s.backups().len() == 1 && s.history[0].what == "Backed up the pad as it was"
@@ -100,7 +100,7 @@ test "profiles that differ get hidden shortcuts, and the rest stays on the pad" 
         let c = ui.Cmds.new<Msg>()
         s.on_event("hot 64", mut c)
         s.on_event("hotup 64", mut c)
-        assert s.pad_layer == 2 && FakeControl.get().held == ["3086 down", "3086 up"]
+        assert s.pad_layer == 2 && FakeControl.get().held == [words("3086 down", "1294 down"), words("3086 up", "1294 up")]
         s.on_event("app com.apple.Safari\tSafari\t/Applications/Safari.app", mut c)
         assert s.active == 1 && s.peek
         s.on_event("hot 64", mut c)
@@ -273,7 +273,8 @@ test "everything is there again after closing" {
         t.start("/k")
         assert t.doc == s.doc && t.live == s.live && t.history == s.history && t.prefs == s.prefs && !t.first
         t.connect()
-        assert t.notice == "" && t.waiting() == s.waiting()
+        assert t.waiting() == s.waiting()
+        check_mac_notice(t, 20)
     }
 }
 test "a broken file is kept and reported" {
@@ -354,8 +355,8 @@ test "the content matches the design" {
     assert counts == [12u64, 12, 9, 0]
     // The factory's first layer.
     let i = Doc { profiles: [f.clone()] }.normalized().compile()
-    assert i.keys.view_of()[1..15] == [0x19u32, 0x13u32, 0u32, 0x020Fu32, 0x15u32, 0x12u32, 0x0Fu32, 0x0404u32, 0x0519u32, 0x050Bu32, 0x0407u32, 0x7820u32, 0x09u32, 0x06u32]
-    assert i.keys[15] == 0x5201u32 && i.keys[63] == 0x5200u32 && i.dials.view_of()[0..4] == [0x2Du32, 0x2Eu32, 0x081Du32, 0x0A1Du32]
+    assert i.keys.view_of()[1..15] == [0x19u32, 0x13u32, 0u32, 0x020Fu32, 0x15u32, 0x12u32, 0x0Fu32, 0x0404u32, if on_windows() { 0x0619u32 } else { 0x0519u32 }, if on_windows() { 0x060Bu32 } else { 0x050Bu32 }, 0x0407u32, 0x7820u32, 0x09u32, 0x06u32]
+    assert i.keys[15] == 0x5201u32 && i.keys[63] == 0x5200u32 && i.dials.view_of()[0..4] == [0x2Du32, 0x2Eu32, if on_windows() { 0x011Du32 } else { 0x081Du32 }, if on_windows() { 0x031Du32 } else { 0x0A1Du32 }]
 }
 test "with right away on, edits reach the pad by themselves" {
     provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {

@@ -1,54 +1,54 @@
-Spotify|com.spotify.client
+Spotify|com.spotify.client|spotify.exe
 # Playback
-Play or pause|Space|play
-Previous|⌘←|skip-back
-Next|⌘→|skip-forward
-Seek back|⇧⌘←|caret-left
-Seek forward|⇧⌘→|caret-right
-Volume down|⌘↓|speaker-low
-Volume up|⌘↑|speaker-high
-Shuffle|⌘S|shuffle
-Repeat|⌘R|repeat
-Like|⌥⇧B|heart
-Slower|⇧,|timer
-Faster|⇧.|lightning
-Devices|⌥⇧D|laptop
+Play or pause|Space|play|Space
+Previous|⌘←|skip-back|Ctrl+←
+Next|⌘→|skip-forward|Ctrl+→
+Seek back|⇧⌘←|caret-left|Shift+←
+Seek forward|⇧⌘→|caret-right|Shift+→
+Volume down|⌘↓|speaker-low|Ctrl+↓
+Volume up|⌘↑|speaker-high|Ctrl+↑
+Shuffle|⌘S|shuffle|Ctrl+S
+Repeat|⌘R|repeat|Ctrl+R
+Like|⌥⇧B|heart|Alt+Shift+B
+Slower|⇧,|timer|Shift+,
+Faster|⇧.|lightning|Shift+.
+Devices|⌥⇧D|laptop|Alt+Shift+D
 # Go to
-Home|⌥⇧H|house
-Quick search|⌘K|magnifying-glass
-Search page|⌘L|browser
-Back|⌥⌘←|arrow-left
-Forward|⌥⌘→|arrow-right
-Now playing|⌥⇧J|map-pin
-Queue|⌥⇧Q|list-bullets
-Liked songs|⌥⇧S|star
-Made for you|⌥⇧M|sparkle
-New releases|⌥⇧N|rocket
-Charts|⌥⇧C|chart-bar
-Recents|⌥⇧Y|clock-counter-clockwise
-Friend activity|⌥⇧U|users
+Home|⌥⇧H|house|Alt+Shift+H
+Quick search|⌘K|magnifying-glass|Ctrl+K
+Search page|⌘L|browser|Ctrl+L
+Back|⌥⌘←|arrow-left|Alt+←
+Forward|⌥⌘→|arrow-right|Alt+→
+Now playing|⌥⇧J|map-pin|Alt+Shift+J
+Queue|⌥⇧Q|list-bullets|Alt+Shift+Q
+Liked songs|⌥⇧S|star|Alt+Shift+S
+Made for you|⌥⇧M|sparkle|Alt+Shift+M
+New releases|⌥⇧N|rocket|Alt+Shift+N
+Charts|⌥⇧C|chart-bar|Alt+Shift+C
+Recents|⌥⇧Y|clock-counter-clockwise|Alt+Shift+Y
+Friend activity|⌥⇧U|users|Alt+Shift+U
 # Library
-Library|⌥⇧0|book-open
-Playlists|⌥⇧1|music-notes
-Podcasts|⌥⇧2|microphone
-Artists|⌥⇧3|user
-Albums|⌥⇧4|record
-Audiobooks|⌥⇧5|headphones
-New playlist|⌘N|plus
-New folder|⇧⌘N|folder
-Filter page|⌘F|funnel
-Filter library|⌥⌘F|funnel
+Library|⌥⇧0|book-open|Alt+Shift+0
+Playlists|⌥⇧1|music-notes|Alt+Shift+1
+Podcasts|⌥⇧2|microphone|Alt+Shift+2
+Artists|⌥⇧3|user|Alt+Shift+3
+Albums|⌥⇧4|record|Alt+Shift+4
+Audiobooks|⌥⇧5|headphones|Alt+Shift+5
+New playlist|⌘N|plus|Ctrl+N
+New folder|⇧⌘N|folder|Ctrl+Shift+N
+Filter page|⌘F|funnel|Ctrl+F
+Filter library|⌥⌘F|funnel|Ctrl+Alt+F
 # Window
-Library panel|⌥⇧L|sidebar-simple
-Playing panel|⌥⇧R|square-split-horizontal
-Preferences|⌘,|gear-six
-Zoom in|⇧⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|number-one
-Full screen|⌃⌘F|arrows-out
+Library panel|⌥⇧L|sidebar-simple|Alt+Shift+L
+Playing panel|⌥⇧R|square-split-horizontal|Alt+Shift+R
+Preferences|⌘,|gear-six|Ctrl+,
+Zoom in|⇧⌘=|magnifying-glass-plus|none
+Zoom out|⌘-|magnifying-glass-minus|none
+Actual size|⌘0|number-one|none
+Full screen|⌃⌘F|arrows-out|none
 @ Everyday|Play, skip and like without hunting for the buttons; volume and seeking on the dials.
 - Listen|Shuffle,Repeat,Previous,Play or pause,Next,Like,Quick search,Liked songs,Playlists,Queue,Devices,Playing panel,,,,Seek back,Seek forward,Volume down,Volume up
 - Browse|Back,Forward,Home,Quick search,Filter page,Library,Artists,Albums,Podcasts,Audiobooks,Recents,Play or pause,,,,Previous,Next,Volume down,Volume up
-@ Hard to reach|Spotify's Option-Shift pages and panels, which few people remember, one press each.
+@ Hard to reach|Spotify's Option-Shift pages and panels, which few people remember, one press each.|Open Spotify pages and panels with one key.
 - Pages|Back,Forward,Like,Liked songs,Queue,Devices,Made for you,New releases,Charts,Recents,Library panel,Playing panel,,,,Previous,Next,Volume down,Volume up
 - Library|New playlist,New folder,Playlists,Artists,Albums,Podcasts,Library,Filter library,Audiobooks,Recents,Now playing,Friend activity,,,,Seek back,Seek forward,Slower,Faster

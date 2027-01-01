@@ -68,7 +68,7 @@ pub fn icon(mut v: ui.View<Msg>, key: str, name: str, size: f32, color: ui.Color
 
 /// The picture for an action: the app's own icon when it opens one, else an icon.
 pub fn action_icon(mut v: ui.View<Msg>, key: str, a: Action, size: f32, color: ui.Color) {
-    if a.icon.is_empty() && a.kind == .Open && a.target.ends_with(".app") {
+    if a.icon.is_empty() && a.kind == .Open && is_app(a.target) {
         v.icon(key, a.target, ui.Size { w: size, h: size }, ui.IconSpec { kind: .File, tint: .Native {} })
     } else { icon(mut v, key, a.icon_name(), size, color) }
 }
@@ -166,6 +166,8 @@ pub fn slider(mut v: ui.View<Msg>, key: str, name: str, value_text: str, value: 
 pub fn shortcut(mut v: ui.View<Msg>, key: str, code: u32, size: f32, color: ui.Color) {
     v.row(key, ui.Box { w: .Hug, gap: 3.0, align: .Center }) { mut v =>
         let parts = code_parts(code)
+        // Windows has words for these, which need something between them.
+        if on_windows() { say(mut v, "t", std.text.join(parts, "+"), Ink { size, color }); return }
         for i in 0..parts.len() {
             match sign_icon(parts[i]) {
                 "" => say(mut v, "t$i", parts[i], Ink { size, color })

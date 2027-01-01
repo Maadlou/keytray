@@ -1,45 +1,45 @@
-Web browser|company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome
+Web browser|company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome|chrome.exe,msedge.exe,brave.exe
 # Tabs
-New tab|⌘T|plus
-Close tab|⌘W|x
-Reopen tab|⇧⌘T|clock-counter-clockwise
-Previous tab|⇧⌘[|caret-left
-Next tab|⇧⌘]|caret-right
+New tab|⌘T|plus|Ctrl+T
+Close tab|⌘W|x|Ctrl+W
+Reopen tab|⇧⌘T|clock-counter-clockwise|Ctrl+Shift+T
+Previous tab|⇧⌘[|caret-left|Ctrl+Shift+Tab
+Next tab|⇧⌘]|caret-right|Ctrl+Tab
 # Pages
-Back|⌘[|arrow-left
-Forward|⌘]|arrow-right
-Reload|⌘R|arrow-clockwise
-Address bar|⌘L|globe-simple
-Bookmark|⌘D|bookmark-simple
-Bookmarks bar|⇧⌘B|star
-History|⌘Y|clock
-Print|⌘P|printer
-Scroll down|↓|arrow-down
-Scroll up|↑|arrow-up
+Back|⌘[|arrow-left|Alt+←
+Forward|⌘]|arrow-right|Alt+→
+Reload|⌘R|arrow-clockwise|Ctrl+R
+Address bar|⌘L|globe-simple|Ctrl+L
+Bookmark|⌘D|bookmark-simple|Ctrl+D
+Bookmarks bar|⇧⌘B|star|Ctrl+Shift+B
+History|⌘Y|clock|Ctrl+H
+Print|⌘P|printer|Ctrl+P
+Scroll down|↓|arrow-down|↓
+Scroll up|↑|arrow-up|↑
 # Find
-Find|⌘F|magnifying-glass
-Find next|⌘G|arrow-line-down
-Find previous|⇧⌘G|arrow-line-up
+Find|⌘F|magnifying-glass|Ctrl+F
+Find next|⌘G|arrow-line-down|Ctrl+G
+Find previous|⇧⌘G|arrow-line-up|Ctrl+Shift+G
 # Zoom
-Zoom in|⇧⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Actual size|⌘0|frame-corners
+Zoom in|⇧⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Actual size|⌘0|frame-corners|Ctrl+0
 # Windows
-New window|⌘N|app-window
-Close window|⇧⌘W|x-circle
-Next window|⌘`|browsers
-Minimise|⌘M|minus-square
-Hide browser|⌘H|eye-slash
-Hide others|⌥⌘H|stack-minus
-Settings|⌘,|gear-six
+New window|⌘N|app-window|Ctrl+N
+Close window|⇧⌘W|x-circle|Ctrl+Shift+W
+Next window|⌘`|browsers|none
+Minimise|⌘M|minus-square|Win+↓
+Hide browser|⌘H|eye-slash|none
+Hide others|⌥⌘H|stack-minus|none
+Settings|⌘,|gear-six|none
 # Editing
-Undo|⌘Z|arrow-bend-up-left
-Redo|⇧⌘Z|arrow-bend-up-right
-Cut|⌘X|scissors
-Copy|⌘C|copy
-Paste|⌘V|clipboard-text
-Select all|⌘A|selection-all
+Undo|⌘Z|arrow-bend-up-left|Ctrl+Z
+Redo|⇧⌘Z|arrow-bend-up-right|Ctrl+Y
+Cut|⌘X|scissors|Ctrl+X
+Copy|⌘C|copy|Ctrl+C
+Paste|⌘V|clipboard-text|Ctrl+V
+Select all|⌘A|selection-all|Ctrl+A
 @ Everyday|Tabs on the knob and scrolling on the roller, with back, forward and the address bar in the middle.
-- Browse|Close tab,New tab,Back,Forward,Reload,Address bar,Copy,Paste,Find,Bookmark,Reopen tab,New window,,Next window,,Scroll down,Scroll up,Previous tab,Next tab
+- Browse|Close tab,New tab,Back,Forward,Reload,Address bar,Copy,Paste,Find,Bookmark,Reopen tab,New window,,Next window/Select all,,Scroll down,Scroll up,Previous tab,Next tab
 @ Hard to reach|Tab, window and bookmark shortcuts that stretch the hand, with page search and zoom on the dials.
-- Reach|Close window,New window,Previous tab,Next tab,Reopen tab,Bookmarks bar,Undo,Redo,History,Address bar,Next window,Hide others,Find,Actual size,,Find next,Find previous,Zoom out,Zoom in
+- Reach|Close window,New window,Previous tab,Next tab,Reopen tab,Bookmarks bar,Undo,Redo,History,Address bar,Next window/Select all,Hide others/Bookmark,Find,Actual size,,Find next,Find previous,Zoom out,Zoom in

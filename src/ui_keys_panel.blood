@@ -197,7 +197,7 @@ pub fn panel_choices(s: State, mut v: ui.View<Msg>, p: Pal) {
             if s.keys_ui.pick == .Action && !s.keys_ui.layout.is_empty() {
                 v.row("layout", ui.Box { w: .Fill, h: .Hug, gap: 10.0, align: .Center, pad: ui.Insets { top: 16.0 } }) { mut v =>
                     icon(mut v, "i", "keyboard", 18.0, p.muted)
-                    para(mut v, "t", "Written for a U.S. keyboard. Your Mac uses ${s.keys_ui.layout}, so some letters differ.", Ink { color: p.muted })
+                    para(mut v, "t", "Written for a U.S. keyboard. Your ${words("Mac", "PC")} uses ${s.keys_ui.layout}, so some letters differ.", Ink { color: p.muted })
                     button(mut v, "b", "Change", Btn { kind: .Quiet, h: 32.0 }, p, .Keys(.KeyboardSettings))
                 }
             }
@@ -228,7 +228,7 @@ priv fn open_part(s: State, mut v: ui.View<Msg>, p: Pal) {
     }
     group_head(mut v, "gf", "File or folder", p)
     let a = s.at(s.slot)
-    let mine = a.kind == .Open && !a.target.ends_with(".app")
+    let mine = a.kind == .Open && !is_app(a.target)
     v.row("file", ui.Box { w: .Fill, h: .Fixed { pt: 36.0 }, gap: 8.0, align: .Center }) { mut v =>
         button(mut v, "b", if mine { "Choose another" } else { "Choose a file or folder" }, Btn { icon: "folder-open" }, p, .Keys(.ChooseFile))
         if mine { v.text_box("n", Action { kind: .Open, target: a.target.clone() }.title(), .Fill, .Fixed { pt: 20.0 }, v.style(ui.Style { color: .Some(p.muted), font: ui.Font.sized(13.0, FACE_TEXT) })) }

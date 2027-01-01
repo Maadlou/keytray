@@ -14,8 +14,16 @@ concurrency:
 
 jobs:
   check:
-    runs-on: macos-15
+    name: ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-15, windows-2025]
+    defaults:
+      run:
+        shell: bash
     env:
       KEYTRAY_PAD: "off"
     steps:

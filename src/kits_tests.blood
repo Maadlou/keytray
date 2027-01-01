@@ -2,25 +2,30 @@
 namespace keytray
 
 test "every layout is whole: known shortcuts, icons that exist, twelve keys and four turns" {
-    for (id, name, bundles) in KITS {
-        let k = read_kit(id)
-        assert k.name == name && k.apps == bundles.split(",") && k.sets.len() >= 2
-        for i in 0..k.offers.len() {
-            let a = k.offers[i].action
-            assert a.code != 0u32 && icon_exists(a.icon) && !a.name.is_empty() && !k.offers[i].group.is_empty()
-            for j in 0..i { assert k.offers[j].action.name != a.name }
-        }
-        for t in k.sets {
-            assert !t.about.is_empty() && !t.layers.is_empty() && t.layers.len() <= KIT_LAYERS
-            for l in t.layers {
-                assert l.slots.len() == SLOTS && !l.name.is_empty()
-                for i in 0..SLOTS {
-                    if i == MARK_TOUCH { assert l.slots[i].kind == .None }
-                    else if i != ROLLER_PRESS && i != KNOB_PRESS { assert l.slots[i].kind == .Keys && l.slots[i].code != 0u32 }
-                }
-                // Twelve different things.
-                for i in 0..KEYS { for j in 0..i { assert !l.slots[i].same(l.slots[j]) } }
+    for (id, name, bundles, programs) in KITS {
+        check_kit(read_kit_on(id, false), name, bundles)
+        let win = read_kit_on(id, true)
+        if programs.is_empty() { assert win.sets.is_empty() && win.apps.is_empty() }
+        else { check_kit(win, name, programs) }
+    }
+}
+priv fn check_kit(k: Kit, name: str, ids: str) {
+    assert k.name == name && k.apps == ids.split(",") && k.sets.len() >= 2
+    for i in 0..k.offers.len() {
+        let a = k.offers[i].action
+        assert a.code != 0u32 && icon_exists(a.icon) && !a.name.is_empty() && !k.offers[i].group.is_empty()
+        for j in 0..i { assert k.offers[j].action.name != a.name }
+    }
+    for t in k.sets {
+        assert !t.about.is_empty() && !t.layers.is_empty() && t.layers.len() <= KIT_LAYERS
+        for l in t.layers {
+            assert l.slots.len() == SLOTS && !l.name.is_empty()
+            for i in 0..SLOTS {
+                if i == MARK_TOUCH { assert l.slots[i].kind == .None }
+                else if i != ROLLER_PRESS && i != KNOB_PRESS { assert l.slots[i].kind == .Keys && l.slots[i].code != 0u32 }
             }
+            // Twelve different things.
+            for i in 0..KEYS { for j in 0..i { assert !l.slots[i].same(l.slots[j]) } }
         }
     }
 }
@@ -94,7 +99,7 @@ test "looking through layouts changes nothing until one is used" {
     provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
         for (w, h) in [(1280.0f32, 820.0f32), (900.0f32, 640.0f32), (440.0f32, 780.0f32)] {
             let d = desk(w, h)
-            d.s.apps = [AppInfo { bundle: "dev.ink.editor", name: "Ink", path: "/Applications/Ink.app" }]
+            d.s.apps = [AppInfo { bundle: words("dev.ink.editor", "ink.exe"), name: "Ink", path: "/Applications/Ink.app" }]
             let was = d.s.doc.clone()
             d.take([.Kits(.Open)])
             assert d.s.shows_kits()
@@ -108,7 +113,7 @@ test "looking through layouts changes nothing until one is used" {
             assert d.s.kits_ui.layer == 1 % n && d.s.doc == was
             d.click(right.child("go").child("use"))
             assert !d.s.shows_kits() && d.s.profile == d.s.doc.profiles.len() - 1 && d.s.doc.has_kit(d.s.profile, read_kit("ink").sets[1])
-            assert d.s.doc.profiles[d.s.profile].apps == ["dev.ink.editor"]
+            assert d.s.doc.profiles[d.s.profile].apps == [words("dev.ink.editor", "ink.exe")]
             // It opens on the one in use.
             d.take([.Kits(.Open)])
             assert d.s.kits_ui.kit.id == "ink" && d.s.kits_ui.set == 1

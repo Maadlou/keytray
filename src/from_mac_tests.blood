@@ -1,0 +1,66 @@
+namespace keytray
+
+test "a pad from a Mac gets the shortcuts Windows has" {
+    let d = Doc.fresh()
+    d.profiles[0].layers[0].slots[0] = Action { kind: .Keys, name: "Copy", icon: "copy", code: mac_parse("⌘C") ?? 0u32 }
+    d.profiles[0].layers[0].slots[1] = Action { kind: .Keys, code: mac_parse("⌃⌥⇧⌘F9") ?? 0u32 }
+    d.profiles[0].layers[0].slots[2] = Action { kind: .Keys, code: mac_parse("V") ?? 0u32 }
+    d.profiles[0].layers[1].slots[3] = Action { kind: .Text, target: "⌘C" }
+    d.profiles[0].layers[0].slots[4] = Action { kind: .Keys, code: mac_parse("⌃⌥V") ?? 0u32 }
+    assert d.from_mac() == 1
+    let was = d.clone()
+    d.to_windows()
+    assert d.from_mac() == 0
+    let l = d.profiles[0].layers[0].slots.clone()
+    assert l[0].code == (CTRL | 0x06u32) && l[0].name == "Copy" && l[0].icon == "copy"
+    // What isn't known stays as it is.
+    assert l[1].same(was.profiles[0].layers[0].slots[1]) && l[2].same(was.profiles[0].layers[0].slots[2]) && d.profiles[0].layers[1].slots[3].target == "⌘C"
+    assert l[4].same(was.profiles[0].layers[0].slots[4])
+    let again = d.clone()
+    d.to_windows()
+    assert d == again
+}
+
+test "Windows writes its shortcuts in words" {
+    assert windows_text(CTRL | SHIFT | 0x0Eu32) == "Ctrl+Shift+K" && windows_text(COMMAND | OPTION | 0x28u32) == "Win+Alt+Enter" && windows_text(0xE3u32) == "Win"
+    assert windows_text(0x2Au32) == "Backspace" && windows_text(0x4Cu32) == "Delete" && windows_text(CTRL | 0x2Eu32) == "Ctrl+="
+    for t in ["Ctrl+Shift+K", "ctrl shift k", "Shift+Control+K"] { assert windows_parse(t) == .Some(CTRL | SHIFT | 0x0Eu32) }
+    assert windows_parse("delete") == .Some(0x4Cu32) && windows_parse("Ctrl+Delete") == .Some(CTRL | 0x4Cu32) && windows_parse("backspace") == .Some(0x2Au32) && windows_parse("win+e") == .Some(COMMAND | 0x08u32)
+    assert windows_parse("alt+enter") == .Some(OPTION | 0x28u32) && windows_parse("insert") == .Some(0x49u32) && windows_parse("hello").is_none() && windows_parse("").is_none()
+    // Every key reads back from its own name.
+    for u in 4..0x74u32 { for m in [0u32, COMMAND, CTRL | SHIFT, 0x0F00u32] { assert windows_parse(windows_text(m | u)) == .Some(m | u) } }
+}
+
+test "the lists for Windows have real shortcuts and no Mac ones" {
+    assert (read_action(["Remove", "Delete", "x", "Delete"], true) ?? Action {}).code == 0x4Cu32
+    let all = windows_actions()
+    for i in 0..all.len() {
+        assert all[i].action.code != 0u32 && icon_exists(all[i].action.icon)
+        for k in 0..i { assert all[k].action.code != all[i].action.code && all[k].action.name != all[i].action.name }
+    }
+    assert read_action(["Tidy", "⌃⌥T", "x", "none"], true).is_none() && read_action(["Tidy", "⌃⌥T", "x"], true).is_none() && read_action(["Tidy", "⌃⌥T", "x"], false) is .Some(_)
+}
+
+pub fn check_mac_notice(s: State, count: u64) {
+    if !on_windows() || count == 0 { assert s.notice == "" && s.fix == .None; return }
+    assert s.fix == .WindowsKeys && s.notice.starts_with("$count keys use Command.")
+    assert s.notice.contains(if s.prefs.right_away { "update the pad now" } else { "Review the changes" })
+}
+
+test "Windows offers a change once and waits for Put on pad" {
+    provide { Mac.Fake, std.sys.MemFs, std.sys.Clock.Test } {
+        let s = ready_state()
+        let was = s.doc.clone()
+        s.look_for_mac()
+        check_mac_notice(s, 20)
+        assert s.doc == was && FakeControl.get().writes == 0
+        if on_windows() {
+            s.use_fix()
+            assert s.doc.from_mac() == 0 && s.waiting() == 20 && FakeControl.get().writes == 0
+            assert s.doc.profiles[0].layers[0].slots[3].title() == "Create component"
+            s.undo()
+            s.look_for_mac()
+            assert s.doc == was && s.notice == "" && FakeControl.get().writes == 0
+        }
+    }
+}

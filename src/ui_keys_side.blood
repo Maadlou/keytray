@@ -65,6 +65,7 @@ pub fn State.profile_use(s: State, i: u64) -> str {
 /// An app's name from its bundle id, as well as it can be known.
 pub fn State.app_name(s: State, bundle: str) -> str {
     for a in s.apps { if a.bundle == bundle { return a.name.clone() } }
+    if on_windows() && bundle.ends_with(".exe") { return bundle[0..bundle.len() - 4].clone() }
     let parts = bundle.split(".")
     if parts.is_empty() { bundle.clone() } else { parts[parts.len() - 1].clone() }
 }

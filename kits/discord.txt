@@ -1,58 +1,58 @@
-Discord|com.hnc.Discord
+Discord|com.hnc.Discord|discord.exe,discordptb.exe,discordcanary.exe
 # Getting around
-Quick switch|⌘K|swap
-Prev channel|⌥↑|caret-up
-Next channel|⌥↓|caret-down
-Prev server|⌥⌘↑|arrow-up
-Next server|⌥⌘↓|arrow-down
-Prev unread|⌥⇧↑|arrow-line-up
-Next unread|⌥⇧↓|arrow-line-down
-Prev mention|⌥⇧⌘↑|caret-up
-Next mention|⌥⇧⌘↓|caret-down
-Back|⌘[|arrow-left
-Forward|⌘]|arrow-right
-Voice channel|⌥⌘←|speaker-high
-DMs or server|⌥⌘→|envelope-simple
+Quick switch|⌘K|swap|Ctrl+K
+Prev channel|⌥↑|caret-up|Alt+↑
+Next channel|⌥↓|caret-down|Alt+↓
+Prev server|⌥⌘↑|arrow-up|Ctrl+Alt+↑
+Next server|⌥⌘↓|arrow-down|Ctrl+Alt+↓
+Prev unread|⌥⇧↑|arrow-line-up|Alt+Shift+↑
+Next unread|⌥⇧↓|arrow-line-down|Alt+Shift+↓
+Prev mention|⌥⇧⌘↑|caret-up|Ctrl+Alt+Shift+↑
+Next mention|⌥⇧⌘↓|caret-down|Ctrl+Alt+Shift+↓
+Back|⌘[|arrow-left|Alt+←
+Forward|⌘]|arrow-right|Alt+→
+Voice channel|⌥⌘←|speaker-high|Ctrl+Alt+←
+DMs or server|⌥⌘→|envelope-simple|Ctrl+Alt+→
 # Voice
-Mute|⇧⌘M|microphone-slash
-Deafen|⇧⌘D|headphones
-Start call|⌃'|phone
-Answer call|⌘Return|check-circle
-Soundboard|⇧⌘B|music-notes
+Mute|⇧⌘M|microphone-slash|Ctrl+Shift+M
+Deafen|⇧⌘D|headphones|Ctrl+Shift+D
+Start call|⌃'|phone|Ctrl+'
+Answer call|⌘Return|check-circle|Ctrl+Enter
+Soundboard|⇧⌘B|music-notes|Ctrl+Shift+B
 # Messages
-Scroll up|Page Up|arrow-up
-Scroll down|Page Down|arrow-down
-Oldest unread|⇧Page Up|clock-counter-clockwise
-Mark read|Esc|check
-Read server|⇧Esc|check
-Emoji|⌘E|smiley
-GIFs|⌘G|film-strip
-Stickers|⌘S|image
-Upload file|⇧⌘U|upload-simple
-New thread|⌥⇧⌘N|chat-circle-dots
-Copy link|⇧⌘L|link
-Bold|⌘B|text-b
+Scroll up|Page Up|arrow-up|Page Up
+Scroll down|Page Down|arrow-down|Page Down
+Oldest unread|⇧Page Up|clock-counter-clockwise|Shift+Page Up
+Mark read|Esc|check|Esc
+Read server|⇧Esc|check|Shift+Esc
+Emoji|⌘E|smiley|Ctrl+E
+GIFs|⌘G|film-strip|Ctrl+G
+Stickers|⌘S|image|Ctrl+S
+Upload file|⇧⌘U|upload-simple|Ctrl+Shift+U
+New thread|⌥⇧⌘N|chat-circle-dots|none
+Copy link|⇧⌘L|link|Ctrl+Shift+L
+Bold|⌘B|text-b|Ctrl+B
 # Search and panels
-Find|⌘F|magnifying-glass
-Search all|⇧⌘F|globe
-Inbox|⌘I|bell
-Pins|⌘P|map-pin
-Member list|⌘U|users
-Add server|⇧⌘N|plus
-Shortcuts|⌘/|keyboard
-Settings|⌘,|gear-six
-Help|⇧⌘H|question
+Find|⌘F|magnifying-glass|Ctrl+F
+Search all|⇧⌘F|globe|Ctrl+Shift+F
+Inbox|⌘I|bell|Ctrl+I
+Pins|⌘P|map-pin|Ctrl+P
+Member list|⌘U|users|Ctrl+U
+Add server|⇧⌘N|plus|Ctrl+Shift+N
+Shortcuts|⌘/|keyboard|Ctrl+/
+Settings|⌘,|gear-six|Ctrl+,
+Help|⇧⌘H|question|none
 # Editing
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-bend-up-right
-Cut|⌘X|scissors
-Copy|⌘C|copy
-Paste|⌘V|clipboard-text
-Select all|⌘A|selection-all
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-bend-up-right|Ctrl+Y
+Cut|⌘X|scissors|Ctrl+X
+Copy|⌘C|copy|Ctrl+C
+Paste|⌘V|clipboard-text|Ctrl+V
+Select all|⌘A|selection-all|Ctrl+A
 # Window
-Reload|⌘R|arrow-clockwise
-Minimise|⌘M|minus-square
-Close window|⌘W|x-circle
+Reload|⌘R|arrow-clockwise|Ctrl+R
+Minimise|⌘M|minus-square|none
+Close window|⌘W|x-circle|none
 @ Everyday|Mute and deafen under your fingers, channels on the knob and the conversation on the roller.
 - Chat|Quick switch,Find,Mute,Deafen,Voice channel,Inbox,Emoji,GIFs,Upload file,Next unread,Member list,Mark read,Oldest unread,Back,,Scroll down,Scroll up,Prev channel,Next channel
 @ Hard to reach|Unread channels, mentions, servers and calls: the ones that need two or three modifiers.

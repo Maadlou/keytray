@@ -5,7 +5,8 @@ namespace keytray
 
 /// The folder everything is saved in. `KEYTRAY_HOME` replaces it, for tests.
 pub fn home_folder() -> str needs { std.sys.Env } {
-    std.sys.Env.var("KEYTRAY_HOME") ?? "${std.sys.Env.var("HOME") ?? "."}/Library/Application Support/Keytray"
+    if std.sys.Env.var("KEYTRAY_HOME") is .Some(f) { return f }
+    if on_windows() { "${std.sys.Env.var("APPDATA") ?? "."}/Keytray" } else { "${std.sys.Env.var("HOME") ?? "."}/Library/Application Support/Keytray" }
 }
 
 /// Reads everything saved in `folder` and keeps saving there. A file that can't be read is moved aside and reported.

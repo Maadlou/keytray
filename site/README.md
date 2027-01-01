@@ -11,7 +11,9 @@ This assembles the static page in `site/dist` from the source templates, exporte
 
 For local testing, serve `site/dist` over HTTP, not `file:`. Check both sides of the 720px breakpoint. Drag the three pads, turn both dials, press keys, switch layers with the smiley, and try a shortcut in the editor. The previews use one shared `design/model/creator-micro.glb` asset and separate scene state. Nothing is sent to hardware. Hover or focus the Ink box, change the edge lighting, and click the leaflet or press Enter. Without WebGL 2 the illustrations stay readable and the Ink link still works.
 
-Cloudflare Pages builds and publishes the site after every push to `main`, with the commands above and `site/dist` as its output. A pull request from a branch in this repo gets its own preview link. Download links use the latest public GitHub release and require the asset name `Keytray-macOS-arm64.dmg`.
+Cloudflare Pages builds and publishes the site after every push to `main`, with the commands above and `site/dist` as its output. A pull request from a branch in this repo gets its own preview link.
+
+The Mac buttons download `Keytray-macOS-arm64.dmg` from the latest public GitHub release. The Windows buttons lead to the build instructions in the main README. Once a public release includes `Keytray-Windows-x64.zip`, switch those buttons to the ZIP and update the Windows answer under Questions.
 
 ## Sounds
 

@@ -298,7 +298,7 @@ priv fn pass_on(call: AgentCall, start: bool, mut out: Vec<u8>) -> Option<AgentR
 /// Runs the MCP server until its client goes away. The exit code.
 pub fn serve_mcp() -> u8 needs { std.sys.Stdio, std.sys.Clock, Mac } {
     try {
-        let config = mcp.Session.Config { instructions: .Some(AGENT_GUIDE), ..mcp.Session.Config.new("keytray", "0.1.0") }
+        let config = mcp.Session.Config { instructions: .Some(agent_guide()), ..mcp.Session.Config.new("keytray", "0.1.0") }
         let session = mcp.Session.new(move config, mcp.Catalog.new(tools: agent_tools()?)?)?
         let runner = mcp.stdio.Runner.new()
         let out = Vec.filled<u8>(1048576, 0u8)

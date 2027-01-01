@@ -50,6 +50,7 @@ pub layer Mac.Fake: Mac, FakeControl {
     fn assets(mut _out: [u8]) -> u64 { 0 }
     fn quiet() -> bool { false }
     fn next(mut _out: [u8]) -> u64 { 0 }
+    fn waiting() -> bool { false }
     fn pad_watch(_on: bool) {}
     fn list(_what: u32) {}
     fn record(_on: bool) {}

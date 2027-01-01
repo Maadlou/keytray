@@ -1,83 +1,83 @@
-Figma|com.figma.Desktop
+Figma|com.figma.Desktop|figma.exe
 # Tools
-Move|V|cap-move
-Frame|F|cap-frame
-Rectangle|R|cap-rect
-Ellipse|O|cap-ellipse
-Pen|P|cap-pen
-Text|T|cap-text
-Comment|C|cap-comment
-Hand|H|hand
-Place image|⇧⌘K|cap-image
-Actions|⌘K|cap-actions
+Move|V|cap-move|V
+Frame|F|cap-frame|F
+Rectangle|R|cap-rect|R
+Ellipse|O|cap-ellipse|O
+Pen|P|cap-pen|P
+Text|T|cap-text|T
+Comment|C|cap-comment|C
+Hand|H|hand|H
+Place image|⇧⌘K|cap-image|Ctrl+Shift+K
+Actions|⌘K|cap-actions|Ctrl+K
 # Layout
-Auto layout|⇧A|rows
-Remove auto layout|⌥⇧A|minus-square
-Suggest auto layout|⌃⇧A|magic-wand
-Resize to fit|⌥⇧⌘R|arrows-in
-Group|⌘G|selection-all
-Ungroup|⇧⌘G|corners-out
-Frame selection|⌥⌘G|frame-corners
+Auto layout|⇧A|rows|Shift+A
+Remove auto layout|⌥⇧A|minus-square|Alt+Shift+A
+Suggest auto layout|⌃⇧A|magic-wand|Ctrl+Alt+Shift+A
+Resize to fit|⌥⇧⌘R|arrows-in|Ctrl+Alt+Shift+R
+Group|⌘G|selection-all|Ctrl+G
+Ungroup|⇧⌘G|corners-out|Ctrl+Shift+G
+Frame selection|⌥⌘G|frame-corners|Ctrl+Alt+G
 # Components
-New component|⌥⌘K|cap-component
-Detach instance|⌥⌘B|link-break
-Go to main|⌃⌥⌘K|arrow-square-out
-Quick insert|⇧I|plus-square
-Edit variants|Q|diamonds-four
-Convert to slot|⇧⌘S|puzzle-piece
-Assets|⌥2|squares-four
+New component|⌥⌘K|cap-component|Ctrl+Alt+K
+Detach instance|⌥⌘B|link-break|Ctrl+Alt+B
+Go to main|⌃⌥⌘K|arrow-square-out|Ctrl+Alt+Shift+K
+Quick insert|⇧I|plus-square|Shift+I
+Edit variants|Q|diamonds-four|Q
+Convert to slot|⇧⌘S|puzzle-piece|Ctrl+Shift+S
+Assets|⌥2|squares-four|Alt+2
 # Arrange
-Align left|⌥A|cap-left
-Align right|⌥D|cap-right
-Align top|⌥W|cap-top
-Align bottom|⌥S|cap-bottom
-Centre across|⌥H|cap-center-h
-Centre down|⌥V|cap-center-v
-Flip across|⇧H|flip-horizontal
-Flip down|⇧V|flip-vertical
-Bring forward|⌘]|arrow-up
-Send backward|⌘[|arrow-down
+Align left|⌥A|cap-left|Alt+A
+Align right|⌥D|cap-right|Alt+D
+Align top|⌥W|cap-top|Alt+W
+Align bottom|⌥S|cap-bottom|Alt+S
+Centre across|⌥H|cap-center-h|Alt+H
+Centre down|⌥V|cap-center-v|Alt+V
+Flip across|⇧H|flip-horizontal|Shift+H
+Flip down|⇧V|flip-vertical|Shift+V
+Bring forward|⌘]|arrow-up|Ctrl+]
+Send backward|⌘[|arrow-down|Ctrl+[
 # View
-Zoom to fit|⇧1|corners-out
-Zoom to selection|⇧2|bounding-box
-Zoom in|⌘=|magnifying-glass-plus
-Zoom out|⌘-|magnifying-glass-minus
-Hide interface|⌘\|sidebar-simple
-Outlines|⇧⌘O|square
-Layout guides|⇧G|columns
-Hide comments|⇧C|eye-slash
-Snap to pixels|⇧⌘'|grid-four
+Zoom to fit|⇧1|corners-out|Shift+1
+Zoom to selection|⇧2|bounding-box|Shift+2
+Zoom in|⌘=|magnifying-glass-plus|Ctrl+=
+Zoom out|⌘-|magnifying-glass-minus|Ctrl+-
+Hide interface|⌘\|sidebar-simple|Ctrl+\
+Outlines|⇧⌘O|square|Ctrl+Shift+O
+Layout guides|⇧G|columns|Shift+G
+Hide comments|⇧C|eye-slash|Shift+C
+Snap to pixels|⇧⌘'|grid-four|Ctrl+Shift+'
 # Prototype and code
-Dev Mode|⇧D|code
-Present|⌥⌘Return|cap-play
-Preview|⇧Space|eye
-Prototype tab|⇧E|cap-link
+Dev Mode|⇧D|code|Shift+D
+Present|⌥⌘Return|cap-play|Ctrl+Alt+Enter
+Preview|⇧Space|eye|Shift+Space
+Prototype tab|⇧E|cap-link|Shift+E
 # Edit
-Undo|⌘Z|arrow-counter-clockwise
-Redo|⇧⌘Z|arrow-clockwise
-Duplicate|⌘D|stack-plus
-Rename|⌘R|pencil-simple
-Paste over|⇧⌘V|clipboard-text
-Paste to replace|⇧⌘R|swap
-Copy properties|⌥⌘C|copy
-Paste properties|⌥⌘V|paint-brush
-Copy as PNG|⇧⌘C|image
-Export|⇧⌘E|upload-simple
-Show or hide|⇧⌘H|eye-slash
-Lock or unlock|⇧⌘L|cap-lock
+Undo|⌘Z|arrow-counter-clockwise|Ctrl+Z
+Redo|⇧⌘Z|arrow-clockwise|Ctrl+Shift+Z
+Duplicate|⌘D|stack-plus|Ctrl+D
+Rename|⌘R|pencil-simple|Ctrl+R
+Paste over|⇧⌘V|clipboard-text|Ctrl+Shift+V
+Paste to replace|⇧⌘R|swap|Ctrl+Shift+R
+Copy properties|⌥⌘C|copy|Ctrl+Alt+C
+Paste properties|⌥⌘V|paint-brush|Ctrl+Alt+V
+Copy as PNG|⇧⌘C|image|Ctrl+Shift+C
+Export|⇧⌘E|upload-simple|Ctrl+Shift+E
+Show or hide|⇧⌘H|eye-slash|Ctrl+Shift+H
+Lock or unlock|⇧⌘L|cap-lock|Ctrl+Shift+L
 # Select
-Select matching|⌥⌘A|circles-three-plus
-Select parent|⇧Return|arrow-bend-up-left
-Next layer|Tab|caret-right
-Previous layer|⇧Tab|caret-left
+Select matching|⌥⌘A|circles-three-plus|Ctrl+Alt+A
+Select parent|⇧Return|arrow-bend-up-left|Shift+Enter
+Next layer|Tab|caret-right|Tab
+Previous layer|⇧Tab|caret-left|Shift+Tab
 # Shapes
-Union|⌥⇧U|shapes
-Subtract|⌥⇧S|minus
-Intersect|⌥⇧I|circle-half
-Exclude|⌥⇧E|x-circle
-Flatten|⌥⇧F|arrow-line-down
-Outline stroke|⌥⌘O|circle
-Use as mask|⌃⌘M|cap-mask
+Union|⌥⇧U|shapes|Alt+Shift+U
+Subtract|⌥⇧S|minus|Alt+Shift+S
+Intersect|⌥⇧I|circle-half|Alt+Shift+I
+Exclude|⌥⇧E|x-circle|Alt+Shift+E
+Flatten|⌥⇧F|arrow-line-down|Alt+Shift+F
+Outline stroke|⌥⌘O|circle|Ctrl+Alt+O
+Use as mask|⌃⌘M|cap-mask|Ctrl+Alt+M
 @ Everyday|Tools first, then arranging layers, then showing the work. The dials zoom and undo.
 - Draw|Comment,Actions,Move,Frame,Rectangle,Text,Auto layout,Pen,Ellipse,Place image,Duplicate,Hand,Zoom to fit,Zoom to selection,,Zoom out,Zoom in,Undo,Redo
 - Arrange|Group,Frame selection,Align left,Centre across,Align right,Auto layout,Align top,Centre down,Align bottom,Duplicate,Show or hide,Lock or unlock,Zoom to selection,Select parent,,Zoom out,Zoom in,Send backward,Bring forward

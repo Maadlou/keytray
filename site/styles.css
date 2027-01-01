@@ -39,6 +39,8 @@ nav a:hover,dd a{text-decoration:underline;text-underline-offset:4px}
 h1,h2,h3,dt{font-weight:600;line-height:1.02;letter-spacing:-.035em;text-wrap:balance}
 h1{font-size:calc(7.22 * var(--unit));letter-spacing:-.044em;line-height:1}
 .intro p{font-size:clamp(18px,1.46vw,21px);line-height:1.45;margin:14px 0 18px}
+.intro small{display:block;font-size:14px;margin-top:12px}
+#downloads,#windows{scroll-margin-top:24px}
 .orbit{position:absolute;inset:0;pointer-events:none}
 .orbit img{position:absolute;left:calc(var(--left)*100%/1440);top:calc(var(--top)*var(--unit)/14.4);width:calc(var(--size)*100%/1440);translate:-50% -50%;filter:drop-shadow(10px 24px 22px #3a2c005a);animation:float 5s ease-in-out infinite alternate;animation-delay:calc(-1.4s * var(--order))}
 .orbit :is(.hero-15,.hero-18,.end-0,.end-10){filter:blur(8px)}
@@ -196,6 +198,7 @@ footer .brand{font-size:19px}footer img{width:40px}footer nav{font-weight:600;wh
   .go span{display:none}.shelf{gap:18px}.side{padding:19px 8% 13px}
   .orbit img{top:calc(var(--top)*var(--unit)/14.4 + 55px)}
   .hero-13{--left:157!important}.hero-17{--left:1283!important}
+  .hero-19{display:none}
   #finish{height:auto;padding-bottom:26vw}
   #finish .orbit img{top:auto;bottom:calc((706 - var(--top))*var(--unit)/14.4);translate:-50% 50%}
   .split{padding-inline:5%}#lights .copy{width:37%}.controls{right:5%;bottom:6%;gap:10px;padding:16px 18px}
@@ -220,10 +223,11 @@ footer .brand{font-size:19px}footer img{width:40px}footer nav{font-weight:600;wh
 }
 @media(max-width:720px){
   .header-actions{gap:4px}
-  .desktop{display:none}.phone{display:initial}.intro small{display:block;font-size:14px;margin-top:8px}
+  .desktop{display:none}.phone{display:initial}.intro small{margin-top:10px}
+  .buttons .button{width:min(232px,100%);padding-inline:16px}
   h1{font-size:clamp(41px,13.1vw,68px)}.intro p{font-size:clamp(16px,4.6vw,19px);margin:18px 0}
   .hero{padding-bottom:36px}.hero .orbit img{display:none}.hero .orbit :is(.hero-13,.hero-14,.hero-16){display:block;top:auto;bottom:calc(100% - 445px);left:7%;width:min(24%,112px);translate:-50% 50%;filter:drop-shadow(4px 12px 11px #3a2c005a)}
-  .hero .orbit .hero-16{left:94%;bottom:calc(100% - 410px)}.hero .orbit .hero-14{left:16%;bottom:calc(100% - 500px);width:min(18%,85px)}
+  .hero .orbit .hero-16{left:94%;bottom:calc(100% - 410px)}.hero .orbit .hero-14{left:12%;bottom:calc(100% - 514px);width:min(18%,85px)}
   .diagram{margin:84px auto 0;max-width:520px;clip-path:inset(-80px -100vw -40px)}.pad{width:94%}.notes{margin:26px 24px 0;display:grid;grid-template-columns:1fr 1fr;gap:20px}
   .notes>div:nth-child(n){position:static;text-align:left;width:auto;font-size:15px}.notes dt{font-size:17px}.notes>div:after{display:none}
   .band ul{flex-direction:column;align-items:flex-start;gap:12px;font-size:16px;padding:26px 24px}
