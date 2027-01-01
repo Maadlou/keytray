@@ -15,7 +15,8 @@ for source in art.iterdir():
     if source.suffix in {'.webp', '.png', '.woff2'}:
         shutil.copyfile(source, output / source.name)
 shutil.copyfile(design / 'model/creator-micro.glb', output / 'creator-micro.glb')
-shutil.copyfile(art / 'oreo-classic.wav', output / 'oreo-classic.wav')
+for name in ['oreo-classic.wav', 'og.jpg', 'og.mp4']:
+    shutil.copyfile(art / name, output / name)
 shutil.copyfile(root.parent / 'assets/fonts/Geist-LICENSE.txt', output / 'Geist-LICENSE.txt')
 shutil.copyfile(design / 'ink-box/node_modules/three/LICENSE', output / 'three-LICENSE.txt')
 shutil.copyfile(root / 'main.js', output / 'main.js')
