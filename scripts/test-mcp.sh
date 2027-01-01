@@ -5,9 +5,11 @@ cd "$(dirname "$0")/.."
 export PATH=$HOME/.local/blood:$PATH
 [ -n "$KEYTRAY" ] || { blood build keytray.main -o build/keytray >/dev/null; KEYTRAY=$PWD/build/keytray; }
 mkdir -p build; tmp=$(mktemp -d "$PWD/build/mcp.XXXXXX"); trap 'rm -rf "$tmp"' EXIT
-python3 - "$KEYTRAY" "$tmp" <<'P'
+python=python3; [ "$OS" != Windows_NT ] || { python=python; KEYTRAY=$(cygpath -m "$KEYTRAY"); tmp=$(cygpath -m "$tmp"); }
+PYTHONUTF8=1 $python - "$KEYTRAY" "$tmp" <<'P'
 import json, os, subprocess, sys, time
 keytray, tmp = sys.argv[1:]
+windows = os.name == "nt"
 passed = 0
 
 def ok(name, value, detail=""):
@@ -27,9 +29,14 @@ class Home:
         self.app = subprocess.Popen([keytray, "--headless"], cwd=self.dir, env=self.env, stdin=subprocess.DEVNULL, stdout=self.log, stderr=self.log)
         sock = os.path.join(self.dir, "Library/Application Support/Keytray/agent.sock")
         for _ in range(100):
+            if windows and self.knock(): return self
             if os.path.exists(sock): return self
             time.sleep(.05)
         sys.exit("The app didn't start listening.")
+    def knock(self):
+        """Whether the app answers. Windows has no file to look for, and a second Keytray only tells the first one to show itself."""
+        try: return os.path.exists(os.path.join(self.saved, "agent.lock")) and subprocess.run([keytray, "--headless"], cwd=self.dir, env=self.env, timeout=5).returncode == 0
+        except subprocess.TimeoutExpired: return False
     def read(self, name):
         for _ in range(60):
             try: return json.load(open(os.path.join(self.saved, name)))
@@ -134,7 +141,7 @@ try:
     a = Agent(h)
     ok("lists tools while Keytray is closed", len(a.ask("tools/list", {})["result"]["tools"]) == 11)
     a.leave()
-    ok("and doesn't open it", not os.path.exists(os.path.join(h.dir, "Library")))
+    ok("and doesn't open it", not os.path.exists(os.path.join(h.saved, "agent.lock") if windows else os.path.join(h.dir, "Library")))
 finally:
     for h in homes: h.stop()
 print(f"{passed} checks passed")

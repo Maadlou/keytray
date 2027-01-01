@@ -1,25 +1,25 @@
 /// The layouts for apps. Made by scripts/kits.py from kits/*.txt; do not edit.
 namespace keytray
 
-/// File name, app name, bundle ids.
-pub const KITS: [(str, str, str); 17] = [
-    ("figma", "Figma", "com.figma.Desktop"),
-    ("ink", "Ink", "dev.ink.editor"),
-    ("pen", "Pen", "dev.pencil.desktop"),
-    ("blender", "Blender", "org.blenderfoundation.blender"),
-    ("browser", "Web browser", "company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome"),
-    ("claude", "Claude", "com.anthropic.claudefordesktop"),
-    ("discord", "Discord", "com.hnc.Discord"),
-    ("illustrator", "Illustrator", "com.adobe.illustrator"),
-    ("linear", "Linear", "com.linear"),
-    ("notion", "Notion", "notion.id"),
-    ("obsidian", "Obsidian", "md.obsidian"),
-    ("photoshop", "Photoshop", "com.adobe.Photoshop"),
-    ("spotify", "Spotify", "com.spotify.client"),
-    ("t3code", "T3 Code", "com.t3tools.t3code"),
-    ("vscode", "VS Code", "com.microsoft.VSCode"),
-    ("xcode", "Xcode", "com.apple.dt.Xcode"),
-    ("zoom", "Zoom", "us.zoom.xos"),
+/// File name, app name, bundle ids, program names on Windows.
+pub const KITS: [(str, str, str, str); 17] = [
+    ("figma", "Figma", "com.figma.Desktop", ""),
+    ("ink", "Ink", "dev.ink.editor", ""),
+    ("pen", "Pen", "dev.pencil.desktop", ""),
+    ("blender", "Blender", "org.blenderfoundation.blender", ""),
+    ("browser", "Web browser", "company.thebrowser.dia,com.apple.Safari,org.mozilla.firefox,com.google.Chrome", ""),
+    ("claude", "Claude", "com.anthropic.claudefordesktop", ""),
+    ("discord", "Discord", "com.hnc.Discord", ""),
+    ("illustrator", "Illustrator", "com.adobe.illustrator", ""),
+    ("linear", "Linear", "com.linear", ""),
+    ("notion", "Notion", "notion.id", ""),
+    ("obsidian", "Obsidian", "md.obsidian", ""),
+    ("photoshop", "Photoshop", "com.adobe.Photoshop", ""),
+    ("spotify", "Spotify", "com.spotify.client", ""),
+    ("t3code", "T3 Code", "com.t3tools.t3code", ""),
+    ("vscode", "VS Code", "com.microsoft.VSCode", ""),
+    ("xcode", "Xcode", "com.apple.dt.Xcode", ""),
+    ("zoom", "Zoom", "us.zoom.xos", ""),
 ]
 
 pub fn kit_text(id: str) -> str {

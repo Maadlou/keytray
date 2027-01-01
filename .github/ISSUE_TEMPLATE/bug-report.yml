@@ -25,7 +25,7 @@ body:
     id: environment
     attributes:
       label: Environment
-      description: Your Mac, its macOS version and your pad. If an agent was involved, name it.
+      description: Your computer, its macOS or Windows version and your pad. If an agent was involved, name it.
     validations:
       required: true
   - type: textarea

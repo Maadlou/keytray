@@ -11,12 +11,16 @@ namespace keytray
     /// Keeps keys that were changed on the pad by something else.
     TakeFromPad
     PutOnPad
+    /// Changes a Mac's shortcuts to the ones on Windows.
+    WindowsKeys
 }
 /// Words for the button, or empty when there is none.
-pub fn Fix.label(f: Fix) -> str { match f { .None => "", .AllowKeys => "Allow it", .TryAgain => "Try again", .TakeFromPad => "Keep the pad's keys", .PutOnPad => "Put on pad" } }
+pub fn Fix.label(f: Fix) -> str { match f { .None => "", .AllowKeys => "Allow it", .TryAgain => "Try again", .TakeFromPad => "Keep the pad's keys", .PutOnPad => "Put on pad", .WindowsKeys => "Use Windows shortcuts" } }
 
 /// Things only `pad`, `run` and `store` use.
 pub struct Inner {
+    /// Whether `look_for_mac` has said its piece.
+    pub asked_mac: bool = false
     /// Where everything is saved. Empty saves nothing.
     pub folder: str = ""
     /// The text of each file as last saved.
@@ -356,5 +360,6 @@ pub fn State.use_fix(mut s: State) needs { Mac, std.sys.Fs, std.sys.Clock } {
         .TryAgain => { s.connect(); s.set_triggers() }
         .TakeFromPad => s.take_from_pad()
         .PutOnPad => { let _ = s.put_on_pad() }
+        .WindowsKeys => s.use_windows_keys()
     }
 }

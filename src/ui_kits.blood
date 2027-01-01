@@ -138,12 +138,12 @@ priv fn app_list(s: State, mut v: ui.View<Msg>, p: Pal) {
     }
     v.scroll("list", ui.Box { w: .Fill, h: .Fill, gap: 2.0, style: v.style(ui.Style { pad: ui.Insets { left: 12.0, right: 12.0, bottom: 12.0 } }) }) { mut v =>
         let missing = false
-        for pass in 0..2u64 { for i in 0..KITS.len() {
-            let here = s.kit_apps(KITS[i].2.split(","))
+        for pass in 0..2u64 { for i in kits_here() {
+            let here = s.kit_apps(kit_ids(i))
             // Until the list of apps is in, all of them may be here.
             let gone = here.is_empty() && !s.apps.is_empty()
             if gone != (pass == 1) { continue }
-            if gone && !missing { missing = true; group_head(mut v, "no", "Not on this Mac", p) }
+            if gone && !missing { missing = true; group_head(mut v, "no", words("Not on this Mac", "Not on this PC"), p) }
             app_row(s, mut v, p, i, if here.is_empty() { "" } else { here[0].path.clone() })
         } }
     }

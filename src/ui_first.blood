@@ -27,7 +27,7 @@ pub enum FirstMsg {
 const CHOICES: [(str, str); 4] = [
     ("What’s on it now", "4 layers. You’ll see every key before you change one."),
     ("The Figma set", "Tools, arranging and components on three layers."),
-    ("Let Claude set it up", "Needs Claude Code or Claude Desktop on this Mac."),
+    ("Let Claude set it up", "Needs Claude Code or Claude Desktop."),
     ("Nothing", "Four empty layers. The smiley still switches between them."),
 ]
 const BLACK_INK: u32 = 0x17171Au32
@@ -194,14 +194,14 @@ priv fn draw_found(s: State, mut v: ui.View<Msg>, p: Pal) {
 priv fn draw_stuck(s: State, mut v: ui.View<Msg>, p: Pal) {
     let f = s.first_ui
     v.col("w", ui.Box { w: .Fill, gap: 12.0 }) { mut v =>
-        para(mut v, "t", "Your Mac sees the pad, but it isn’t answering", Ink { size: if s.room() == .Wide { 34.0 } else { 28.0 }, face: FACE_BOLD, color: p.ink })
+        para(mut v, "t", "Your ${words("Mac", "PC")} sees the pad, but it isn’t answering", Ink { size: if s.room() == .Wide { 34.0 } else { 28.0 }, face: FACE_BOLD, color: p.ink })
         para(mut v, "d", "It’s usually one of these.", Ink { size: 16.0, color: p.muted })
     }
     v.col("c", ui.Box { w: .Fill }) { mut v =>
         if f.karabiner { cause(mut v, "k", "warning-circle", "Karabiner-Elements is running", "It takes over keyboards. Turn it off for the Creator Micro, or quit it.", "Open it", true, p, .First(.Open("/Applications/Karabiner-Elements.app"))) }
-        if f.logi { cause(mut v, "l", "warning-circle", "Logi Options+ is running", "It can hold on to keyboards too. Quit it, then try again.", "Open it", true, p, .First(.Open("/Applications/logioptionsplus.app"))) }
+        if f.logi { cause(mut v, "l", "warning-circle", "Logi Options+ is running", "It can hold on to keyboards too. Quit it, then try again.", "Open it", true, p, .First(.Open(words("/Applications/logioptionsplus.app", "C:\\Program Files\\LogiOptionsPlus\\logioptionsplus.exe")))) }
         cause(mut v, "b", "browser", if f.browser.is_empty() { "A browser tab may be holding the pad" } else { "A ${f.browser} tab may be holding the pad" }, "Close any tab with VIA or a keyboard editor in it.", "", false, p, .First(.Retry))
-        cause(mut v, "m", "shield-check", "macOS may be blocking Keytray", "Look under Input Monitoring in Privacy & Security.", "Open Settings", false, p, .First(.Visit("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent")))
+        if !on_windows() { cause(mut v, "m", "shield-check", "macOS may be blocking Keytray", "Look under Input Monitoring in Privacy & Security.", "Open Settings", false, p, .First(.Visit("x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"))) }
         if !f.karabiner && !f.logi { cause(mut v, "u", "usb", "The pad may be stuck itself", "Unplug it and plug it back in. Keep your fingers off the roller: holding it down erases the pad.", "", false, p, .First(.Retry)) }
     }
     if !s.pins_go() { go_button(s, mut v, p) }
@@ -224,13 +224,15 @@ priv fn cause(mut v: ui.View<Msg>, key: str, glyph: str, title: str, about: str,
 
 const BROWSERS: [(str, str); 9] = [("Google Chrome.app", "Chrome"), ("Microsoft Edge.app", "Edge"), ("Arc.app", "Arc"), ("Brave Browser.app", "Brave"), ("Dia.app", "Dia"), ("Comet.app", "Comet"), ("Vivaldi.app", "Vivaldi"), ("Opera.app", "Opera"), ("Chromium.app", "Chromium")]
 
+const WINDOWS_BROWSERS: [(str, str); 7] = [("chrome.exe", "Chrome"), ("msedge.exe", "Edge"), ("arc.exe", "Arc"), ("brave.exe", "Brave"), ("dia.exe", "Dia"), ("vivaldi.exe", "Vivaldi"), ("opera.exe", "Opera")]
+
 priv fn is_running(part: str) -> bool needs { Mac } { Mac.running(std.bytes.of_str(part)) }
 /// Looks for programs known to hold on to keyboards.
 priv fn State.look_for_culprits(mut s: State) needs { Mac } {
-    s.first_ui.karabiner = is_running("Karabiner-Elements")
+    s.first_ui.karabiner = !on_windows() && is_running("Karabiner-Elements")
     s.first_ui.logi = is_running("logioptionsplus")
     s.first_ui.browser = ""
-    for (part, name) in BROWSERS { if s.first_ui.browser.is_empty() && is_running(part) { s.first_ui.browser = name.clone() } }
+    for (part, name) in if on_windows() { WINDOWS_BROWSERS.to_vec() } else { BROWSERS.to_vec() } { if s.first_ui.browser.is_empty() && is_running(part) { s.first_ui.browser = name.clone() } }
 }
 
 /// Call after `s.link` changed, so the first run moves on, and shows what's wrong when the pad stops answering.
@@ -254,7 +256,7 @@ pub fn on_first(mut s: State, move m: FirstMsg, mut c: ui.Cmds<Msg>) needs { Mac
         .Choose(i) => { s.first_ui.choice = i; s.stage.dirty = true }
         .Continue => {
             let ok = s.start_with(match s.first_ui.choice { 1 => .Figma, 3 => .Nothing, _ => .AsItIs })
-            if ok { let claude = s.first_ui.choice == 2; s.first_done(); if claude { s.tab = .Agent; s.agent_ui.connect = true } }
+            if ok { let claude = s.first_ui.choice == 2; s.first_done(); s.look_for_mac(); if claude { s.tab = .Agent; s.agent_ui.connect = true } }
         }
         .ShowFile => Mac.run(4u32, 0u32, std.bytes.of_str(s.backup_folder()), 0u32)
         // Without the pad this isn't the end of the first run: plugging it in later still offers a start.

@@ -2,7 +2,7 @@
 namespace keytray
 
 test "every layout is whole: known shortcuts, icons that exist, twelve keys and four turns" {
-    for (id, name, bundles) in KITS {
+    for (id, name, bundles, _programs) in KITS {
         let k = read_kit(id)
         assert k.name == name && k.apps == bundles.split(",") && k.sets.len() >= 2
         for i in 0..k.offers.len() {

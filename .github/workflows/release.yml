@@ -13,7 +13,7 @@ concurrency:
   group: release-${{ github.ref }}
 
 jobs:
-  build:
+  mac:
     name: Keytray for macOS
     if: github.repository == 'Maadlou/keytray'
     runs-on: macos-15
@@ -59,9 +59,46 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  windows:
+    name: Keytray for Windows
+    if: github.repository == 'Maadlou/keytray'
+    runs-on: windows-2025
+    timeout-minutes: 60
+    env:
+      KEYTRAY_PAD: "off"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-blood
+
+      - name: Check
+        run: |
+          blood check
+          blood test
+          scripts/test-native.sh
+
+      - name: Build and package the app
+        shell: pwsh
+        run: scripts/win/bundle.ps1 -Package
+
+      - name: Test the packaged app's agent server
+        run: KEYTRAY=$PWD/build/Keytray/keytray.exe scripts/test-mcp.sh
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: keytray-windows-x64
+          path: build/release/*
+          if-no-files-found: error
+          retention-days: 14
+
   publish:
     name: Publish the release
-    needs: build
+    needs: [mac, windows]
     if: github.ref_type == 'tag'
     runs-on: ubuntu-24.04
     timeout-minutes: 10
@@ -74,15 +111,16 @@ jobs:
 
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: keytray-macos-arm64
           path: release
+          merge-multiple: true
 
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          (cd release && sha256sum --check SHA256SUMS.txt)
+          test "$(ls release | wc -l)" -eq 3
+          (cd release && sha256sum -- * > SHA256SUMS.txt && cat SHA256SUMS.txt)
           # The notes are this version's section of the changelog.
           awk -v heading="## ${GITHUB_REF_NAME#v}" '/^## / { take = ($0 == heading); next } take' CHANGELOG.md > notes.md
           if ! grep -q '[^[:space:]]' notes.md; then

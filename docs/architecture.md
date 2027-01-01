@@ -30,6 +30,9 @@ The look is fixed by the Ink file: pictures in `design/screens/*.png` (1440 x 90
 | `model.blood` | The document: profiles, layers, actions, caps, lights. Saved as JSON |
 | `bridge.blood`, `native/kt.h` | Every native call, both sides |
 | `native/engine.m`, `act.m`, `link.m`, `pad.c` | Events and macOS; doing actions; the agents' socket and single instance; USB |
+| `native/pad_rules.h`, `scene_core.h`, `scene_lights.h` | What both systems share: what the pad may be asked, and the 3D view up to the drawing |
+| `native/win/*.c`, `assets/scene.hlsl` | The same on Windows, one file for each on the Mac |
+| `system.blood`, `from_mac.blood` | Where Windows and the Mac differ, and keys that came from a Mac |
 | `keys.blood` | Keycode names, action names and icons, the action library |
 | `edit.blood` | Changing the document, undo, History, what differs from the pad |
 | `pad.blood` | VIA: read, compile, write, read back, back up, lights |
@@ -156,6 +159,21 @@ changed by something else, `live` follows the pad, so the difference shows up as
 `ask ID JSON` (from an agent) · `chosen PATH` (a file picked in the open panel) · `gone CLIENT` (that agent left) · `theme 0|1` · `press 0|1` (Accessibility changed; 0 also when a key couldn't be pressed for lack of it) · `failed TEXT` · `reopen` (show the window) ·
 `pinch FACTOR` (two fingers on the trackpad; what the distance to the pad is multiplied by), `mic 0|1` (the microphone was just muted or turned back on; macOS shows nothing itself, so say it).
 `Mac.menu` takes lines of `ID\tTITLE\tFLAGS` (flags: c ticked, d disabled); `-` is a divider.
+
+## Windows
+
+`native/win` does what the Mac's files do, behind the same `kt.h`. What's different:
+
+- Blood's window code uses Direct3D 12 and takes pictures as bytes, so `scene.c` draws with Direct3D 11 and reads each picture back (`kt_scene_pixels`).
+  Change `scene.metal` and `scene.hlsl` together.
+- Blood can't watch a descriptor there. `kt_post` posts the window Blood's own wake message, and the loop in `main.blood` asks `Mac.waiting`.
+- `RegisterHotKey` doesn't say when a key comes up, so the engine looks every 10 ms while one is down.
+- Apps go by program name, such as `figma.exe`, where the Mac has bundle ids, and open through `shell:AppsFolder`.
+- Agents come in over a named pipe that only this user can open. Its name is made from the folder Keytray saves in, `%APPDATA%\Keytray` or `KEYTRAY_HOME`.
+- Shortcuts in `keys.blood` and `kits` have a fourth field for Windows. `code_parse` reads what people type on this system, `mac_parse` reads the lists.
+- There are no macOS Shortcuts and no Accessibility permission. Keys can't reach apps that run as administrator.
+
+Build it in an x64 Native Tools prompt, or Blood refuses Visual Studio's headers.
 
 ## Writing for people
 

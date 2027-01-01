@@ -20,4 +20,4 @@ codesign --verify --deep --strict "$tmp/volume/Keytray.app"
 ditto -x -k "$out/$name.zip" "$tmp/zip"
 codesign --verify --deep --strict "$tmp/zip/Keytray.app"
 
-(cd "$out" && shasum -a 256 "$name.dmg" "$name.zip" > SHA256SUMS.txt && cat SHA256SUMS.txt)
+ls -l "$out"

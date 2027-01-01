@@ -1,0 +1,44 @@
+/// A pad that was set up on a Mac sends ⌘, which Windows takes for the Windows key. This finds those keys and offers the
+/// shortcuts that do the same on Windows.
+namespace keytray
+
+/// Every shortcut that's known for both: the Mac's, then the one on Windows.
+pub fn mac_pairs(apps: [str]) -> Vec<(u32, u32)> {
+    let out: Vec<(u32, u32)> = []
+    let tables: Vec<str> = [kit_text(if kit_of(apps) is .Some(i) { KITS[i].0 } else { "figma" })]
+    if kit_of(apps) is .None { tables.push(figma_table()) }
+    for table in tables {
+        for line in table.lines() {
+            let f = line.trim().split("|")
+            if read_action(f, false) is .Some(m) && read_action(f, true) is .Some(w) && !out.any({ x => x.0 == m.code }) { out.push((m.code, w.code)) }
+        }
+    }
+    let windows = windows_actions()
+    for o in mac_actions() {
+        if out.any({ x => x.0 == o.action.code }) { continue }
+        if windows.find_index({ w => w.action.name == o.action.name }) is .Some(i) { out.push((o.action.code, windows[i].action.code)) }
+    }
+    out
+}
+/// How many keys send a Mac shortcut that's known for Windows too. Only ones with ⌘ count: nothing on Windows looks like those.
+pub fn Doc.from_mac(d: Doc) -> u64 {
+    let n: u64 = 0
+    for p in d.profiles { let all = mac_pairs(p.apps); for l in p.layers { for a in l.slots { if a.kind == .Keys && a.code & COMMAND != 0u32 && all.any({ x => x.0 == a.code && x.1 != a.code }) { n += 1 } } } }
+    n
+}
+/// Gives every key the shortcut that does the same on Windows. Names and icons stay.
+pub fn Doc.to_windows(mut d: Doc) {
+    for p in mut d.profiles {
+        let all = mac_pairs(p.apps)
+        for l in mut p.layers { for a in mut l.slots { if a.kind == .Keys { for x in all { if x.0 == a.code { a.code = x.1; break } } } } }
+    }
+}
+/// Says so once each time Keytray runs, when nothing else needs saying.
+pub fn State.look_for_mac(mut s: State) {
+    if !on_windows() || s.inner.asked_mac || s.link != .Ready || s.first || !s.notice.is_empty() { return }
+    let n = s.doc.from_mac()
+    if n == 0 { return }
+    s.inner.asked_mac = true
+    s.say_problem("${count_of(n, "key uses", "keys use")} a Mac shortcut, which does something else on Windows.", .WindowsKeys)
+}
+pub fn State.use_windows_keys(mut s: State) { s.edit(.You, "", "Changed Mac shortcuts to Windows ones") { mut d => d.to_windows() } }
