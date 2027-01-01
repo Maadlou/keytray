@@ -35,6 +35,35 @@ priv fn Desk.drag(mut d: Desk, from: (f32, f32), to: (f32, f32)) needs { Mac, Sc
     d.do(.Up { x: to.0, y: to.1 })
 }
 
+test "the pad and bag follow the window when maximized and restored" {
+    provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
+        assert Scene.open(std.bytes.of_str("assets")) == 0
+        let d = desk(1280.0, 820.0)
+        for name in ["keys", "caps"] {
+            d.s = demo(name)
+            for (w, h) in [(1280.0f32, 820.0f32), (2560.0, 1432.0), (1280.0, 820.0)] {
+                d.s.w = w
+                d.s.h = h
+                d.do(.Resize { width: w, height: h })
+                let _ = d.settle()
+                let pad = d.s.stage.pad
+                assert pad.x == d.s.side_w() && pad.w == w - d.s.side_w() - d.s.panel_w()
+                if name == "caps" {
+                    let bag = d.s.stage.bag
+                    assert bag.x == pad.x && bag.w == pad.w && bag.y == pad.y + pad.h && bag.y + bag.h == h
+                } else {
+                    assert pad.y == d.s.bar_h() && pad.y + pad.h == h
+                    let (x, y) = d.slot(11)
+                    d.do(.Down { x, y })
+                    d.do(.Up { x, y })
+                    assert d.s.slot == 11
+                    d.take([.Keys(.Select(3))])
+                }
+            }
+        }
+    }
+}
+
 test "clicking a key on the pad picks it, and a dial moves the camera closer" {
     provide { Mac.Fake, Scene, std.sys.MemFs, std.sys.Clock.Test } {
         let d = stage_desk("keys")

@@ -133,7 +133,8 @@ pub fn draw_bag(s: State, mut v: ui.View<Msg>, w: f32, h: f32) { s.stage.bag_id.
 /// One view. Right after its size changed the last picture shows as it was, in the middle, until there's a new one.
 priv fn draw_view(s: State, mut v: ui.View<Msg>, view: u32, last: ui.Rect, w: f32, h: f32) -> ui.Id {
     let size = if last.w < 1.0 { ui.Size { w, h } } else { ui.Size { w: last.w, h: last.h } }
-    v.stack(if view == 0u32 { "view" } else { "bag" }, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
+    let key = if view == 0u32 { "view" } else { "bag" }
+    v.stack(key, ui.Box { w: .Fixed { pt: w }, h: .Fixed { pt: h }, align: .Center, justify: .Center, style: v.style(ui.Style { clip_children: true }) }) { mut v =>
         v.image("image", size, ui.ImageId.external(ui.ExternalSlot { raw: view + 1u32 }))
     }
     v.on_input_masked(ui.InputMask.pointer().with(.Wheel)) { move e =>
@@ -149,7 +150,8 @@ priv fn draw_view(s: State, mut v: ui.View<Msg>, view: u32, last: ui.Rect, w: f3
         }
     }
     v.describe_label(if view == 0u32 { "The pad" } else { "The caps in the bag" })
-    v.last_id()
+    // last_id() is the image, which still has the previous frame's size.
+    v.scope_id().child(key)
 }
 
 /// What's being carried from one key to another, under the pointer. Goes over everything else.
