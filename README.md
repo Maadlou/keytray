@@ -1,12 +1,13 @@
 <div align="center">
+  <a href="https://keytray.maadlou.com"><img src="docs/media/icon.png" alt="" width="116" height="116"></a>
   <h1>Keytray</h1>
   <p>A Mac app for the Work Louder x Figma Creator Micro.<br>Click a key on a 3D picture of your pad, choose what it does, and put it on the pad.</p>
 
 [![Check](https://github.com/Maadlou/keytray/actions/workflows/check.yml/badge.svg)](https://github.com/Maadlou/keytray/actions/workflows/check.yml)
-[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-f5c518)](LICENSE)
+[![License: AGPL v3](https://img.shields.io/badge/license-AGPL--3.0-ffc800)](LICENSE)
 [![MCP server](https://img.shields.io/badge/MCP-server-7dd3fc)](#connect-an-agent)
 
-[Download](#download) · [Build it](#build-it) · [Connect an agent](#connect-an-agent) · [Documentation](#documentation)
+[Website](https://keytray.maadlou.com) · [Download](#download) · [Build it](#build-it) · [Connect an agent](#connect-an-agent) · [Documentation](#documentation)
 
 </div>
 
