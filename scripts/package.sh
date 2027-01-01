@@ -10,11 +10,13 @@ codesign --verify --deep --strict "$app"
 [ "$(lipo -archs "$app/Contents/MacOS/keytray")" = arm64 ] || { echo "Keytray isn't built for Apple silicon."; exit 1; }
 ditto -c -k --keepParent "$app" "$out/$name.zip"
 
-mkdir "$tmp/image" "$tmp/volume"
-ditto "$app" "$tmp/image/Keytray.app"; ln -s /Applications "$tmp/image/Applications"
-hdiutil create -quiet -volname Keytray -srcfolder "$tmp/image" -format UDZO "$out/$name.dmg"
+# Lays out the disk image's window. The two libraries are pinned by what's in them.
+python3 -m venv "$tmp/python"
+"$tmp/python/bin/pip" install -q --disable-pip-version-check --require-hashes --only-binary :all: -r scripts/disk-image.txt
+"$tmp/python/bin/python" scripts/disk-image.py "$app" "$out/$name.dmg"
 
 # The copies people download have to be whole too.
+mkdir "$tmp/volume"
 hdiutil attach "$out/$name.dmg" -quiet -readonly -nobrowse -mountpoint "$tmp/volume"
 codesign --verify --deep --strict "$tmp/volume/Keytray.app"
 ditto -x -k "$out/$name.zip" "$tmp/zip"

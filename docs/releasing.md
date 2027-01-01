@@ -2,14 +2,14 @@
 
 A `v*` tag builds the app on GitHub and publishes a disk image, a ZIP and their checksums. The builds are for Apple silicon.
 
-1. Set `version` in [package.blood](../package.blood).
+1. Set `version` in [package.blood](../package.blood), and the same version in `serve_mcp` in [src/agent.blood](../src/agent.blood).
 2. Add a `## X.Y.Z` section at the top of [CHANGELOG.md](../CHANGELOG.md). It becomes the release notes.
 3. Commit, push to `main` and wait for the check to pass.
 4. Tag that commit and push the tag:
 
    ```sh
-   git tag v0.1.0
-   git push origin v0.1.0
+   git tag v0.2.0
+   git push origin v0.2.0
    ```
 
 The [release workflow](../.github/workflows/release.yml) stops if the tag isn't on `main`, or if the version or changelog doesn't match it.
@@ -19,6 +19,8 @@ The [release workflow](../.github/workflows/release.yml) stops if the tag isn't 
 Run the workflow by hand from the Actions tab, or with `gh workflow run release.yml`. It keeps the files with the run for 14 days and publishes nothing.
 
 On a Mac, `scripts/bundle.sh && scripts/package.sh` makes the same files in `build/release`.
+
+[scripts/disk-image.py](../scripts/disk-image.py) lays out the window of the disk image. Its picture, `assets/dmg/background.tiff`, has a cut-out for each icon, so the places in the script belong to it. After you change either, open the finished disk image in Finder. An empty window means Finder didn't find the picture.
 
 ## Signing
 

@@ -1,10 +1,13 @@
 # Changelog
 
-## Unreleased
+## 0.2.0
 
+- Open the disk image to a new window: Keytray's box, with a place for the app and one for Applications.
 - Compare ready-made layouts for 17 apps, such as Figma, Ink and Photoshop, on the 3D pad, and use one for its app or for every app.
 - See and search an app's own shortcuts while you edit its keys.
 - Let an AI agent compare the layouts and suggest one.
+
+For Macs with Apple silicon and macOS 15 or later. Open the disk image and drag Keytray into Applications. The app isn't notarized by Apple, so macOS blocks it the first time. Open System Settings, Privacy & Security, and choose **Open Anyway**.
 
 ## 0.1.0
 
