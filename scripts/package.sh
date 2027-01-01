@@ -4,7 +4,8 @@ set -e
 cd "$(dirname "$0")/.."
 app=build/Keytray.app; out=build/release; name=Keytray-macOS-arm64
 rm -rf "$out"; mkdir -p "$out"; tmp=$(mktemp -d "$PWD/build/package.XXXXXX")
-trap 'hdiutil detach "$tmp/volume" -quiet 2>/dev/null || true; rm -rf "$tmp"' EXIT
+unmount() { hdiutil detach "$tmp/volume" -quiet "$@" 2>/dev/null; }
+trap 'unmount || { sleep 2; unmount -force; } || true; rm -rf "$tmp" || true' EXIT
 
 codesign --verify --deep --strict "$app"
 [ "$(lipo -archs "$app/Contents/MacOS/keytray")" = arm64 ] || { echo "Keytray isn't built for Apple silicon."; exit 1; }

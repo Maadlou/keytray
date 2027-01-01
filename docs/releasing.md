@@ -18,7 +18,7 @@ The [release workflow](../.github/workflows/release.yml) stops if the tag isn't 
 
 Run the workflow by hand from the Actions tab, or with `gh workflow run release.yml`. It keeps the files with the run for 14 days and publishes nothing.
 
-On a Mac, `scripts/bundle.sh && scripts/package.sh` makes the same files in `build/release`.
+On a Mac, `scripts/bundle.sh && scripts/package.sh` makes the same files in `build/release`. It needs Python 3.11 or later, which is newer than the one that comes with Apple's tools.
 
 [scripts/disk-image.py](../scripts/disk-image.py) lays out the window of the disk image. Its picture, `assets/dmg/background.tiff`, has a cut-out for each icon, so the places in the script belong to it. After you change either, open the finished disk image in Finder. An empty window means Finder didn't find the picture.
 
